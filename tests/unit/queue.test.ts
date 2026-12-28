@@ -4,7 +4,7 @@ import { type TestContext, test } from 'node:test';
 import type { Item, OpResult, State } from '../../core/api.ts';
 import { NEW_ITEM } from '../../core/stock.ts';
 import { createLocal, memoryLocal, QUEUE_KEY, QUEUE_MAX, STATE_KEY } from '../../web/src/local.ts';
-import { createStore, type QueueEvent } from '../../web/src/store.ts';
+import { createStore, LATE_MS, type QueueEvent } from '../../web/src/store.ts';
 
 const WANT = '11111111-1111-4111-8111-111111111111';
 
@@ -45,7 +45,8 @@ function fakeServer(t: TestContext, initial: State) {
     ops: [] as Body[],
     /** The If-None-Match of each GET /api/state. */
     asked: [] as (string | undefined)[],
-    answers: (body: Body): Response => Response.json({ status: body.type === 'buy' ? 'bought' : 'added' }),
+    answers: (body: Body): Response | Promise<Response> =>
+      Response.json({ status: body.type === 'buy' ? 'bought' : 'added' }),
   };
   t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
     if (!server.up) throw new TypeError('offline');
@@ -348,6 +349,174 @@ test('while a finger is on the screen the list does not change', async (t) => {
   assert.equal(store.getSnapshot().state!.items.length, 1);
   store.touch(false);
   assert.equal(store.getSnapshot().state!.items.length, 2);
+});
+
+const bought = { id: 7, itemId: 1, itemName: 'شیر', buyerId: 1, boughtAt: 1000, quantity: '' };
+const boughtAnswer = (body: Body) =>
+  Response.json(body.type === 'buy' ? { status: 'bought', purchase: bought } : { status: 'changed' });
+
+/** A buy that is on its way, then undone, then left without an answer. */
+async function undoneOnTheWay(t: TestContext) {
+  const server = fakeServer(t, state([milk]));
+  const local = memoryLocal();
+  const store = createStore(() => 1000, () => true, { local });
+  await store.load();
+  let lose = () => {};
+  server.answers = () =>
+    new Promise((_, reject) => (lose = () => reject(new TypeError('the connection went before the answer'))));
+  const buy = store.send({ type: 'buy', item: milk });
+  const undo = store.send({ type: 'undoBuy', purchase: buy.purchase! });
+  await ticks();
+  lose();
+  await ticks();
+  server.answers = boughtAnswer;
+  return { server, local, store, buy, undo };
+}
+
+const sentAs = (ops: Body[]) => ops.map((body) => [body.type, body.opId]);
+
+test('the undo of a buy that got no answer waits for it and follows it', async (t) => {
+  const { server, local, store, buy, undo } = await undoneOnTheWay(t);
+  assert.deepEqual(server.ops.map((body) => body.type), ['buy'], 'the undo does not overtake its buy');
+  assert.equal(store.getSnapshot().queued, 2);
+  assert.equal(store.getSnapshot().state!.items[0]!.wanted, true, 'shown as undone already');
+
+  store.flush();
+  await ticks();
+  assert.equal((await undo.done).kind, 'done');
+  assert.deepEqual(sentAs(server.ops).slice(1), [['buy', buy.opId], ['undoBuy', undo.opId]]);
+  assert.equal(server.ops[2]!.purchaseId, 7);
+  assert.equal(store.getSnapshot().queued, 0);
+  assert.deepEqual(local.readOutbox(), { queue: [], rejected: [] });
+});
+
+test('that undo is kept on the device, also when the app is closed before or between the two', async (t) => {
+  const { server, local, buy, undo } = await undoneOnTheWay(t);
+
+  // Closed while both wait. The next start gets the buy through, and loses the undo.
+  server.answers = (body) => {
+    if (body.type === 'undoBuy') throw new TypeError('lost between the two');
+    return boughtAnswer(body);
+  };
+  const second = createStore(() => 2000, () => true, { local });
+  assert.equal(second.getSnapshot().queued, 2);
+  assert.equal(second.getSnapshot().state!.items[0]!.wanted, true);
+  second.flush();
+  await ticks();
+  assert.equal(second.getSnapshot().queued, 1, 'the undo still waits');
+  second.sync();
+  assert.equal(second.getSnapshot().queued, 1, 'the sent buy does not come back from the device');
+
+  // Closed again: both are sent, with the same opIds, so the server does neither twice.
+  server.ops.length = 0;
+  server.answers = boughtAnswer;
+  const third = createStore(() => 3000, () => true, { local });
+  third.flush();
+  await ticks();
+  assert.deepEqual(sentAs(server.ops), [['buy', buy.opId], ['undoBuy', undo.opId]]);
+  assert.equal(third.getSnapshot().queued, 0);
+  assert.deepEqual(local.readOutbox(), { queue: [], rejected: [] });
+});
+
+test('the undo of a buy that another member made first is dropped with it', async (t) => {
+  const { server, local, store, undo } = await undoneOnTheWay(t);
+  server.answers = () =>
+    Response.json({ status: 'already_bought', by: 'علی', purchase: { ...bought, buyerId: 2 } });
+  store.flush();
+  await ticks();
+  assert.equal((await undo.done).kind, 'dropped');
+  assert.deepEqual(server.ops.map((body) => body.type), ['buy', 'buy']);
+  assert.deepEqual(local.readOutbox(), { queue: [], rejected: [] });
+});
+
+test('removing an item that is still being added waits for the addition', async (t) => {
+  const server = fakeServer(t, state([]));
+  const store = createStore(() => 1000);
+  await store.load();
+  let lose = () => {};
+  server.answers = () => new Promise((_, reject) => (lose = () => reject(new TypeError('lost'))));
+  store.send(add('پنیر'));
+  const shown = store.getSnapshot().state!.items[0]!;
+  const removal = store.send({ type: 'remove', item: shown });
+  const undoing = store.send({ type: 'undo', targetOpId: removal.opId, before: shown });
+  await ticks();
+  lose();
+  await ticks();
+  assert.deepEqual(server.ops.map((body) => body.type), ['add']);
+
+  const real = item(7, 'پنیر');
+  server.answers = () => Response.json({ status: 'changed', item: real });
+  store.flush();
+  await ticks();
+  assert.deepEqual(server.ops.map((body) => body.type), ['add', 'add', 'remove', 'undo']);
+  assert.equal(server.ops[2]!.itemId, 7);
+  assert.equal((await removal.done).kind, 'done');
+  assert.equal((await undoing.done).kind, 'done');
+});
+
+test('a buy that was already late is still announced as waiting once its request fails', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = fakeServer(t, state([milk]));
+  const store = createStore(() => 1000);
+  await store.load();
+  const events: QueueEvent[] = [];
+  store.onQueue((event) => events.push(event));
+  let lose = () => {};
+  server.answers = () => new Promise((_, reject) => (lose = () => reject(new TypeError('timed out'))));
+  assert.equal(store.send({ type: 'buy', item: milk }).held, false);
+  await ticks();
+  t.mock.timers.tick(LATE_MS);
+  assert.equal(store.getSnapshot().waiting.purchases.size, 1);
+  assert.equal(events.length, 0);
+  lose();
+  await ticks();
+  assert.deepEqual(events.map((event) => event.kind), ['held']);
+
+  // Once: the next failure of the same buy says nothing new.
+  store.flush();
+  await ticks();
+  lose();
+  await ticks();
+  assert.equal(events.length, 1);
+});
+
+test('a server that answers but does not take what waits is told apart from a lost connection', async (t) => {
+  for (const status of [429, 500]) {
+    const { server, store } = await unplugged(t);
+    store.send(add('پنیر'));
+    await ticks();
+    assert.equal(store.getSnapshot().stuck, false, 'no answer at all');
+
+    server.up = true;
+    server.answers = () => Response.json({ error: 'x', message: 'x' }, { status });
+    server.asked.length = 0;
+    store.flush();
+    await ticks();
+    assert.equal(store.getSnapshot().stuck, true, `${status}`);
+    assert.equal(server.asked.length, 1, 'a fresh list is asked for, as none follows from the queue');
+
+    server.answers = () => Response.json({ status: 'added' });
+    store.flush();
+    assert.equal(store.getSnapshot().stuck, false);
+    await ticks();
+  }
+});
+
+test('a row that stays for a moment gives way to what this member does with the item', async (t) => {
+  for (const what of ['undo', 'add'] as const) {
+    const server = fakeServer(t, state([milk]));
+    const store = createStore(() => 1000);
+    await store.load();
+    const purchase = { ...bought, id: 9, buyerId: 2 };
+    server.state = { ...state([{ ...milk, wanted: false, wantId: null, stock: 'have' }], 2), recentPurchases: [purchase] };
+    await store.load();
+    assert.equal(store.getSnapshot().leaving.length, 1);
+
+    store.send(what === 'undo' ? { type: 'undoBuy', purchase } : add('شیر'));
+    assert.deepEqual(store.getSnapshot().leaving, [], what);
+    assert.equal(store.getSnapshot().state!.items[0]!.wanted, true);
+    await ticks();
+  }
 });
 
 test('what stays on the device goes with clear, and a storage that throws is replaced by memory', () => {

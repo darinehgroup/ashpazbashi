@@ -168,7 +168,9 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 
         <ConnectionBar
           queued={snapshot.queued}
+          stuck={snapshot.stuck}
           loads={snapshot.loads}
+          loadError={loadError}
           savedAt={snapshot.savedAt}
           now={store.now()}
           timeZone={state?.home.timezone}

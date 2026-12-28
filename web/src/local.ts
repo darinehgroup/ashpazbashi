@@ -33,6 +33,8 @@ export type Queued = { opId: string; at: number } & (
       quantity: string;
       buyerId: number;
       bought: BoughtState;
+      /** Undone before the server had it: the undo follows it, also after a restart. */
+      undo?: { opId: string };
     }
 );
 

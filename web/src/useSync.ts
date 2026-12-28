@@ -59,6 +59,7 @@ export function useSync(store: Store) {
       }, PROBE_MS[Math.min(tries++, PROBE_MS.length - 1)]);
     }
     const unsubscribe = subscribe(() => {
+      if (deviceOffline() || isUnreachable()) store.lost();
       const unreachable = isUnreachable();
       if (unreachable === wasUnreachable) return;
       wasUnreachable = unreachable;

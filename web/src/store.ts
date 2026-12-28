@@ -1,6 +1,7 @@
 // What a signed-in device knows about the items: the last answer of the server, and on top of it the
 // changes that are still on their way. "add" and "buy" are kept on the device until the server has
-// them, so they survive a lost connection and a closed app. Any other change that fails is dropped.
+// them, so they survive a lost connection and a closed app. The undo of a "buy" that is still waiting
+// is kept with it. Any other change that fails is dropped.
 // No DOM here, so node:test can run it.
 import type { Item, OpRequest, OpResult, Purchase, State } from '../../core/api.ts';
 import { displayName, nameKey } from '../../core/normalize.ts';
@@ -9,7 +10,7 @@ import { cleanText } from '../../core/text.ts';
 import { call, type Failure } from './api.ts';
 import { type Change, diff } from './changes.ts';
 import { type Local, memoryLocal, type Queued, QUEUE_MAX, type Rejected } from './local.ts';
-import { deviceOffline, isDown } from './net.ts';
+import { deviceOffline, isDown, isUnreachable } from './net.ts';
 
 /** What the user did, with the item as it was on the screen at that moment. */
 export type Command =
@@ -54,8 +55,10 @@ export type Snapshot = {
   loads: number;
   /** When the shown state was saved; null once the server has answered in this run. */
   savedAt: number | null;
-  /** How many "add" and "buy" the server has not confirmed. */
+  /** How many "add", "buy" and undos of a waiting "buy" the server has not confirmed. */
   queued: number;
+  /** The server answers, but has not taken what waits (429 or 5xx); it is tried again later. */
+  stuck: boolean;
   /** What the rows mark as not sent yet. */
   waiting: {
     /** nameKey of the items with a waiting "add". */
@@ -85,6 +88,12 @@ type Body = OpRequest extends infer Op ? (Op extends OpRequest ? Omit<Op, 'opId'
 
 type Entry = {
   opId: string;
+  /** nameKey of the item it changes. */
+  item: string;
+  /** Whether this builds on the other one, and so cannot be sent before it. */
+  needs?(other: Entry): boolean;
+  /** With the undo of a "buy" that was still waiting: the opId of that "buy", which keeps it on the device. */
+  of?: string;
   /** Shows the change on top of a state. */
   show(state: State): State;
   /** Made when its turn comes, from what the server has confirmed by then; null drops the action. */
@@ -98,9 +107,14 @@ type Entry = {
   /** With add and buy: what is kept on the device. */
   queued?: Queued;
   late: boolean;
+  /** The member has been told that it waits for a connection, or it is from before. */
+  told: boolean;
   timer?: ReturnType<typeof setTimeout>;
   resolve(outcome: Outcome): void;
 };
+
+/** What waits for a connection instead of failing without one. */
+const waits = (entry: Entry) => Boolean(entry.queued || entry.of);
 
 export type Store = ReturnType<typeof createStore>;
 
@@ -126,6 +140,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
   /** The queue waits for a connection. */
   let stalled = false;
   let stalledAt = 0;
+  let stuck = false;
   let loading: Promise<void> | null = null;
   let again = false;
   let quiet = false;
@@ -158,11 +173,8 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     const items = new Set<string>();
     const blocked = new Set<string>();
     const purchases = new Set<number>();
-    let queued = 0;
     for (const { queued: entry, late } of pending) {
-      if (!entry) continue;
-      queued++;
-      if (!late) continue;
+      if (!entry || !late) continue;
       if (entry.type === 'buy') {
         purchases.add(entry.purchaseId);
         continue;
@@ -172,12 +184,14 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
       const item = state?.items.find((other) => nameKey(other.name) === key);
       if (!item || item.id < 0 || item.wantId === entry.wantId) blocked.add(key);
     }
+    const queued = pending.filter(waits).length;
     return {
       state,
       loadError,
       loads,
       savedAt: loads === 0 && confirmed ? savedAt : null,
       queued,
+      stuck: stuck && queued > 0,
       waiting: { items, blocked, purchases },
       rejected: local.readOutbox().rejected,
       marked: new Set(marked.keys()),
@@ -220,16 +234,31 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     });
     const known = new Set(pending.map((entry) => entry.opId));
     for (const queued of queue) {
-      if (!known.has(queued.opId)) pending.push(queuedEntry(queued, true).entry);
+      const undo = queued.type === 'buy' ? queued.undo : undefined;
+      // With its undo here, a "buy" that is no longer here has been sent already.
+      if (undo && known.has(undo.opId)) continue;
+      if (!known.has(queued.opId)) pending.push(queuedEntry(queued).entry);
+      if (queued.type === 'buy' && undo) pending.push(restoredUndo(queued, undo.opId));
     }
     emit();
   }
 
-  function queuedEntry(queued: Queued, late: boolean) {
+  function queuedEntry(queued: Queued) {
     const made = queued.type === 'add' ? addEntry(queued) : buyEntry(queued);
     const prepared = newEntry({ ...made, opId: queued.opId, queued });
-    prepared.entry.late = late;
+    prepared.entry.late = prepared.entry.told = true;
     return prepared;
+  }
+
+  function restoredUndo(queued: Queued & { type: 'buy' }, opId: string): Entry {
+    const made = undoBuyEntry(purchaseOf(queued), uuid(), queued.at);
+    return newEntry({ ...made, opId, of: queued.opId }).entry;
+  }
+
+  /** The purchase as shown until the server answers. */
+  function purchaseOf(queued: Queued & { type: 'buy' }): Purchase {
+    const { purchaseId: id, itemId, itemName, buyerId, at: boughtAt, quantity } = queued;
+    return { id, itemId, itemName, buyerId, boughtAt, quantity };
   }
 
   function addEntry(queued: Queued & { type: 'add' }) {
@@ -237,6 +266,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     const key = nameKey(name);
     invented.add(wantId);
     return {
+      item: key,
       show: (state: State) => {
         const item = state.items.find((other) => nameKey(other.name) === key) ?? {
           ...NEW_ITEM,
@@ -267,6 +297,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     if (queued.invented) invented.add(queued.wantId);
     boughtStates.set(queued.purchaseId, queued.bought);
     return {
+      item: nameKey(queued.itemName),
       buys: queued.purchaseId,
       answered: ({ purchase: real }: OpResult) => {
         // With already_bought this is the earlier purchase. Another member's is not ours to undo.
@@ -280,14 +311,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
         if (!item?.wanted || (!queued.invented && item.wantId !== queued.wantId)) return state;
         const counted = { ...item, buyCount: item.buyCount + 1, lastBoughtAt: queued.at };
         const next = apply(state, counted, { type: 'buy', wantId: item.wantId! }, queued.at, queued.wantId);
-        const purchase: Purchase = {
-          id: queued.purchaseId,
-          itemId: item.id,
-          itemName: queued.itemName,
-          buyerId: queued.buyerId,
-          boughtAt: queued.at,
-          quantity: queued.quantity,
-        };
+        const purchase = { ...purchaseOf(queued), itemId: item.id };
         return { ...next, recentPurchases: [purchase, ...next.recentPurchases] };
       },
       body: (state: State | null): Body | null => {
@@ -295,6 +319,39 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
         if (!queued.invented && queued.itemId > 0) return { type: 'buy', itemId: queued.itemId, wantId: queued.wantId };
         const item = state && findItem(state, target());
         return item?.wantId && item.id > 0 ? { type: 'buy', itemId: item.id, wantId: item.wantId } : null;
+      },
+    };
+  }
+
+  function undoBuyEntry(purchase: Purchase, wantId: string, at: number) {
+    const realId = () => (purchase.id > 0 ? purchase.id : purchaseIds.get(purchase.id));
+    /** The buy is over and left no purchase of this member behind. */
+    const nothingToUndo = () => !realId() && !pending.some((entry) => entry.buys === purchase.id);
+    return {
+      item: nameKey(purchase.itemName),
+      needs: (other: Entry) => other.buys === purchase.id,
+      show: (state: State) => {
+        // Until its turn comes and drops it, this must not put the item back on the list.
+        if (nothingToUndo()) return state;
+        const item = findItem(state, { id: purchase.itemId, name: purchase.itemName });
+        const recentPurchases = state.recentPurchases.filter(
+          (other) => other.id !== purchase.id && other.id !== realId(),
+        );
+        if (!item) return { ...state, recentPurchases };
+        // Of a purchase made elsewhere only the quantity is known; the rest comes with the answer.
+        const bought = boughtStates.get(purchase.id) ?? {
+          stock: 'have' as const,
+          wantId,
+          quantity: purchase.quantity,
+          note: '',
+          addedBy: state.me.id,
+        };
+        const counted = { ...item, buyCount: Math.max(0, item.buyCount - 1) };
+        return { ...apply(state, counted, { type: 'undoBuy', bought }, at, wantId), recentPurchases };
+      },
+      body: (): Body | null => {
+        const purchaseId = realId();
+        return purchaseId ? { type: 'undoBuy', purchaseId } : null;
       },
     };
   }
@@ -415,15 +472,19 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
   function stall() {
     stalled = true;
     stalledAt = clock();
-    const newly: Queued[] = [];
+    const news: Queued[] = [];
     for (const entry of pending) {
-      if (!entry.queued || entry.late) continue;
+      if (!waits(entry)) continue;
       clearTimeout(entry.timer);
       entry.late = true;
-      newly.push(entry.queued);
+      // Whoever is marked as late has not necessarily been told that it waits for a connection.
+      if (!entry.queued || entry.told) continue;
+      entry.told = true;
+      // A purchase that is already undone is not announced.
+      if (entry.queued.type !== 'buy' || !entry.queued.undo) news.push(entry.queued);
     }
     emit();
-    for (const queued of newly) tellQueue({ kind: 'held', queued });
+    for (const queued of news) tellQueue({ kind: 'held', queued });
   }
 
   function tellQueue(event: QueueEvent) {
@@ -433,7 +494,11 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
   function finish(entry: Entry, outcome: Outcome) {
     clearTimeout(entry.timer);
     pending = pending.filter((other) => other !== entry);
-    if (entry.queued) writeQueue((queue) => queue.filter((queued) => queued.opId !== entry.opId));
+    // A "buy" that is to be undone stays on the device until its undo is over, so that a restart
+    // in between sends both again, with the same opIds.
+    const undone = outcome.kind === 'done' && entry.queued?.type === 'buy' && entry.queued.undo;
+    const over = entry.of ?? (entry.queued && !undone ? entry.opId : undefined);
+    if (over) writeQueue((queue) => queue.filter((queued) => queued.opId !== over));
     emit();
     entry.resolve(outcome);
     if (pending.length === 0) void load();
@@ -464,11 +529,18 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     }
 
     const { status, error } = result.failure;
-    if (queued) {
+    if (waits(entry)) {
       // The access has ended: nothing of this member is ever sent again.
       if (status === 401) return discard();
-      // Refused for good. Anything else may work later, with the same opId.
-      if (status >= 400 && status < 500 && status !== 429) {
+      // Anything but a refusal for good may work later, with the same opId.
+      if (status < 400 || status >= 500 || status === 429) {
+        stuck = status > 0 && !isUnreachable();
+        stall();
+        // The answer to a load made meanwhile was set aside, and nothing else asks while this waits.
+        if (stuck) void load();
+        return;
+      }
+      if (queued) {
         failed.add(entry.opId);
         if (alive()) {
           const outbox = local.readOutbox();
@@ -484,7 +556,6 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
         finish(entry, { kind: 'rejected', failure: result.failure });
         return tellQueue({ kind: 'rejected', queued });
       }
-      return stall();
     }
 
     failed.add(entry.opId);
@@ -511,14 +582,17 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     emit();
   }
 
-  /** One at a time, in the order of the taps. A queue that waits lets the other changes pass. */
+  /** A queue that waits lets the other changes pass, but none that builds on one that has not gone. */
+  const mayPass = (entry: Entry) => !waits(entry) && !pending.some((other) => entry.needs?.(other));
+
+  /** One at a time, in the order of the taps. */
   async function pump() {
     if (running) return;
     running = true;
     while (alive()) {
-      const entry = stalled ? pending.find((other) => !other.queued) : pending[0];
+      const entry = stalled ? pending.find(mayPass) : pending[0];
       if (!entry) break;
-      if (entry.queued && deviceOffline()) stall();
+      if (waits(entry) && deviceOffline()) stall();
       else await perform(entry);
     }
     running = false;
@@ -526,20 +600,25 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     if (!alive()) discard();
   }
 
-  function newEntry(parts: Omit<Entry, 'late' | 'resolve' | 'timer'>) {
+  type Parts = Omit<Entry, 'late' | 'told' | 'resolve' | 'timer'>;
+
+  function newEntry(parts: Parts) {
     let resolve!: Entry['resolve'];
     const done = new Promise<Outcome>((settle) => (resolve = settle));
-    const entry: Entry = { ...parts, late: false, resolve };
+    const entry: Entry = { ...parts, late: false, told: false, resolve };
     return { entry, done };
   }
 
   function append(entry: Entry) {
     pending = [...pending, entry];
+    // What the member does now shows at once, also on a row that was staying for a moment.
+    leaving = leaving.filter((other) => nameKey(other.item.name) !== entry.item);
     // Behind a queue that waits, or without a connection, it waits too.
     if (entry.queued && (stalled || isDown())) {
       if (!stalled) stalledAt = clock();
       stalled = true;
-      entry.late = true;
+      // The caller learns it from "held".
+      entry.late = entry.told = true;
     } else if (entry.queued) {
       entry.timer = setTimeout(() => {
         entry.late = true;
@@ -551,7 +630,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     queueMicrotask(() => void pump());
   }
 
-  function add(parts: Omit<Entry, 'late' | 'resolve' | 'timer'>): Sent {
+  function add(parts: Parts): Sent {
     if (parts.queued) writeQueue((queue) => [...queue, parts.queued!]);
     const { entry, done } = newEntry(parts);
     append(entry);
@@ -623,8 +702,15 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
             : command.type === 'remove'
               ? { type: 'remove' }
               : { type: 'setTracked', tracked: false };
+        const key = nameKey(command.item.name);
         return add({
           opId,
+          item: key,
+          // An item that the server does not have yet: its "add" goes first.
+          needs:
+            command.item.id < 0
+              ? (other) => other.queued?.type === 'add' && other.item === key
+              : undefined,
           show: (state) => {
             const item = findItem(state, command.item);
             return item ? show(state, item, action) : state;
@@ -641,39 +727,12 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
 
       case 'undoBuy': {
         const { purchase } = command;
-        const realId = () => (purchase.id > 0 ? purchase.id : purchaseIds.get(purchase.id));
-        /** The buy is over and left no purchase of this member behind. */
-        const nothingToUndo = () => !realId() && !pending.some((entry) => entry.buys === purchase.id);
-        return add({
-          opId,
-          show: (state) => {
-            // Until its turn comes and drops it, this must not put the item back on the list.
-            if (nothingToUndo()) return state;
-            const item = findItem(state, { id: purchase.itemId, name: purchase.itemName });
-            const recentPurchases = state.recentPurchases.filter(
-              (other) => other.id !== purchase.id && other.id !== realId(),
-            );
-            if (!item) return { ...state, recentPurchases };
-            // Of a purchase made elsewhere only the quantity is known; the rest comes with the answer.
-            const bought = boughtStates.get(purchase.id) ?? {
-              stock: 'have' as const,
-              wantId,
-              quantity: purchase.quantity,
-              note: '',
-              addedBy: state.me.id,
-            };
-            const next = show(
-              state,
-              { ...item, buyCount: Math.max(0, item.buyCount - 1) },
-              { type: 'undoBuy', bought },
-            );
-            return { ...next, recentPurchases };
-          },
-          body: () => {
-            const purchaseId = realId();
-            return purchaseId ? { type: 'undoBuy', purchaseId } : null;
-          },
-        });
+        const made = { ...undoBuyEntry(purchase, wantId, at), opId };
+        const buying = pending.find((entry) => entry.buys === purchase.id)?.queued;
+        if (buying?.type !== 'buy') return add(made);
+        buying.undo = { opId };
+        writeQueue((queue) => queue.map((other) => (other.opId === buying.opId ? { ...other, undo: { opId } } : other)));
+        return add({ ...made, of: buying.opId });
       }
 
       case 'undo': {
@@ -681,6 +740,8 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
         const to = stateOf(before);
         return add({
           opId,
+          item: nameKey(before.name),
+          needs: (other) => other.opId === targetOpId,
           show: (state) => {
             const item = findItem(state, before);
             return item ? show(state, item, { type: 'undo', to }) : state;
@@ -695,7 +756,16 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
   function flush() {
     sync();
     stalled = false;
+    stuck = false;
+    emit();
     void pump();
+  }
+
+  /** The connection has gone: how the server answered before says nothing any more. */
+  function lost() {
+    if (!stuck) return;
+    stuck = false;
+    emit();
   }
 
   /** The server answers again. */
@@ -729,6 +799,7 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     /** Another tab has changed the queue. */
     sync,
     reconnected,
+    lost,
     touch,
     now,
     memberRemoved,

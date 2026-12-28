@@ -1,8 +1,9 @@
 // The bar of a lost connection. While all is well there is no sign of the connection at all.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Failure } from '../api.ts';
 import { updatedLabel } from '../format.ts';
 import { useCut } from '../hooks.ts';
-import type { Cut } from '../net.ts';
+import { type Cut, isUnreachable } from '../net.ts';
 import { NoSignalIcon } from './icons.tsx';
 import { Dots } from './Waiting.tsx';
 
@@ -15,10 +16,14 @@ const TITLES: Record<Exclude<Cut, null>, string> = {
 };
 
 type Props = {
-  /** How many "add" and "buy" wait to be sent. */
+  /** How many actions wait to be sent. */
   queued: number;
+  /** The server answers, but does not take them now; the rows go on saying that they wait. */
+  stuck: boolean;
   /** How many answers of the server have come; the bar leaves only after a fresh one. */
   loads: number;
+  /** Why the last load failed. A server that answers with an error is said on the page instead. */
+  loadError: Failure | null;
   /** Set when the app has not heard from the server since it was opened. */
   savedAt: number | null;
   now: number;
@@ -26,21 +31,28 @@ type Props = {
   onRetry(): void;
 };
 
-export function ConnectionBar({ queued, loads, savedAt, now, timeZone, onRetry }: Props) {
+export function ConnectionBar({ queued, stuck, loads, loadError, savedAt, now, timeZone, onRetry }: Props) {
   const cut = useCut();
   const [shown, setShown] = useState(cut !== null);
   const [announcement, setAnnouncement] = useState(cut ? TITLES[cut] : '');
   const last = useRef<Exclude<Cut, null>>(cut ?? 'device');
   const loadsWhenCut = useRef(loads);
-  const sendingSince = useRef<number | null>(null);
+  const errorWhenCut = useRef(loadError);
+  /** Since when "در حال فرستادن…" is shown. It stays until the bar leaves, also with nothing left to send. */
+  const [sendingSince, setSendingSince] = useState<number | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   if (cut) {
     last.current = cut;
     loadsWhenCut.current = loads;
-    sendingSince.current = null;
+    errorWhenCut.current = loadError;
   }
-  const visible = cut !== null || shown;
-  const sending = cut === null && shown && queued > 0;
+  // Set while rendering, so that no frame in between shows the offline text again.
+  const interrupted = cut !== null || stuck;
+  if (sendingSince !== null && interrupted) setSendingSince(null);
+  if (sendingSince === null && !interrupted && shown && queued > 0) setSendingSince(Date.now());
+  // A server that refuses what waits is there: neither text of the bar is true any more.
+  const visible = cut !== null || (shown && !stuck);
+  const sending = !interrupted && sendingSince !== null;
 
   useEffect(() => {
     if (cut) {
@@ -48,23 +60,26 @@ export function ConnectionBar({ queued, loads, savedAt, now, timeZone, onRetry }
       return setAnnouncement(TITLES[cut]);
     }
     if (!shown) return;
-    if (queued > 0) {
-      sendingSince.current ??= Date.now();
-      return;
+    if (stuck) {
+      setShown(false);
+      return setAnnouncement('دوباره وصل شدید.');
     }
-    // The network alone is not enough: the list on the screen must be fresh.
-    if (loads <= loadsWhenCut.current) return;
-    const since = sendingSince.current;
+    if (queued > 0) return;
+    // The network alone is not enough: the list on the screen must be fresh, or the server must have
+    // said why it is not, which the page then tells.
+    const fresh = loads > loadsWhenCut.current;
+    const refused = loadError !== errorWhenCut.current && Boolean(loadError?.status) && !isUnreachable();
+    if (!fresh && !refused) return;
     const timer = setTimeout(
       () => {
         setShown(false);
-        sendingSince.current = null;
-        setAnnouncement('دوباره وصل شدید. همه‌چیز فرستاده شد.');
+        setSendingSince(null);
+        setAnnouncement(fresh ? 'دوباره وصل شدید. همه‌چیز فرستاده شد.' : 'دوباره وصل شدید.');
       },
-      since === null ? 0 : Math.max(0, SENDING_MS - (Date.now() - since)),
+      sendingSince === null ? 0 : Math.max(0, SENDING_MS - (Date.now() - sendingSince)),
     );
     return () => clearTimeout(timer);
-  }, [cut, queued, loads, shown]);
+  }, [cut, queued, stuck, loads, loadError, shown, sendingSince]);
 
   // What sticks to the top of the lists stands under the bar. And further down the page, the rows
   // must not move under a finger when the bar comes, goes or changes its height.
