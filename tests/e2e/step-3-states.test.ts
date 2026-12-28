@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { launchBrowser } from '../helpers/browser.ts';
+import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { cookieOf, DAY, fakeClock, setupHome, startTestServer, type TestServer } from '../helpers/server.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -158,7 +158,7 @@ test('a device code: the server’s clock, the last minute, the end, and a lost 
   const { server, admin, open, problems } = await start(t, { clock });
   const page = await open(admin);
   // The clock of the device is a day ahead; the countdown does not care.
-  await page.clock.install({ time: clock.time + DAY });
+  await installClock(page, { time: clock.time + DAY });
   await page.goto(`${server.url}/#/more/device`);
 
   await page.route('**/api/me/device-code', (route) => route.abort());

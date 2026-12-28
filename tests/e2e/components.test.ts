@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import react from '@vitejs/plugin-react';
 import { build } from 'vite';
-import { launchBrowser } from '../helpers/browser.ts';
+import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { startTestServer, tempDir } from '../helpers/server.ts';
 
 test('status badges and the transient message', async (t) => {
@@ -18,7 +18,7 @@ test('status badges and the transient message', async (t) => {
   const server = await startTestServer(t, { webDir });
   const browser = await launchBrowser(t);
   const page = await browser.newPage();
-  await page.clock.install();
+  await installClock(page);
   await page.goto(server.url);
 
   // Each state has its own text, color and shape.

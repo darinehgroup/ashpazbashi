@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
-import { launchBrowser } from '../helpers/browser.ts';
+import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { DAY, errorOf, fakeClock, setupHome, startTestServer, type TestServer, tempDir } from '../helpers/server.ts';
 
 /** A page with its own cookies. Problems it reports are checked when the test ends. */
@@ -278,7 +278,7 @@ test('too many tries block the button until the server allows again', async (t) 
   const clock = fakeClock();
   const { server, browser, link } = await start(t, { clock, limits: { attempts: { max: 2, windowMs: 60_000 } } });
   const page = await freshPage(t, browser);
-  await page.clock.install();
+  await installClock(page);
   await page.goto(link);
   await homeName(page).waitFor();
 
@@ -290,7 +290,7 @@ test('too many tries block the button until the server allows again', async (t) 
 
   // The same on a freshly opened link, where there is no form yet.
   const other = await freshPage(t, browser);
-  await other.clock.install();
+  await installClock(other);
   await other.goto(link);
   await heading(other, 'تعداد تلاش‌ها زیاد است').waitFor();
   await other.getByText('چند دقیقه‌ی دیگر دوباره امتحان کنید.').waitFor();
@@ -310,7 +310,7 @@ test('too many tries block the button until the server allows again', async (t) 
 test('the first screen while and after the server does not answer', async (t) => {
   const { server, browser } = await start(t);
   const page = await freshPage(t, browser);
-  await page.clock.install();
+  await installClock(page);
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/api/session', async (route) => {

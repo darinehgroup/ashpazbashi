@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { type TestContext, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { OpResult, State } from '../../core/api.ts';
-import { launchBrowser } from '../helpers/browser.ts';
+import { installClock, launchBrowser } from '../helpers/browser.ts';
 import {
   addMember,
   DAY,
@@ -242,12 +242,11 @@ test('coming back to the app shows what others changed; a failed load can be tri
 test('the message of a change at home lasts six seconds, and longer while its undo has the focus', async (t) => {
   const { page, add, toast, url } = await open(t);
   await add('شیر');
-  await page.clock.install();
+  await installClock(page);
   await page.goto(`${url}/#/home`);
   const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
   await group.getByRole('button', { name: 'داریم' }).waitFor();
-  // From here on only the test moves the clock of the page, and only once the server has answered:
-  // a jump would time out a request that is still on its way.
+  // From here on only the test moves the clock of the page.
   await page.clock.pauseAt(Date.now() + 60_000);
   let refreshed = page.waitForResponse('**/api/state');
   await group.getByRole('button', { name: 'داریم' }).click();
