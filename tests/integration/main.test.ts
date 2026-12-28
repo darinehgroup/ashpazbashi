@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { type TestContext, test } from 'node:test';
+import { tempDir } from '../helpers/server.ts';
+
+const main = join(import.meta.dirname, '../../server/main.ts');
+
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, 'close');
+  return port;
+}
+
+function run(t: TestContext, env: Record<string, string>) {
+  const child = spawn(process.execPath, [main], { env: { PATH: process.env.PATH, ...env } });
+  t.after(() => child.kill('SIGKILL'));
+  const output = { stdout: '', stderr: '' };
+  child.stdout.on('data', (chunk) => (output.stdout += chunk));
+  child.stderr.on('data', (chunk) => (output.stderr += chunk));
+  return { child, output };
+}
+
+async function untilReady(child: ChildProcess, url: string) {
+  for (let i = 0; i < 100 && child.exitCode === null; i++) {
+    if (await fetch(`${url}/api/health`).then((response) => response.ok, () => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail('the server did not start');
+}
+
+async function stop(child: ChildProcess, signal: NodeJS.Signals) {
+  const exit = once(child, 'exit');
+  child.kill(signal);
+  assert.deepEqual(await exit, [0, null]);
+}
+
+test('main prints the setup link until there is a home, and stops cleanly', { timeout: 30_000 }, async (t) => {
+  const port = await freePort();
+  const url = `http://localhost:${port}`;
+  const env = { PORT: String(port), DATA_DIR: join(tempDir(t), 'data') };
+
+  const first = run(t, env);
+  await untilReady(first.child, `http://127.0.0.1:${port}`);
+  const lines = first.output.stdout.trimEnd().split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], `سبد خانه روی ${url} آماده است`);
+  const prefix = `پیوند راه‌اندازی (یک‌بارمصرف): ${url}/#/setup/`;
+  assert.ok(lines[1]!.startsWith(prefix));
+  const code = lines[1]!.slice(prefix.length);
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/setup`, {
+    method: 'POST',
+    headers: { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ code, homeName: 'خانه', memberName: 'مریم' }),
+  });
+  assert.equal(response.status, 200);
+  await stop(first.child, 'SIGTERM');
+  assert.ok(!first.output.stderr.includes(code));
+
+  const second = run(t, env);
+  await untilReady(second.child, `http://127.0.0.1:${port}`);
+  assert.equal(second.output.stdout, `سبد خانه روی ${url} آماده است\n`);
+  await stop(second.child, 'SIGINT');
+});
+
+test('main stops with a clear message when the configuration is wrong', async (t) => {
+  const { child, output } = run(t, { PORT: 'abc', TRUST_PROXY: 'yes' });
+  const [exitCode] = await once(child, 'close');
+  assert.equal(exitCode, 1);
+  assert.match(output.stderr, /پیکربندی نادرست است:\n- PORT .+\n- TRUST_PROXY /);
+  assert.equal(output.stdout, '');
+});

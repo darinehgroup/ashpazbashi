@@ -1,0 +1,172 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import type { ApiError } from '../core/api.ts';
+import { issueSetupCode, readSession, type Session } from './auth.ts';
+import { baseUrl, type Config } from './config.ts';
+import { type Db, openDb } from './db.ts';
+import { HttpError } from './errors.ts';
+import { createLimiter, type Limit, type Limiter } from './limiter.ts';
+import { trustOneProxy } from './proxy.ts';
+import { sessionRoutes } from './routes/session.ts';
+import { setupRoutes } from './routes/setup.ts';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Set on every /api route that is not in PUBLIC_ROUTES. */
+    session: Session | null;
+  }
+}
+
+export type Clock = { now(): number };
+
+export type AppOptions = {
+  config: Config;
+  clock?: Clock;
+  /** Gets the setup link at start, only when there is no home yet. */
+  onSetupLink?: (link: string) => void;
+  limits?: { attempts?: Limit };
+  /** Folder of the built interface. */
+  webDir?: string;
+  /** Where the log goes; stderr by default. */
+  logStream?: { write(line: string): void };
+};
+
+/** What the routes work with. */
+export type AppContext = { db: Db; clock: Clock; limiter: Limiter; https: boolean };
+
+const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
+const WEB_DIR = join(import.meta.dirname, '../dist/web');
+
+// Route patterns that work without a session. Every other /api route answers 401.
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/session', '/api/codes/check', '/api/setup']);
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ');
+
+export function buildApp(options: AppOptions): FastifyInstance {
+  const { config, clock = { now: () => Date.now() }, webDir = WEB_DIR } = options;
+  const publicUrl = baseUrl(config);
+  const https = publicUrl.startsWith('https:');
+  const db = openDb(config.dataDir);
+  const limiter = createLimiter(options.limits?.attempts ?? ATTEMPTS, () => clock.now());
+  const ctx: AppContext = { db, clock, limiter, https };
+
+  const app = Fastify({
+    // false ignores X-Forwarded-For.
+    trustProxy: config.trustProxy && trustOneProxy,
+    bodyLimit: 16 * 1024,
+    requestTimeout: 30_000,
+    logger: {
+      stream: options.logStream ?? process.stderr,
+      // Only these fields of a request are logged: no body, headers or query.
+      serializers: {
+        req: (request) => ({
+          method: request.method,
+          path: request.url?.split('?')[0],
+          remoteAddress: request.ip,
+        }),
+      },
+    },
+    // A malformed address never reaches the hooks and handlers below.
+    frameworkErrors: (error, request, reply) => {
+      setSecurityHeaders(reply);
+      sendError(error, request, reply);
+    },
+  });
+
+  function setSecurityHeaders(reply: FastifyReply) {
+    reply.header('content-security-policy', CSP);
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'no-referrer');
+    if (https) reply.header('strict-transport-security', 'max-age=31536000');
+  }
+
+  app.decorateRequest('session', null);
+  app.addHook('onRequest', async (_request, reply) => setSecurityHeaders(reply));
+  app.addHook('onClose', async () => db.close());
+  app.setErrorHandler<FastifyError | HttpError>(sendError);
+  app.setNotFoundHandler(notFound);
+
+  app.register(
+    async (api) => {
+      api.addHook('onRequest', async (request, reply) => {
+        reply.header('cache-control', 'no-store');
+        if (request.method !== 'GET') assertSafeRequest(request, config.publicUrl);
+        // The route pattern, not the address: an encoded address cannot pass for a public one.
+        if (PUBLIC_ROUTES.has(request.routeOptions.url ?? '')) return;
+        request.session = readSession(ctx, request, reply);
+        if (!request.session) throw new HttpError(401, 'unauthenticated', 'وارد نشده‌اید.');
+      });
+      sessionRoutes(api, ctx);
+      setupRoutes(api, ctx);
+      // Unknown addresses belong to this scope too; otherwise the static files would answer them.
+      api.all('/', notFound);
+      api.all('/*', notFound);
+    },
+    { prefix: '/api' },
+  );
+
+  if (existsSync(join(webDir, 'index.html'))) {
+    const assets = join(webDir, 'assets/');
+    app.register(fastifyStatic, {
+      root: webDir,
+      cacheControl: false,
+      setHeaders: (reply, path) => {
+        reply.header('cache-control', path.startsWith(assets) ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
+  } else {
+    app.get('/', (_request, reply) =>
+      reply.code(503).type('text/plain; charset=utf-8').send('ابتدا npm run build را اجرا کنید'),
+    );
+  }
+
+  const code = issueSetupCode(ctx);
+  if (code) options.onSetupLink?.(`${publicUrl}/#/setup/${code}`);
+
+  return app;
+}
+
+/** Refuses changes that do not come from our own pages. */
+function assertSafeRequest(request: FastifyRequest, publicUrl: string | null) {
+  const { origin, host } = request.headers;
+  if (origin === undefined || origin !== (publicUrl ?? `http://${host}`)) {
+    throw new HttpError(403, 'bad_origin', 'این درخواست از نشانی خود برنامه نیامده است.');
+  }
+  const type = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+  if (type !== 'application/json') {
+    throw new HttpError(415, 'unsupported_media_type', 'درخواست باید از نوع application/json باشد.');
+  }
+}
+
+function notFound(_request: FastifyRequest, reply: FastifyReply) {
+  const body: ApiError = { error: 'not_found', message: 'چنین نشانی‌ای وجود ندارد.' };
+  reply.code(404).send(body);
+}
+
+function sendError(error: FastifyError | HttpError, request: FastifyRequest, reply: FastifyReply) {
+  const { status, ...body } = describeError(error);
+  if (status >= 500) request.log.error(error);
+  reply.code(status).send(body satisfies ApiError);
+}
+
+function describeError(error: FastifyError | HttpError): ApiError & { status: number } {
+  if (error instanceof HttpError) return { status: error.status, error: error.code, message: error.message };
+  const status = error.statusCode ?? 500;
+  if (status === 413) return { status, error: 'body_too_large', message: 'درخواست بیش از حد بزرگ است.' };
+  if (status >= 400 && status < 500) return { status, error: 'invalid_request', message: 'درخواست نادرست است.' };
+  return { status: 500, error: 'server_error', message: 'خطایی در سرور رخ داد؛ دوباره امتحان کنید.' };
+}

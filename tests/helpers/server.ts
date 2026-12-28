@@ -1,0 +1,105 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+import type { ApiError } from '../../core/api.ts';
+import { type AppOptions, buildApp } from '../../server/app.ts';
+
+export const START = Date.UTC(2026, 11, 28);
+export const DAY = 24 * 60 * 60 * 1000;
+
+type Options = Partial<Omit<AppOptions, 'config' | 'onSetupLink'>> & {
+  /** Reuse the folder of an earlier server, to test a restart. */
+  dataDir?: string;
+  publicUrl?: string;
+  trustProxy?: boolean;
+};
+
+type RequestOptions = {
+  method?: string;
+  /** Sent as JSON. */
+  body?: unknown;
+  /** The Cookie header, e.g. the result of cookieOf(). */
+  cookie?: string;
+  /** Added to the defaults; undefined removes a default header. */
+  headers?: Record<string, string | undefined>;
+};
+
+export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
+
+/** A clock that only moves when the test moves it. */
+export function fakeClock(time = START) {
+  return { time, now(): number { return this.time; } };
+}
+
+export function tempDir(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'sabad-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** Starts the real server on a free port. It stops, and its temporary folder goes, when the test ends. */
+export async function startTestServer(t: TestContext, options: Options = {}) {
+  const { publicUrl = null, trustProxy = false, dataDir = join(tempDir(t), 'data'), ...rest } = options;
+  let setupLink: string | undefined;
+  let log = '';
+  const app = buildApp({
+    logStream: { write: (line) => (log += line) },
+    ...rest,
+    config: { port: 0, host: '127.0.0.1', dataDir, publicUrl, trustProxy },
+    onSetupLink: (link) => (setupLink = link),
+  });
+  t.after(() => app.close());
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+
+  function request(path: string, { method = 'GET', body, cookie, headers }: RequestOptions = {}) {
+    const all = {
+      cookie,
+      ...(method === 'GET' ? {} : { origin: publicUrl ?? url, 'content-type': 'application/json' }),
+      ...headers,
+    };
+    const sent = Object.entries(all).filter((entry): entry is [string, string] => entry[1] !== undefined);
+    return fetch(url + path, {
+      method,
+      headers: sent,
+      body: body === undefined || typeof body === 'string' ? body : JSON.stringify(body),
+    });
+  }
+
+  return {
+    app,
+    url,
+    dataDir,
+    setupLink,
+    /** The code inside the setup link; empty when the home already exists. */
+    setupCode: setupLink?.split('/').at(-1) ?? '',
+    log: () => log,
+    request,
+    post: (path: string, body: unknown = {}, options: RequestOptions = {}) =>
+      request(path, { method: 'POST', body, ...options }),
+    close: () => app.close(),
+  };
+}
+
+/** The body of an error response. */
+export async function errorOf(response: Response): Promise<ApiError> {
+  return (await response.json()) as ApiError;
+}
+
+/** The name=value part of the cookie a response sets, ready to send back. */
+export function cookieOf(response: Response): string {
+  return response.headers.getSetCookie()[0]?.split(';')[0] ?? '';
+}
+
+/** Creates the home and returns the cookie of its admin. */
+export async function setupHome(server: TestServer): Promise<string> {
+  const response = await server.post('/api/setup', {
+    code: server.setupCode,
+    homeName: 'خانه‌ی ما',
+    memberName: 'مریم',
+  });
+  if (response.status !== 200) throw new Error(`setup failed: ${await response.text()}`);
+  return cookieOf(response);
+}
