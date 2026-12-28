@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  >
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F6F1E7"
+        media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1E1B18"
+        media="(prefers-color-scheme: dark)">
+  <title>پیوستن به خانه‌ی ما — سبد خانه</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  >
+
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --paper: #F6F1E7;
+      --sheet: #FFFDF8;
+      --paper-secondary: #EFE9DE;
+
+      --ink: #2B2622;
+      --ink-secondary: #5F564D;
+      --paper-line: #DDD5C7;
+      --border: #817667;
+
+      --pen: #1F4E8C;
+      --pen-pressed: #15396B;
+      --on-pen: #FFFFFF;
+      --pen-trace: #E5EDF7;
+
+      --green: #2F6B3F;
+      --amber: #805200;
+      --warning: #FFF1D1;
+      --brick: #A5361F;
+      --marker: #FBE9A6;
+
+      --art-wall: #F6F1E7;
+      --art-window: #E5EDF7;
+      --art-door: #E5EDF7;
+      --art-pot: #E7B49A;
+      --art-leaf: #B7CFA4;
+      --art-mat: #FBE9A6;
+      --art-inside: #EFE9DE;
+
+      font-family:
+        "Vazirmatn",
+        Tahoma,
+        Arial,
+        sans-serif;
+
+      font-size: 100%;
+      font-synthesis: none;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #1E1B18;
+        --sheet: #2A2622;
+        --paper-secondary: #35302A;
+
+        --ink: #F0E9DD;
+        --ink-secondary: #B8AD9E;
+        --paper-line: #494239;
+        --border: #938779;
+
+        --pen: #9DBDF0;
+        --pen-pressed: #B7CFF4;
+        --on-pen: #172A43;
+        --pen-trace: #283A50;
+
+        --green: #8FCB9B;
+        --amber: #E8B85A;
+        --warning: #403321;
+        --brick: #F0907A;
+        --marker: #594A24;
+
+        --art-wall: #35302A;
+        --art-window: #283A50;
+        --art-door: #344B66;
+        --art-pot: #835649;
+        --art-leaf: #537554;
+        --art-mat: #594A24;
+        --art-inside: #211E1B;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-inline-size: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.75;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    .page {
+      min-block-size: 100vh;
+      min-block-size: 100svh;
+
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      place-items: center;
+
+      padding-block-start:
+        max(3rem, env(safe-area-inset-top));
+      padding-block-end:
+        max(3rem, env(safe-area-inset-bottom));
+      padding-inline-start:
+        max(1.5rem, env(safe-area-inset-right));
+      padding-inline-end:
+        max(1.5rem, env(safe-area-inset-left));
+    }
+
+    .invitation {
+      inline-size: 100%;
+      max-inline-size: 35rem;
+      min-inline-size: 0;
+
+      padding: 2.5rem;
+      border: 1px solid var(--paper-line);
+      border-radius: 0.75rem;
+
+      background: var(--sheet);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+
+      min-inline-size: 0;
+      padding-block-end: 1.5rem;
+      border-block-end: 1px solid var(--paper-line);
+    }
+
+    .brand-name {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.625rem;
+      min-inline-size: 0;
+    }
+
+    .brand-symbol {
+      display: block;
+      inline-size: 2rem;
+      block-size: 2rem;
+      flex: 0 0 auto;
+      color: var(--pen);
+    }
+
+    .brand-text {
+      margin: 0;
+      color: var(--ink);
+      font-size: 1.625rem;
+      font-weight: 700;
+      line-height: 2.625rem;
+      overflow-wrap: anywhere;
+    }
+
+    .welcome-house {
+      display: block;
+      flex: 0 1 9rem;
+      inline-size: 9rem;
+      min-inline-size: 0;
+      max-inline-size: 43%;
+      block-size: auto;
+      color: var(--pen);
+      overflow: visible;
+    }
+
+    .content {
+      min-inline-size: 0;
+      padding-block-start: 2rem;
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--ink);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 2.5rem;
+      text-align: start;
+      text-wrap: pretty;
+      overflow-wrap: anywhere;
+    }
+
+    h1 bdi {
+      unicode-bidi: isolate;
+    }
+
+    .join-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+      margin-block-start: 2rem;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+      min-inline-size: 0;
+    }
+
+    .field label {
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.75rem;
+    }
+
+    .field input {
+      display: block;
+      inline-size: 100%;
+      min-inline-size: 0;
+      min-block-size: 3.25rem;
+
+      padding-block: 0.6875rem;
+      padding-inline: 1rem;
+
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+
+      color: var(--ink);
+      background: var(--sheet);
+      caret-color: var(--pen);
+
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.75rem;
+
+      text-align: start;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    .field input::placeholder {
+      color: var(--ink-secondary);
+      opacity: 1;
+    }
+
+    .field input:focus {
+      border-color: var(--pen);
+      outline: 3px solid var(--pen);
+      outline-offset: 3px;
+    }
+
+    .field input[aria-invalid="true"] {
+      border-color: var(--amber);
+      border-width: 2px;
+    }
+
+    .primary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      inline-size: 100%;
+      min-inline-size: 0;
+      min-block-size: 3.5rem;
+
+      padding-block: 0.75rem;
+      padding-inline: 1rem;
+
+      border: 1px solid transparent;
+      border-radius: 0.5rem;
+
+      color: var(--on-pen);
+      background: var(--pen);
+
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1.875rem;
+      text-align: center;
+      overflow-wrap: anywhere;
+
+      cursor: pointer;
+      transition: background-color 100ms ease;
+    }
+
+    @media (hover: hover) {
+      .primary:hover {
+        background: var(--pen-pressed);
+      }
+    }
+
+    .primary:active {
+      background: var(--pen-pressed);
+    }
+
+    .primary:focus-visible {
+      outline: 3px solid var(--pen);
+      outline-offset: 3px;
+    }
+
+    .primary:disabled {
+      color: var(--ink-secondary);
+      background: var(--paper-secondary);
+      cursor: default;
+    }
+
+    ::selection {
+      color: var(--ink);
+      background: var(--marker);
+    }
+
+    @media (max-width: 39.99rem) {
+      body {
+        background: var(--sheet);
+      }
+
+      .page {
+        display: block;
+        padding: 0;
+        background: var(--sheet);
+      }
+
+      .invitation {
+        max-inline-size: none;
+        min-block-size: 100vh;
+        min-block-size: 100svh;
+
+        padding-block-start:
+          max(1.5rem, env(safe-area-inset-top));
+        padding-block-end:
+          max(3rem, env(safe-area-inset-bottom));
+        padding-inline-start:
+          max(1.5rem, env(safe-area-inset-right));
+        padding-inline-end:
+          max(1.5rem, env(safe-area-inset-left));
+
+        border: 0;
+        border-radius: 0;
+      }
+
+      .brand {
+        gap: 0.75rem;
+        padding-block-end: 1.25rem;
+      }
+
+      .welcome-house {
+        flex-basis: 7.5rem;
+        inline-size: 7.5rem;
+      }
+    }
+
+    @media (max-width: 29.99rem) {
+      .invitation {
+        padding-inline-start:
+          max(1rem, env(safe-area-inset-right));
+        padding-inline-end:
+          max(1rem, env(safe-area-inset-left));
+      }
+    }
+
+    @media (max-width: 22rem) {
+      .invitation {
+        padding-block-start:
+          max(1rem, env(safe-area-inset-top));
+      }
+
+      .brand {
+        gap: 0.5rem;
+        padding-block-end: 1rem;
+      }
+
+      .brand-name {
+        gap: 0.375rem;
+      }
+
+      .brand-symbol {
+        inline-size: 1.75rem;
+        block-size: 1.75rem;
+      }
+
+      .welcome-house {
+        flex-basis: 6rem;
+        inline-size: 6rem;
+      }
+
+      .content {
+        padding-block-start: 1.5rem;
+      }
+
+      .join-form {
+        margin-block-start: 1.5rem;
+      }
+    }
+
+    @media (max-width: 17rem) {
+      .brand {
+        flex-wrap: wrap;
+      }
+
+      .welcome-house {
+        margin-inline-start: auto;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .invitation,
+      .brand,
+      .field input {
+        border-color: CanvasText;
+      }
+
+      .primary {
+        color: ButtonText;
+        background: ButtonFace;
+        border-color: ButtonText;
+      }
+
+      .primary:focus-visible,
+      .field input:focus {
+        outline-color: Highlight;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="page">
+    <article class="invitation" aria-labelledby="welcome-title">
+
+      <header class="brand">
+        <div class="brand-name">
+          <svg
+            class="brand-symbol"
+            viewBox="0 0 36 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M5 14.5h26l-3.1 13.2a3 3 0 0 1-3 2.3H11.1a3 3 0 0 1-3-2.3Z"/>
+            <path d="M3.5 14.5h29"/>
+            <path d="M10.5 14.5 16 6.2"/>
+            <path d="m25.5 14.5-5.4-8.3"/>
+            <path d="M12.5 19.5 14 25"/>
+            <path d="M18 19.5V25"/>
+            <path d="m23.5 19.5-1.5 5.5"/>
+          </svg>
+
+          <p class="brand-text">سبد خانه</p>
+        </div>
+
+        <svg
+          class="welcome-house"
+          viewBox="0 0 168 132"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <!-- زمین -->
+          <path d="M9 113.5h14m5 0h111m5 0h15"/>
+          <path d="M32 119h24m57 0h20"
+                stroke-width="1.4"/>
+
+          <!-- دودکش -->
+          <path
+            d="M105 35V15h13v31"
+            fill="var(--art-wall)"
+          />
+          <path
+            d="M102 15v-4h19v4Z"
+            fill="var(--art-wall)"
+          />
+
+          <!-- دیوار و بام -->
+          <path
+            d="M29 54 78 18l49 36v59H29Z"
+            fill="var(--art-wall)"
+          />
+          <path
+            d="M20 55 75.5 13.5a4 4 0 0 1 5 0L136 55"
+            stroke-width="2.7"
+          />
+          <path d="m23 60 55-41 55 41"/>
+          <path d="M126.5 55v57.5M29 55v58"/>
+
+          <!-- پنجره‌ی گرد زیر بام -->
+          <circle
+            cx="78"
+            cy="38"
+            r="8.5"
+            fill="var(--art-window)"
+          />
+          <path d="M78 30v16M70 38h16"
+                stroke-width="1.5"/>
+
+          <!-- پنجره و پرده -->
+          <rect
+            x="40"
+            y="63"
+            width="28"
+            height="27"
+            rx="1.5"
+            fill="var(--art-window)"
+          />
+          <path d="M54 63v27M40 76.5h28"/>
+          <path d="M37 93h34"/>
+          <path
+            d="M43 64v8c4 0 8-3 9-8M65 64v8c-4 0-8-3-9-8"
+            stroke-width="1.25"
+          />
+
+          <!-- چهارچوب در -->
+          <path
+            d="M84 113V62a2 2 0 0 1 2-2h27a2 2 0 0 1 2 2v51Z"
+            fill="var(--art-inside)"
+          />
+          <path d="M80 113h39M82 56h35"/>
+
+          <!-- در نیمه‌باز -->
+          <path
+            d="m85 61 19 7v43l-19 2Z"
+            fill="var(--art-door)"
+          />
+          <path
+            d="m89 67 11 4v15l-11-1Zm0 23 11 .5v15l-11 1Z"
+            stroke-width="1.35"
+          />
+          <circle
+            cx="101"
+            cy="88.5"
+            r="1.55"
+            fill="currentColor"
+            stroke="none"
+          />
+
+          <!-- پادری -->
+          <path
+            d="M87 113h24l7 8H80Z"
+            fill="var(--art-mat)"
+            stroke-width="1.7"
+          />
+          <path
+            d="M89 116h21m-23 2.5h25"
+            stroke-width="1.1"
+          />
+
+          <!-- گلدان کنار در -->
+          <path
+            d="M124 100h19l-2.5 11a3 3 0 0 1-3 2.5h-8a3 3 0 0 1-3-2.5Z"
+            fill="var(--art-pot)"
+          />
+          <path
+            d="M122.5 96.5h22a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-22a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"
+            fill="var(--art-pot)"
+          />
+          <path
+            d="M133 96.5c0-8 1-15 6-23M133 92c-2-6-5-9-10-12M135 87c4-3 7-4 11-4"
+            stroke-width="1.7"
+          />
+          <path
+            d="M133 85c-8-1-12-5-12-11 7 .5 12 4.5 12 11Z"
+            fill="var(--art-leaf)"
+            stroke-width="1.6"
+          />
+          <path
+            d="M136 79c-1-7 2-12 8-14 2 7-1 12-8 14Z"
+            fill="var(--art-leaf)"
+            stroke-width="1.6"
+          />
+          <path
+            d="M136 90c3-7 8-9 15-7-2 6-8 9-15 7Z"
+            fill="var(--art-leaf)"
+            stroke-width="1.6"
+          />
+
+          <!-- آجرهای کوچک کنار پنجره -->
+          <path
+            d="M33 102h10m-5 4h10m22-10h7m-4 5h6"
+            stroke-width="1.35"
+          />
+
+          <!-- چند خط کوتاه آسمان -->
+          <path
+            d="M24 24c3-3 6-3 9 0 3-3 6-3 9 0M36 15c2-2 4-2 6 0 2-2 4-2 6 0"
+            stroke-width="1.6"
+          />
+        </svg>
+      </header>
+
+      <section class="content" aria-labelledby="welcome-title">
+        <h1 id="welcome-title">
+          به «<bdi dir="auto">خانه‌ی ما</bdi>» خوش آمدید
+        </h1>
+
+        <form class="join-form" autocomplete="on">
+          <div class="field">
+            <label for="member-name">نام شما</label>
+            <input
+              id="member-name"
+              name="name"
+              type="text"
+              dir="auto"
+              inputmode="text"
+              autocomplete="given-name"
+              enterkeyhint="done"
+              placeholder="مثلاً علی"
+              required
+            >
+          </div>
+
+          <button class="primary" type="button">
+            ورود به خانه
+          </button>
+        </form>
+      </section>
+
+    </article>
+  </main>
+</body>
+</html>
