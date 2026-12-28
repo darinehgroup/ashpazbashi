@@ -1,0 +1,12 @@
+2 found, by gemini-4-neon.
+بک‌اند و منطق گام ۱ همه‌ی نیازمندی‌های اصلی و امنیتی را برآورده می‌کند و همه‌ی آزمون‌ها سبزند، جز دو ایراد جزئی قابل بازتولید در server/app.ts (باطل شدن کد راه‌اندازی هنگام EADDRINUSE و پذیرش http://undefined در نبود Host).
+
+1. ساخت کد راه‌اندازی پیش از موفقیت listen، کد سرور در حال اجرا را هنگام خطای EADDRINUSE باطل می‌کند (minor)
+   server/app.ts:140
+   Proof: در buildApp تابع issueSetupCode(ctx) پیش از app.listen صدا زده می‌شود و کدهای setup قبلی را در SQLite پاک می‌کند. بازتولید با دو فرایند node server/main.ts روی یک PORT و DATA_DIR یکسان (پیش از ساخت خانه): ۱) سرور اول کد S493-S7FL-4G78 را چاپ می‌کند و POST /api/codes/check پاسخ { status: 'valid' } می‌دهد؛ ۲) سرور دوم با همان PORT و DATA_DIR اجرا می‌شود و با exitCode 1 و خطای EADDRINUSE بدون چاپ کد تازه می‌افتد؛ ۳) همان POST /api/codes/check روی سرور اول که هنوز زنده است اکنون پاسخ { status: 'invalid' } برمی‌گرداند.
+   Suggested: فراخوانی issueSetupCode(ctx) و options.onSetupLink را در server/app.ts به هوک app.addHook('onListen', ...) منتقل کنید تا تنها پس از شنود موفق سرور روی درگاه، کد راه‌اندازی قبلی پاک و کد تازه ساخته شود.
+
+2. نبود سرآیند Host در درخواست HTTP/1.0 باعث پذیرش Origin: http://undefined می‌شود (minor)
+   server/app.ts:150
+   Proof: در assertSafeRequest، وقتی PUBLIC_URL تنظیم نشده و سرآیند Host در درخواست نیست، عبارت `publicUrl ?? `http://${host}`` برابر رشته‌ی "http://undefined" می‌شود. بازتولید با ارسال درخواست خام TCP روی سرور بدون PUBLIC_URL: `POST /api/codes/check HTTP/1.0\r\nOrigin: http://undefined\r\nContent-Type: application/json\r\nContent-Length: 43\r\n\r\n{"kind":"setup","code":"Z6ZJ-5LQ9-3SW3"}`؛ پاسخ به‌جای 403 bad_origin برابر `HTTP/1.1 200 OK` و `{"status":"valid"}` است.
+   Suggested: در assertSafeRequest مقدار مورد انتظار را با `const expected = publicUrl ?? (host ? `http://${host}` : undefined);` بسازید و در نبود origin یا expected یا ناهمخوانی آن‌ها خطای 403 bad_origin برگردانید.
