@@ -1,0 +1,32 @@
+6 found, by gemini-4-neon.
+The Step 6 interface works well in the main flows and passes all existing tests, with one serious error-handling bug when resending an expired or lost SMS code and five minor state, timing, and keyboard-interaction defects.
+
+1. CodeForm swallows errors on 'کد تازه بگیرید' and cannot recover from a lost resend response (serious)
+   web/src/components/SmsPart.tsx:340
+   Proof: In web/src/useSms.ts:154-161, ask(phone, 'code') stores lost/unexpected errors in codeError and records unanswered.current. In CodeForm (web/src/components/SmsPart.tsx:340-358), the ended branch never renders sms.codeError, and neither branch renders a 'بررسی دوباره' control for sms.check(). Verified in Chromium (Helium) by letting a code expire (121s) and intercepting POST /api/me/phone with route.fetch() + route.abort(): server.sms.attempts.length became 2 (SMS sent), .sms [role='alert'] was [], the code box stayed absent (count 0), and clicking 'کد تازه بگیرید' again sent a second POST /api/me/phone that returned 429 ('تازه کد گرفته‌اید؛ کمی بعد دوباره امتحان کنید.'), locking the user out for 60s with no code input. When resending while active ('فرستادن دوباره') with a lost response, the alert appeared but no 'بررسی دوباره' button existed (count 0) and the old code's countdown kept running.
+   Suggested: Track resend failures (including lost answers) separately from ended/code validation so CodeForm displays the error in both the ended and active branches, and when a resend response is lost offer 'بررسی دوباره' calling sms.check() instead of issuing a duplicate POST /api/me/phone.
+
+2. Stale 'برگشتن به کد' button sends a new paid SMS after 60 seconds (minor)
+   web/src/components/SmsPart.tsx:209
+   Proof: NumberForm calls useTicking(limited) instead of ticking while back (sms.canReturn()) is true. Verified in Chromium with installClock: after requesting a code at T=0, clicking 'تغییر شماره' at T=5s showed 'برگشتن به کد'; advancing 56s to T=61s (past resendAt, before the next 10s poll) left the submit button labeled 'برگشتن به کد', and clicking it re-evaluated sms.canReturn() as false and sent a second POST /api/me/phone (server.sms.attempts.length rose from 1 to 2).
+   Suggested: Compute back = sms.canReturn() before useTicking and call useTicking(limited || back) so the button updates to 'فرستادن کد' as soon as canReturn() becomes false.
+
+3. Test SMS 429 rate-limit error stays visible and keeps polling at 4Hz after the wait expires (minor)
+   web/src/components/SmsPart.tsx:544
+   Proof: Verified passes test.step === 'limited' to useTicking (line 544) and renders the error whenever test.step === 'limited' (line 644), while button disabling checks limited = test.step === 'limited' && Date.now() < test.until (lines 545, 653). Verified in Chromium with installClock after 4 test SMS clicks (429) and fast-forwarding 61s: the 'پیامک آزمایشی' button re-enabled (aria-disabled became null), but .sms .sms-actions [role='alert'] still displayed 'سه خبر آزمایشی فرستاده‌اید؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.' and the 250ms interval kept running.
+   Suggested: Compute limited before useTicking, pass limited to useTicking(limited), and gate rendering the 'limited' error on limited (or reset test.step to 'ready' once Date.now() >= test.until).
+
+4. verify() does not switch to the unconfigured view on 409 sms_not_configured (minor)
+   web/src/useSms.ts:259
+   Proof: POST /api/me/phone/verify returns 409 {error: 'sms_not_configured'} if SMS is disabled on the server (server/routes/phone.ts:74). Unlike ask() (line 160), verify() (lines 254-262) does not call news.reread() and instead sets codeError and increments wrong. Verified in Chromium by fulfilling POST /api/me/phone/verify with 409 sms_not_configured: the code input stayed mounted (count 1) with #sms-code-error showing 'پیامک روی این نصب راه‌اندازی نشده است.' until the next background poll.
+   Suggested: Handle failure.error === 'sms_not_configured' in verify() by calling await news.reread() and returning before setting codeError or incrementing wrong.
+
+5. Empty or short code validation does not move focus to the code input (minor)
+   web/src/components/SmsPart.tsx:93
+   Proof: Submitting CodeForm with an empty code shows 'کد تأیید را بنویسید.', but unlike NumberForm (which focuses numberInput on sms.numberError) and server-rejected codes (which focus via sms.wrong), local codeProblem() errors do not focus #sms-code. Verified in Chromium: clicking 'تأیید' with an empty code left document.activeElement on BUTTON 'تأیید' instead of #sms-code (step-6.md §7 specifies focus moves to the input).
+   Suggested: Focus codeInput.current when client-side code validation sets codeError.
+
+6. Pressing Enter does not toggle the role='switch' control in NewsPart (minor)
+   web/src/components/NewsPart.tsx:28
+   Proof: NewsPart renders a native <input type='checkbox' role='switch'> without an Enter key handler (step-6.md §8.3 requires Space and Enter to toggle the switch). Verified in Chromium: focusing the SMS switch while unchecked and pressing Enter left isChecked() false.
+   Suggested: Add an onKeyDown handler on the switch input in NewsPart.tsx that calls event.preventDefault() and triggers toggle.onChange (or event.currentTarget.click()) when event.key === 'Enter' and the input is not disabled.
