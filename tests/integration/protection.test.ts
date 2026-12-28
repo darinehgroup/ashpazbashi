@@ -97,7 +97,7 @@ test('a body must be JSON, valid and at most 16 KB', async (t) => {
   assert.equal((await send(text, 'application/jsonx')).status, 415);
   assert.equal((await send(text, 'application/json; charset=utf-8')).status, 200);
   assert.equal((await send('{', 'application/json')).status, 400);
-  assert.equal((await send('{"kind":"invite","code":"x"}', 'application/json')).status, 400);
+  assert.equal((await send('{"kind":"phone","code":"x"}', 'application/json')).status, 400);
   const large = await send(JSON.stringify({ kind: 'setup', code: 'x'.repeat(16 * 1024) }), 'application/json');
   assert.equal(large.status, 413);
   assert.equal((await errorOf(large)).error, 'body_too_large');

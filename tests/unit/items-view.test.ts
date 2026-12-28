@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { HistoryEvent, Item } from '../../core/api.ts';
+import type { Item, ItemEvent } from '../../core/api.ts';
 import { NEW_ITEM } from '../../core/stock.ts';
 import { count, dayLabel, recentLabel, timeLabel } from '../../web/src/format.ts';
 import { homeGroups, shoppingList, suggestions } from '../../web/src/lists.ts';
@@ -65,7 +65,7 @@ test('suggestions: not on the list, known, names that start with the text first,
   assert.equal(suggestions(many, 'چای').length, 5);
 });
 
-const event = (type: HistoryEvent['type'], detail: Partial<HistoryEvent['detail']> = {}): HistoryEvent => ({
+const event = (type: ItemEvent['type'], detail: Partial<ItemEvent['detail']> = {}): ItemEvent => ({
   id: 1,
   type,
   memberId: 1,
@@ -82,7 +82,7 @@ const event = (type: HistoryEvent['type'], detail: Partial<HistoryEvent['detail'
     ...detail,
   },
 });
-const text = (of: HistoryEvent) => sentence(of).map((part) => part.text).join('');
+const text = (of: ItemEvent) => sentence(of).map((part) => part.text).join('');
 
 test('each event of the history is one sentence', () => {
   assert.equal(text(event('item_added', { wantedAfter: true })), 'مریم برنج را به فهرست اضافه کرد.');

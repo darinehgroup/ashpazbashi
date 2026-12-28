@@ -1,7 +1,8 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { HistoryEvent, Home, Item, Member, OpRequest, OpResult, Purchase, Role } from '../core/api.ts';
+import type { HistoryEvent, Home, Invite, Item, Member, OpRequest, OpResult, Purchase, Role } from '../core/api.ts';
+import { nameKey } from '../core/normalize.ts';
 import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
 
 // All SQL of the server lives in this file. All times are integer UTC milliseconds.
@@ -10,6 +11,8 @@ export type CodeKind = 'setup' | 'invite' | 'device' | 'phone';
 
 export type CodeRow = {
   id: number;
+  /** Whose device a device code signs in. */
+  member_id: number | null;
   expires_at: number | null;
   consumed_at: number | null;
   revoked_at: number | null;
@@ -185,12 +188,25 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
       ) STRICT;
       CREATE INDEX operations_created ON operations(created_at);
     `),
+  (sql) => {
+    const update = sql.prepare('UPDATE members SET name_key = ? WHERE id = ?');
+    for (const { id, name } of sql.prepare('SELECT id, name FROM members').all()) {
+      update.run(nameKey(name as string), id!);
+    }
+    // The name of a removed member is free again.
+    sql.exec('CREATE UNIQUE INDEX members_active_name ON members(name_key) WHERE removed_at IS NULL');
+  },
 ];
+
+/** Where the database is inside the data folder. */
+export function dbFile(dataDir: string): string {
+  return join(dataDir, 'sabad.db');
+}
 
 export function openDb(dataDir: string) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   chmodSync(dataDir, 0o700);
-  const file = join(dataDir, 'sabad.db');
+  const file = dbFile(dataDir);
   // Create the file ourselves, so it is never readable by others; -wal and -shm copy its mode.
   closeSync(openSync(file, 'a', 0o600));
   chmodSync(file, 0o600);
@@ -265,6 +281,33 @@ export function openDb(dataDir: string) {
         .run(member.name, member.nameKey, member.role, now);
       return { id: Number(lastInsertRowid), name: member.name, role: member.role };
     },
+    /** Finds only an active member; so do the next two. */
+    findMember(id: number): Member | undefined {
+      return sql.prepare('SELECT id, name, role FROM members WHERE id = ? AND removed_at IS NULL').get(id) as
+        | Member
+        | undefined;
+    },
+    findMemberByKey(nameKey: string): Member | undefined {
+      return sql.prepare('SELECT id, name, role FROM members WHERE name_key = ? AND removed_at IS NULL').get(nameKey) as
+        | Member
+        | undefined;
+    },
+    findAdmin(): Member | undefined {
+      return sql.prepare(`SELECT id, name, role FROM members WHERE role = 'admin' AND removed_at IS NULL`).get() as
+        | Member
+        | undefined;
+    },
+    /** Ends the access of a member; the name stays, for the history. */
+    removeMember(id: number, now: number) {
+      sql
+        .prepare(
+          `UPDATE members SET removed_at = ?, phone = NULL, phone_verified_at = NULL, notify_push = 0, notify_sms = 0
+           WHERE id = ?`,
+        )
+        .run(now, id);
+      sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(id);
+      sql.prepare('DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL').run(id);
+    },
     /** Also the removed ones. */
     getMembers(): (Member & { removed: boolean })[] {
       const rows = sql.prepare('SELECT id, name, role, removed_at IS NOT NULL AS removed FROM members ORDER BY id').all();
@@ -291,17 +334,30 @@ export function openDb(dataDir: string) {
     deleteSession(tokenHash: string) {
       sql.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
     },
-
-    createCode(kind: CodeKind, codeHash: string, now: number, expiresAt: number | null) {
-      sql
-        .prepare('INSERT INTO codes (kind, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)')
-        .run(kind, codeHash, now, expiresAt);
+    deleteSessionsOf(memberId: number) {
+      sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(memberId);
     },
+
+    /** Returns the id. memberId is whose code it is, createdBy who made it. */
+    createCode(
+      code: { kind: CodeKind; codeHash: string; memberId?: number; createdBy?: number; expiresAt: number | null },
+      now: number,
+    ): number {
+      const { lastInsertRowid } = sql
+        .prepare(
+          `INSERT INTO codes (kind, code_hash, member_id, created_by, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(code.kind, code.codeHash, code.memberId ?? null, code.createdBy ?? null, now, code.expiresAt);
+      return Number(lastInsertRowid);
+    },
+    /** A code of a removed member is as good as none. */
     getCode(kind: CodeKind, codeHash: string): CodeRow | undefined {
       return sql
         .prepare(
-          `SELECT id, expires_at, consumed_at, revoked_at
-           FROM codes WHERE kind = ? AND code_hash = ?`,
+          `SELECT c.id, c.member_id, c.expires_at, c.consumed_at, c.revoked_at
+           FROM codes c LEFT JOIN members m ON m.id = c.member_id
+           WHERE c.kind = ? AND c.code_hash = ? AND m.removed_at IS NULL`,
         )
         .get(kind, codeHash) as CodeRow | undefined;
     },
@@ -311,13 +367,40 @@ export function openDb(dataDir: string) {
     deleteCodes(kind: CodeKind) {
       sql.prepare('DELETE FROM codes WHERE kind = ?').run(kind);
     },
+    /** The invites that still work. */
+    getInvites(now: number): Invite[] {
+      return sql
+        .prepare(
+          `SELECT id, created_at AS createdAt, expires_at AS expiresAt FROM codes
+           WHERE kind = 'invite' AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY id`,
+        )
+        .all(now) as Invite[];
+    },
+    /** Tells whether the invite still worked until now. */
+    revokeInvite(id: number, now: number): boolean {
+      const { changes } = sql
+        .prepare(
+          `UPDATE codes SET revoked_at = ?
+           WHERE id = ? AND kind = 'invite' AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+        )
+        .run(now, id, now);
+      return changes === 1;
+    },
+    revokeDeviceCodes(memberId: number, now: number) {
+      sql
+        .prepare(
+          `UPDATE codes SET revoked_at = ?
+           WHERE kind = 'device' AND member_id = ? AND consumed_at IS NULL AND revoked_at IS NULL`,
+        )
+        .run(now, memberId);
+    },
 
     addEvent(event: { memberId: number; type: string; itemId?: number; detail: object }, now: number) {
       sql
         .prepare('INSERT INTO events (member_id, type, item_id, detail, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(event.memberId, event.type, event.itemId ?? null, JSON.stringify(event.detail), now);
     },
-    /** Events of items with an id below before, newest first. */
+    /** Events of items and members with an id below before, newest first. */
     getHistory(options: { before: number; limit: number; onlyPurchases: boolean }): HistoryEvent[] {
       const rows = sql
         .prepare(
@@ -327,14 +410,16 @@ export function openDb(dataDir: string) {
            JOIN members m ON m.id = e.member_id
            LEFT JOIN purchases p ON e.type = 'item_bought' AND p.id = e.detail ->> 'purchaseId'
            LEFT JOIN members v ON v.id = p.voided_by
-           WHERE e.item_id IS NOT NULL AND e.id < ? AND (e.type = 'item_bought' OR NOT ?)
+           WHERE (e.item_id IS NOT NULL OR e.type IN ('member_joined', 'member_removed'))
+             AND e.id < ? AND (e.type = 'item_bought' OR NOT ?)
            ORDER BY e.id DESC LIMIT ?`,
         )
         .all(options.before, Number(options.onlyPurchases), options.limit);
-      return rows.map(({ voidedAt, voidedByName, ...event }) => {
+      return rows.map(({ voidedAt, voidedByName, itemId, ...event }) => {
         const detail = JSON.parse(event.detail as string);
+        if (itemId === null) return { ...event, detail } as HistoryEvent;
         if (event.type === 'item_bought') Object.assign(detail, { voided: voidedAt !== null, voidedByName, voidedAt });
-        return { ...event, itemName: detail.itemName, detail } as HistoryEvent;
+        return { ...event, itemId, itemName: detail.itemName, detail } as HistoryEvent;
       });
     },
 

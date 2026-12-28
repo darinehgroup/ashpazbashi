@@ -1,14 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
-import type { ApiError, SessionInfo } from '../../core/api.ts';
+import type { ApiError, DeviceCode, SessionInfo } from '../../core/api.ts';
 import type { AppContext } from '../app.ts';
-import { clearSessionCookie, readSession } from '../auth.ts';
-import { parseBody } from '../errors.ts';
-
-const emptyBody = z.strictObject({});
+import { clearSessionCookie, issueDeviceCode, readSession } from '../auth.ts';
+import { emptyBody, parseBody } from '../errors.ts';
 
 export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db } = ctx;
+  const { db, clock } = ctx;
 
   api.get('/health', () => ({ ok: true }));
 
@@ -25,5 +22,23 @@ export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
     if (request.session) db.deleteSession(request.session.tokenHash);
     clearSessionCookie(ctx, reply);
     return { ok: true };
+  });
+
+  api.post('/logout-all', (request, reply) => {
+    parseBody(emptyBody, request.body);
+    const { member } = request.session!;
+    db.tx(() => {
+      db.deleteSessionsOf(member.id);
+      // A code that is still open would let a device back in.
+      db.revokeDeviceCodes(member.id, clock.now());
+    });
+    clearSessionCookie(ctx, reply);
+    return { ok: true };
+  });
+
+  api.post('/me/device-code', (request): DeviceCode => {
+    parseBody(emptyBody, request.body);
+    const { member } = request.session!;
+    return db.tx(() => issueDeviceCode(ctx, member.id, member.id));
   });
 }

@@ -1,15 +1,5 @@
 import { buildApp } from './app.ts';
-import { baseUrl, ConfigError, loadConfig } from './config.ts';
-
-function readConfig() {
-  try {
-    return loadConfig(process.env);
-  } catch (error) {
-    if (!(error instanceof ConfigError)) throw error;
-    console.error(error.message);
-    process.exit(1);
-  }
-}
+import { baseUrl, readConfig } from './config.ts';
 
 const config = readConfig();
 let setupLink: string | undefined;

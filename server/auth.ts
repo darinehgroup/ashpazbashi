@@ -1,14 +1,31 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { CodeStatus, Member } from '../core/api.ts';
+import type { CodeStatus, DeviceCode, Member } from '../core/api.ts';
 import type { AppContext } from './app.ts';
 import type { CodeKind, CodeRow } from './db.ts';
+import { HttpError } from './errors.ts';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const COOKIE = 'sabad_sid';
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION_MS = 90 * DAY;
 const RENEW_BELOW_MS = 89 * DAY;
+const DEVICE_CODE_MS = 10 * 60 * 1000;
+
+const CODE_PROBLEMS: Record<'invite' | 'device', Record<Exclude<CodeStatus, 'valid'>, string>> = {
+  invite: {
+    invalid: 'این پیوند دعوت معتبر نیست؛ از مدیر خانه پیوند تازه بخواهید.',
+    used: 'این دعوت قبلاً استفاده شده است. از مدیر خانه دعوت تازه بخواهید.',
+    expired: 'مهلت ۴۸ ساعته‌ی این دعوت تمام شده است. از مدیر خانه دعوت تازه بخواهید.',
+    revoked: 'مدیر خانه این دعوت را لغو کرده است.',
+  },
+  device: {
+    invalid: 'این کد درست نیست؛ آن را دوباره نگاه کنید و بنویسید.',
+    used: 'این کد قبلاً استفاده شده است؛ کد تازه بگیرید.',
+    expired: 'مهلت ۱۰ دقیقه‌ای این کد تمام شده است؛ کد تازه بگیرید.',
+    revoked: 'این کد باطل شده است؛ از تازه‌ترین کد استفاده کنید یا کد تازه بگیرید.',
+  },
+};
 
 export type Session = { tokenHash: string; member: Member };
 
@@ -49,9 +66,50 @@ export function issueSetupCode({ db, clock }: AppContext): string | null {
     if (db.getHome()) return null;
     const code = newCode();
     db.deleteCodes('setup');
-    db.createCode('setup', hashCode('setup', code), clock.now(), null);
+    db.createCode({ kind: 'setup', codeHash: hashCode('setup', code), expiresAt: null }, clock.now());
     return code;
   });
+}
+
+/** Makes a code that signs another device in as this member, and ends their earlier ones. Call it inside a transaction. */
+export function issueDeviceCode(
+  { db, clock }: Pick<AppContext, 'db' | 'clock'>,
+  memberId: number,
+  createdBy: number,
+): DeviceCode {
+  const now = clock.now();
+  const code = newCode();
+  const expiresAt = now + DEVICE_CODE_MS;
+  db.revokeDeviceCodes(memberId, now);
+  db.createCode({ kind: 'device', codeHash: hashCode('device', code), memberId, createdBy, expiresAt }, now);
+  return { code, expiresAt };
+}
+
+/**
+ * Refuses an address with too many wrong codes. Call it inside the handler, which is synchronous:
+ * parallel requests cannot slip past the count.
+ */
+export function assertAllowed({ limiter }: AppContext, request: FastifyRequest, reply: FastifyReply) {
+  const seconds = limiter.retryAfter(request.ip);
+  if (seconds === 0) return;
+  reply.header('retry-after', seconds);
+  throw new HttpError(429, 'too_many_attempts', 'تلاش‌ها زیاد شد؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.');
+}
+
+/** The valid code with this text, or an error that says why not. Call it in the transaction that consumes the code. */
+export function requireCode(
+  { db, clock, limiter }: AppContext,
+  request: FastifyRequest,
+  kind: 'invite' | 'device',
+  code: string,
+): CodeRow {
+  const row = db.getCode(kind, hashCode(kind, code));
+  const status = codeStatus(row, clock.now());
+  if (status === 'valid') return row!;
+  const message = CODE_PROBLEMS[kind][status];
+  if (status !== 'invalid') throw new HttpError(410, `code_${status}`, message);
+  limiter.fail(request.ip);
+  throw new HttpError(400, 'invalid_code', message);
 }
 
 /** Stores a new session and returns its token; the caller sends it with setSessionCookie. */

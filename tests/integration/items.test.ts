@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { type TestContext, test } from 'node:test';
-import type { History, Item, OpResult, State } from '../../core/api.ts';
+import type { History, Item, ItemEvent, OpResult, State } from '../../core/api.ts';
 import {
   addMember,
   DAY,
@@ -16,6 +16,9 @@ import {
 
 const MINUTE = 60 * 1000;
 const ARABIC_MILK = '\u0634\u064a\u0631';
+
+/** These tests make no events of members. */
+type ItemHistory = Omit<History, 'events'> & { events: ItemEvent[] };
 
 /** A home with the members مریم, who acts by default, and علی. */
 async function startHome(t: TestContext) {
@@ -63,7 +66,7 @@ async function startHome(t: TestContext) {
     send,
     op,
     refused,
-    history: (query = '', cookie?: string) => get<History>(`/api/history${query}`, cookie),
+    history: (query = '', cookie?: string) => get<ItemHistory>(`/api/history${query}`, cookie),
     add: (name: string, more: Partial<Extract<OpInput, { type: 'add' }>> = {}) => op({ type: 'add', name, ...more }),
     buy: (item: Item, cookie?: string) => op({ type: 'buy', itemId: item.id, wantId: item.wantId! }, { cookie }),
     count: (table: string) => sql.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n,

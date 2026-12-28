@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
 import type { ApiError, OpRequest } from '../../core/api.ts';
+import { nameKey } from '../../core/normalize.ts';
 import { type AppOptions, buildApp } from '../../server/app.ts';
 import { hashToken, newToken } from '../../server/auth.ts';
 
@@ -52,6 +53,9 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
     config: { port: 0, host: '127.0.0.1', dataDir, publicUrl, trustProxy },
     onSetupLink: (link) => (setupLink = link),
   });
+  // Fastify adds the plugins later, so this hook still sees every route.
+  const routes: string[] = [];
+  app.addHook('onRoute', ({ method, url }) => void routes.push(...[method].flat().map((name) => `${name} ${url}`)));
   t.after(() => app.close());
   await app.listen({ port: 0, host: '127.0.0.1' });
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
@@ -74,6 +78,8 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
     app,
     url,
     dataDir,
+    /** Such as 'GET /api/state'. */
+    routes,
     setupLink,
     /** The code inside the setup link; empty when the home already exists. */
     setupCode: setupLink?.split('/').at(-1) ?? '',
@@ -117,7 +123,7 @@ export function openSql(t: TestContext, server: TestServer): DatabaseSync {
 export function addMember(sql: DatabaseSync, name: string): string {
   const { lastInsertRowid } = sql
     .prepare(`INSERT INTO members (name, name_key, role, created_at) VALUES (?, ?, 'member', ?)`)
-    .run(name, name, START);
+    .run(name, nameKey(name), START);
   const token = newToken();
   sql
     .prepare('INSERT INTO sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)')

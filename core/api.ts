@@ -8,7 +8,7 @@ export type Member = { id: number; name: string; role: Role };
 
 export type Home = { name: string; timezone: string };
 
-/** GET /api/session and POST /api/setup */
+/** GET /api/session, and the answer of every way in: POST /api/setup, /api/join and /api/auth/device */
 export type SessionInfo = { member: Member; home: Home };
 
 /** Every error response. setupNeeded comes only with the 401 of GET /api/session. */
@@ -16,8 +16,19 @@ export type ApiError = { error: string; message: string; setupNeeded?: boolean }
 
 export type CodeStatus = 'valid' | 'used' | 'expired' | 'revoked' | 'invalid';
 
-/** POST /api/codes/check */
+/** POST /api/codes/check with the kind 'setup', 'invite' or 'device' */
 export type CodeCheck = { status: CodeStatus };
+
+export type Invite = { id: number; createdAt: number; expiresAt: number };
+
+/** GET /api/invites: the ones that still work */
+export type Invites = { invites: Invite[] };
+
+/** POST /api/invites. The code and the link are never shown again. */
+export type NewInvite = { id: number; code: string; link: string; expiresAt: number };
+
+/** POST /api/me/device-code and /api/members/:id/device-code */
+export type DeviceCode = { code: string; expiresAt: number };
 
 export type Item = ItemState & {
   id: number;
@@ -83,16 +94,24 @@ export type HistoryDetail = ItemChange & {
   voidedAt?: number | null;
 };
 
-export type HistoryEvent = {
+type EventBase = {
   id: number;
-  type: ItemEventType;
+  /** Who did it. */
   memberId: number;
   memberName: string;
-  itemId: number;
-  itemName: string;
   at: number;
-  detail: HistoryDetail;
 };
+
+export type ItemEvent = EventBase & { type: ItemEventType; itemId: number; itemName: string; detail: HistoryDetail };
+
+export type MemberEvent = EventBase &
+  (
+    | { type: 'member_joined'; detail: Record<string, never> }
+    /** The detail tells who was removed. */
+    | { type: 'member_removed'; detail: { removedId: number; removedName: string } }
+  );
+
+export type HistoryEvent = ItemEvent | MemberEvent;
 
 /** GET /api/history, newest first. nextBefore is the before of the next page, null on the last one. */
 export type History = { events: HistoryEvent[]; nextBefore: number | null };

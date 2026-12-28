@@ -2,12 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { History, State } from '../../core/api.ts';
 import type { AppContext } from '../app.ts';
-import { parseBody } from '../errors.ts';
+import { digits, parseBody } from '../errors.ts';
 import { UNDO_BUY_MS } from './ops.ts';
 
 const RECENT_PURCHASES = 30;
 
-const digits = z.string().regex(/^\d{1,15}$/).transform(Number);
 const historyQuery = z.strictObject({
   before: digits.default(Number.MAX_SAFE_INTEGER),
   limit: digits.refine((limit) => limit >= 1 && limit <= 100).default(50),

@@ -31,7 +31,7 @@ test('newToken is 32 random bytes in base64url', () => {
 });
 
 test('codeStatus names the state of a code', () => {
-  const row = { id: 1, expires_at: null, consumed_at: null, revoked_at: null };
+  const row = { id: 1, member_id: null, expires_at: null, consumed_at: null, revoked_at: null };
   assert.equal(codeStatus(undefined, 100), 'invalid');
   assert.equal(codeStatus(row, 100), 'valid');
   assert.equal(codeStatus({ ...row, expires_at: 101 }, 100), 'valid');

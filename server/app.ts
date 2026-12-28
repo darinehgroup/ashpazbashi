@@ -4,11 +4,14 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { ApiError } from '../core/api.ts';
 import { issueSetupCode, readSession, type Session } from './auth.ts';
+import { type Clock, systemClock } from './clock.ts';
 import { baseUrl, type Config } from './config.ts';
 import { type Db, openDb } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createLimiter, type Limit, type Limiter } from './limiter.ts';
 import { trustOneProxy } from './proxy.ts';
+import { adminRoutes } from './routes/admin.ts';
+import { joinRoutes } from './routes/join.ts';
 import { opsRoutes } from './routes/ops.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
@@ -20,8 +23,6 @@ declare module 'fastify' {
     session: Session | null;
   }
 }
-
-export type Clock = { now(): number };
 
 export type AppOptions = {
   config: Config;
@@ -36,7 +37,7 @@ export type AppOptions = {
 };
 
 /** What the routes work with. */
-export type AppContext = { db: Db; clock: Clock; limiter: Limiter; https: boolean };
+export type AppContext = { db: Db; clock: Clock; limiter: Limiter; publicUrl: string; https: boolean };
 
 const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,7 +45,14 @@ const KEEP_OPERATIONS_MS = 30 * DAY;
 const WEB_DIR = join(import.meta.dirname, '../dist/web');
 
 // Route patterns that work without a session. Every other /api route answers 401.
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/session', '/api/codes/check', '/api/setup']);
+const PUBLIC_ROUTES = new Set([
+  '/api/health',
+  '/api/session',
+  '/api/codes/check',
+  '/api/setup',
+  '/api/join',
+  '/api/auth/device',
+]);
 
 const CSP = [
   "default-src 'self'",
@@ -61,12 +69,12 @@ const CSP = [
 ].join('; ');
 
 export function buildApp(options: AppOptions): FastifyInstance {
-  const { config, clock = { now: () => Date.now() }, webDir = WEB_DIR } = options;
+  const { config, clock = systemClock, webDir = WEB_DIR } = options;
   const publicUrl = baseUrl(config);
   const https = publicUrl.startsWith('https:');
   const db = openDb(config.dataDir);
   const limiter = createLimiter(options.limits?.attempts ?? ATTEMPTS, () => clock.now());
-  const ctx: AppContext = { db, clock, limiter, https };
+  const ctx: AppContext = { db, clock, limiter, publicUrl, https };
 
   const app = Fastify({
     // false ignores X-Forwarded-For.
@@ -115,12 +123,19 @@ export function buildApp(options: AppOptions): FastifyInstance {
         // The route pattern, not the address: an encoded address cannot pass for a public one.
         if (PUBLIC_ROUTES.has(request.routeOptions.url ?? '')) return;
         request.session = readSession(ctx, request, reply);
-        if (!request.session) throw new HttpError(401, 'unauthenticated', 'وارد نشده‌اید.');
+        if (!request.session) throw unauthenticated();
+      });
+      // The body may arrive long after the headers; a session that ended meanwhile does nothing more.
+      api.addHook('preHandler', async (request) => {
+        if (request.session && !db.getSession(request.session.tokenHash)) throw unauthenticated();
       });
       sessionRoutes(api, ctx);
       setupRoutes(api, ctx);
       stateRoutes(api, ctx);
       opsRoutes(api, ctx);
+      joinRoutes(api, ctx);
+      // A scope of its own, because its hook refuses everyone but the admin.
+      api.register(async (admin) => adminRoutes(admin, ctx));
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.
       api.all('/', notFound);
       api.all('/*', notFound);
@@ -165,6 +180,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
 
   return app;
+}
+
+function unauthenticated() {
+  return new HttpError(401, 'unauthenticated', 'وارد نشده‌اید.');
 }
 
 /** Refuses changes that do not come from our own pages. */

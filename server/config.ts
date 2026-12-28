@@ -58,6 +58,17 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   };
 }
 
+/** The configuration of this process; when it is wrong, says so and stops. */
+export function readConfig(): Config {
+  try {
+    return loadConfig(process.env);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
 /** The address printed to the user and used in links. */
 export function baseUrl(config: Config): string {
   return config.publicUrl ?? `http://localhost:${config.port}`;
