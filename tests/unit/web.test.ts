@@ -26,6 +26,7 @@ test('names are checked with the limits of the server', () => {
   assert.equal(nameError('memberName', `  ${'ا'.repeat(MEMBER_NAME_MAX)}  `), '');
   assert.equal(nameError('homeName', '  '), 'نام خانه را بنویسید.');
   assert.equal(nameError('memberName', '\u200c'), 'نام خود را بنویسید.');
+  assert.equal(nameError('memberName', '\u0640'), 'نام خود را بنویسید.');
   assert.equal(nameError('homeName', 'ا'.repeat(HOME_NAME_MAX + 1)), 'نام خانه باید ۴۰ نویسه یا کمتر باشد.');
   assert.equal(nameError('memberName', 'ا'.repeat(MEMBER_NAME_MAX + 1)), 'نام شما باید ۳۰ نویسه یا کمتر باشد.');
 });

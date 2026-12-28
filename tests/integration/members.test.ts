@@ -210,7 +210,8 @@ test('a name is unique among the active members, however it is written', async (
   for (const name of ['مریم', 'مر\u064aم', 'عل\u064a\u200cرضا', 'علــی  رضا']) {
     await refused(await home.join(code, name), 409, 'name_taken', /^این نام در خانه هست؛ نام دیگری بنویسید$/);
   }
-  for (const name of ['', ' \u202e ', 'ا'.repeat(31)]) {
+  // The last three are a lone fatha, kashida and hamza: nothing is left of them in the key.
+  for (const name of ['', ' \u202e ', 'ا'.repeat(31), '\u064e', '\u0640', '\u0621']) {
     await refused(await home.join(code, name), 400, 'invalid_member_name');
   }
   assert.equal((await home.state()).members.length, 2);

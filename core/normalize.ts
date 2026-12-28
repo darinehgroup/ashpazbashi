@@ -1,4 +1,4 @@
-import { cleanText, isValidText, ITEM_NAME_MAX } from './text.ts';
+import { cleanText, isValidText, ITEM_NAME_MAX, MEMBER_NAME_MAX } from './text.ts';
 
 // The lone hamza, the kashida, the Arabic diacritics, whitespace, and everything without a width.
 const IGNORED = /[\u0621\u0640\u064b-\u065f\u0670\s\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
@@ -23,4 +23,9 @@ export function nameKey(text: string): string {
 /** Checks the result of displayName(). */
 export function isValidItemName(name: string): boolean {
   return isValidText(name, ITEM_NAME_MAX) && nameKey(name) !== '';
+}
+
+/** Checks the result of cleanText(). Without a key, different names would count as the same one. */
+export function isValidMemberName(name: string): boolean {
+  return isValidText(name, MEMBER_NAME_MAX) && nameKey(name) !== '';
 }

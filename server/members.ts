@@ -1,6 +1,6 @@
 import type { Member, Role } from '../core/api.ts';
-import { nameKey } from '../core/normalize.ts';
-import { cleanText, isValidText, MEMBER_NAME_MAX } from '../core/text.ts';
+import { isValidMemberName, nameKey } from '../core/normalize.ts';
+import { cleanText } from '../core/text.ts';
 import type { AppContext } from './app.ts';
 import { HttpError } from './errors.ts';
 
@@ -12,7 +12,7 @@ export function addMember({ db, clock }: AppContext, typedName: string, role: Ro
     throw new HttpError(409, 'home_full', 'این خانه ۲۰ عضو دارد و جای عضو تازه نیست.');
   }
   const name = cleanText(typedName);
-  if (!isValidText(name, MEMBER_NAME_MAX)) {
+  if (!isValidMemberName(name)) {
     throw new HttpError(400, 'invalid_member_name', 'نام شما باید ۱ تا ۳۰ نویسه باشد.');
   }
   const key = nameKey(name);

@@ -102,6 +102,7 @@ test('names are checked after cleaning, and a refused name keeps the code', asyn
     [{ homeName: 'ا'.repeat(41) }, 'invalid_home_name'],
     [{ memberName: '' }, 'invalid_member_name'],
     [{ memberName: 'ا'.repeat(31) }, 'invalid_member_name'],
+    [{ memberName: '\u0640' }, 'invalid_member_name'],
     [{ memberName: 5 }, 'invalid_request'],
     [{ extra: 1 }, 'invalid_request'],
   ] as const;
