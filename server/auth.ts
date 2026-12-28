@@ -1,8 +1,8 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { CodeStatus, DeviceCode, Member } from '../core/api.ts';
 import type { AppContext } from './app.ts';
-import type { CodeKind, CodeRow } from './db.ts';
+import type { CodeKind, CodeRow, PhoneCodePayload, PhoneCodeRow } from './db.ts';
 import { HttpError } from './errors.ts';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -42,6 +42,24 @@ export function newCode(): string {
 /** Spaces, dashes and letter case do not matter. */
 export function hashCode(kind: CodeKind, code: string): string {
   return sha256(`${kind}:${code.replace(/[\s-]/g, '').toUpperCase()}`);
+}
+
+/** The 5 digits of an SMS. */
+export function newPhoneCode(): string {
+  return String(randomInt(100_000)).padStart(5, '0');
+}
+
+/** Few digits are easy to guess from a plain hash, so every phone code has a salt of its own. */
+export function hashPhoneCode(code: string, { salt }: Pick<PhoneCodePayload, 'salt'>): string {
+  return sha256(`phone:${salt}:${code}`);
+}
+
+export function isPhoneCode(code: string, row: PhoneCodeRow): boolean {
+  return timingSafeEqual(Buffer.from(hashPhoneCode(code, row)), Buffer.from(row.codeHash));
+}
+
+export function newSalt(): string {
+  return randomBytes(16).toString('hex');
 }
 
 export function codeStatus(row: CodeRow | undefined, now: number): CodeStatus {

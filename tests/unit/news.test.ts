@@ -15,11 +15,17 @@ import { parseRoute } from '../../web/src/route.ts';
 
 const settings = (changes: Partial<Notifications> = {}): Notifications => ({
   notifyPush: true,
+  notifySms: false,
   quietEnabled: true,
   quietStart: '22:30',
   quietEnd: '07:30',
   pushKey: 'key',
   subscriptionCount: 1,
+  smsConfigured: false,
+  phone: null,
+  phoneVerified: false,
+  smsToday: 0,
+  smsCap: 10,
   lastFailure: null,
   ...changes,
 });

@@ -7,9 +7,10 @@ import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
 import type { ApiError, OpRequest, SubscriptionRequest } from '../../core/api.ts';
 import { nameKey } from '../../core/normalize.ts';
+import type { CodeSms, NewsSms } from '../../core/smsText.ts';
 import { type AppOptions, buildApp } from '../../server/app.ts';
 import { hashToken, newToken } from '../../server/auth.ts';
-import type { SubscriptionRow } from '../../server/db.ts';
+import type { PushDelivery, SubscriptionRow } from '../../server/db.ts';
 import { createFakeSender } from '../../server/senders/fake.ts';
 
 export const START = Date.UTC(2026, 11, 28);
@@ -22,6 +23,9 @@ type Options = Partial<Omit<AppOptions, 'config' | 'onSetupLink'>> & {
   port?: number;
   publicUrl?: string;
   trustProxy?: boolean;
+  /** false is a server without the variables of sms.ir. */
+  sms?: boolean;
+  smsCap?: number;
 };
 
 type RequestOptions = {
@@ -49,15 +53,26 @@ export function tempDir(t: TestContext): string {
 
 /** Starts the real server on a free port. It stops, and its temporary folder goes, when the test ends. */
 export async function startTestServer(t: TestContext, options: Options = {}) {
-  const { publicUrl = null, trustProxy = false, port = 0, dataDir = join(tempDir(t), 'data'), ...rest } = options;
+  const { publicUrl = null, trustProxy = false, port = 0, dataDir = join(tempDir(t), 'data') } = options;
+  const { sms: hasSms = true, smsCap = 10 } = options;
   let setupLink: string | undefined;
   let log = '';
-  const push = createFakeSender<SubscriptionRow>();
+  const push = createFakeSender<PushDelivery, SubscriptionRow>();
+  const sms = createFakeSender<{ payload: NewsSms | CodeSms }, string>();
   const app = buildApp({
     logStream: { write: (line) => (log += line) },
-    senders: () => ({ push }),
-    ...rest,
-    config: { port: 0, host: '127.0.0.1', dataDir, publicUrl, trustProxy, vapidSubject: 'mailto:admin@example.com' },
+    senders: () => ({ push, sms: hasSms ? sms : undefined }),
+    ...options,
+    config: {
+      port: 0,
+      host: '127.0.0.1',
+      dataDir,
+      publicUrl,
+      trustProxy,
+      vapidSubject: 'mailto:admin@example.com',
+      sms: { paramMax: 25, dailyCap: smsCap, account: null },
+      warnings: [],
+    },
     onSetupLink: (link) => (setupLink = link),
   });
   // Fastify adds the plugins later, so this hook still sees every route.
@@ -85,6 +100,8 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
     app,
     /** Stands in for the push services: remembers what was sent, and can be told to fail. */
     push,
+    /** Stands in for sms.ir: the news, the tests and the codes, each with its number. */
+    sms,
     /** What the server does every few seconds, now. */
     tick: (now: number) => app.notifier.tick(now),
     url,

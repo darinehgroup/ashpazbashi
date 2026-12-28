@@ -1,12 +1,11 @@
 import type { FailureReason } from '../../core/api.ts';
-import type { Delivery } from '../db.ts';
 import type { SendResult } from './sender.ts';
 
-export type FakeSender<Target> = ReturnType<typeof createFakeSender<Target>>;
+export type FakeSender<Message, Target> = ReturnType<typeof createFakeSender<Message, Target>>;
 
 /** A Sender for tests: sends nothing and remembers every attempt. */
-export function createFakeSender<Target>() {
-  const attempts: { delivery: Delivery; target: Target; result: SendResult }[] = [];
+export function createFakeSender<Message, Target>() {
+  const attempts: { delivery: Message; target: Target; result: SendResult }[] = [];
   let failures = 0;
   let error: FailureReason = 'unreachable';
 
@@ -18,7 +17,7 @@ export function createFakeSender<Target>() {
       failures = count;
       error = reason;
     },
-    async send(delivery: Delivery, target: Target): Promise<SendResult> {
+    async send(delivery: Message, target: Target): Promise<SendResult> {
       const result: SendResult = failures > 0 ? { ok: false, error, gone: error === 'gone' } : { ok: true };
       failures = Math.max(0, failures - 1);
       attempts.push({ delivery, target, result });

@@ -1,5 +1,6 @@
 import type { FailureReason } from '../../core/api.ts';
-import type { Delivery, SubscriptionRow } from '../db.ts';
+import type { CodeSms, NewsSms } from '../../core/smsText.ts';
+import type { PushDelivery, SubscriptionRow } from '../db.ts';
 
 export type SendResult =
   | { ok: true }
@@ -13,7 +14,13 @@ export type SendResult =
     };
 
 /** Makes one attempt to bring a delivery to one target. It never throws. */
-export type Sender<Target> = { send(delivery: Delivery, target: Target): Promise<SendResult> };
+export type Sender<Message, Target> = { send(delivery: Message, target: Target): Promise<SendResult> };
 
-/** A channel without a sender is off for everyone. */
-export type Senders = { push: Sender<SubscriptionRow> };
+/** Its target is a phone number. The code that verifies one is sent without a row in the deliveries. */
+export type SmsSender = Sender<{ payload: NewsSms | CodeSms }, string>;
+
+export type Senders = {
+  push: Sender<PushDelivery, SubscriptionRow>;
+  /** Without it, SMS is not set up and is off for everyone. */
+  sms?: SmsSender | undefined;
+};

@@ -11,6 +11,8 @@ test('loadConfig has defaults, also for empty values', () => {
     publicUrl: null,
     trustProxy: false,
     vapidSubject: 'mailto:admin@example.com',
+    sms: { paramMax: 25, dailyCap: 10, account: null },
+    warnings: [],
   };
   assert.deepEqual(loadConfig({}), expected);
   assert.deepEqual(loadConfig({ PORT: '', HOST: ' ', DATA_DIR: '', PUBLIC_URL: '', TRUST_PROXY: '' }), expected);
@@ -27,16 +29,44 @@ test('loadConfig reads every variable', () => {
     publicUrl: 'https://sabad.example.com',
     trustProxy: true,
     vapidSubject: 'mailto:me@example.com',
+    sms: { paramMax: 25, dailyCap: 10, account: null },
+    warnings: [],
   });
   assert.equal(baseUrl(config), 'https://sabad.example.com');
   assert.equal(loadConfig({ PUBLIC_URL: 'https://a.com' }).vapidSubject, 'https://a.com');
   assert.equal(loadConfig({ PUBLIC_URL: 'http://a.com' }).vapidSubject, 'mailto:admin@example.com');
 });
 
+const SMS = { SMSIR_API_KEY: ' key-1 ', SMSIR_TEMPLATE_CODE: '100', SMSIR_TEMPLATE_NEWS: '200' };
+
+test('SMS is set up when all three variables are there', () => {
+  const account = { apiKey: 'key-1', templateCode: 100, templateNews: 200, baseUrl: 'https://api.sms.ir' };
+  assert.deepEqual(loadConfig(SMS).sms, { paramMax: 25, dailyCap: 10, account });
+  const other = loadConfig({ ...SMS, SMSIR_BASE_URL: 'http://127.0.0.1:9/', SMS_PARAM_MAX: '40', SMS_DAILY_CAP: '2' });
+  assert.deepEqual(other.sms, { paramMax: 40, dailyCap: 2, account: { ...account, baseUrl: 'http://127.0.0.1:9' } });
+  assert.deepEqual(other.warnings, []);
+});
+
+test('with only some of them SMS stays off, and a warning names the missing ones but no value', () => {
+  for (const missing of Object.keys(SMS)) {
+    const { sms, warnings } = loadConfig({ ...SMS, [missing]: ' ' });
+    assert.equal(sms.account, null);
+    assert.equal(warnings.length, 1);
+    assert.ok(warnings[0]!.includes(missing));
+    assert.ok(!warnings[0]!.includes('key-1'));
+  }
+});
+
 const wrong: [string, string[]][] = [
   ['PORT', ['0', '65536', 'abc', '-1', '3.5']],
   ['TRUST_PROXY', ['2', 'true']],
   ['VAPID_SUBJECT', ['me@example.com', 'http://a.com', 'mailto:', 'mailto:me', 'https://']],
+  ['SMSIR_API_KEY', ['a b', 'کلید', 'a\nb']],
+  ['SMSIR_TEMPLATE_CODE', ['abc', '0', '-1', '1.5']],
+  ['SMSIR_TEMPLATE_NEWS', ['abc', '۱۲']],
+  ['SMSIR_BASE_URL', ['api.sms.ir', 'http://api.sms.ir', 'https://api.sms.ir/v1', 'http://localhost.evil.example']],
+  ['SMS_PARAM_MAX', ['14', '101', 'x']],
+  ['SMS_DAILY_CAP', ['0', '1001', '-5']],
   ['PUBLIC_URL', ['sabad.example.com', 'ftp://a.com', 'https://a.com/path', 'https://a.com/?q=1', 'https://a.com/#x', 'https://u:p@a.com', 'https://']],
 ];
 

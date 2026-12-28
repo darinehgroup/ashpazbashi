@@ -129,24 +129,37 @@ export type Channel = 'push' | 'sms';
 
 /**
  * Why nothing arrived. unreachable: no answer from the service, or it is in trouble; gone: no device of the
- * member is connected any more; rejected: the service refused the message.
+ * member is connected any more, or for SMS their number was deleted; rejected: the service refused the message.
  */
 export type FailureReason = 'unreachable' | 'gone' | 'rejected';
 
 export type NotificationSettings = {
   notifyPush: boolean;
+  /** Can be turned on only when SMS is set up and the member has a verified number; else 409. */
+  notifySms: boolean;
   quietEnabled: boolean;
   /** Local time of the home as HH:MM. The span may pass midnight; when both are equal it is empty. */
   quietStart: string;
   quietEnd: string;
 };
 
-/** GET /api/me/notifications, and the answer of PATCH, which takes any of the NotificationSettings */
+/**
+ * GET /api/me/notifications, and the answer of PATCH, which takes any of the NotificationSettings.
+ * POST /api/me/phone/verify and DELETE /api/me/phone answer with it too.
+ */
 export type Notifications = NotificationSettings & {
   /** The applicationServerKey for pushManager.subscribe(). */
   pushKey: string;
   /** Devices of this member that are connected. */
   subscriptionCount: number;
+  /** Whether this installation can send SMS at all. */
+  smsConfigured: boolean;
+  /** The whole number, like 09123456789. Nobody but the member ever gets it. */
+  phone: string | null;
+  phoneVerified: boolean;
+  /** SMS of this member since midnight, news and tests, and how many there may be in a day. */
+  smsToday: number;
+  smsCap: number;
   /** The latest failure of the last 7 days, unless something got through on the same channel since. */
   lastFailure: { channel: Channel; at: number; reason: FailureReason } | null;
 };
@@ -166,7 +179,15 @@ export type SubscriptionRequest = {
   held?: boolean;
 };
 
-/** POST /api/notify/test with {channel: 'push'} */
+/** POST /api/me/phone with {phone}, in any usual form. From now on, not from the clock of the server. */
+export type PhoneCode = {
+  /** How long the code still works. */
+  expiresInMs: number;
+  /** How long to wait before the next one can be asked for. */
+  resendInMs: number;
+};
+
+/** POST /api/notify/test with {channel: 'push'} or {channel: 'sms'} */
 export type TestResult = { ok: true } | { ok: false; reason: FailureReason };
 
 /** The JSON that the push event of the service worker gets. */

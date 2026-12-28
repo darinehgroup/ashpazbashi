@@ -4,7 +4,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { VapidKeys } from 'web-push';
 import type { ApiError } from '../core/api.ts';
-import { issueSetupCode, readSession, type Session } from './auth.ts';
+import { issueSetupCode, newPhoneCode, readSession, type Session } from './auth.ts';
 import { type Clock, systemClock } from './clock.ts';
 import { baseUrl, type Config } from './config.ts';
 import { type Db, openDb } from './db.ts';
@@ -16,11 +16,12 @@ import { adminRoutes } from './routes/admin.ts';
 import { joinRoutes } from './routes/join.ts';
 import { notificationRoutes } from './routes/notifications.ts';
 import { opsRoutes } from './routes/ops.ts';
+import { phoneRoutes } from './routes/phone.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
 import { stateRoutes } from './routes/state.ts';
 import { streamRoutes } from './routes/stream.ts';
-import type { Senders } from './senders/sender.ts';
+import type { Senders, SmsSender } from './senders/sender.ts';
 import { loadVapidKeys } from './senders/webpush.ts';
 import { createStreams, type Streams } from './streams.ts';
 
@@ -43,6 +44,8 @@ export type AppOptions = {
   onSetupLink?: (link: string) => void;
   limits?: { attempts?: Limit };
   timing?: Partial<Timing>;
+  /** Makes the codes that verify a phone number; random ones by default. */
+  newPhoneCode?: () => string;
   /** Folder of the built interface. */
   webDir?: string;
   /** Where the log goes; stderr by default. */
@@ -56,6 +59,10 @@ export type AppContext = {
   limiter: Limiter;
   streams: Streams;
   notifier: Notifier;
+  /** Undefined when SMS is not set up. */
+  sms: SmsSender | undefined;
+  smsCap: number;
+  newPhoneCode: () => string;
   /** The public one of the VAPID keys. */
   pushKey: string;
   publicUrl: string;
@@ -124,8 +131,21 @@ export function buildApp(options: AppOptions): FastifyInstance {
     },
   });
 
-  const notifier = createNotifier({ db, senders: options.senders(vapidKeys), timing, log: app.log });
-  const ctx: AppContext = { db, clock, limiter, streams, notifier, pushKey: vapidKeys.publicKey, publicUrl, https };
+  const senders = options.senders(vapidKeys);
+  const notifier = createNotifier({ db, senders, sms: config.sms, timing, log: app.log });
+  const ctx: AppContext = {
+    db,
+    clock,
+    limiter,
+    streams,
+    notifier,
+    sms: senders.sms,
+    smsCap: config.sms.dailyCap,
+    newPhoneCode: options.newPhoneCode ?? newPhoneCode,
+    pushKey: vapidKeys.publicKey,
+    publicUrl,
+    https,
+  };
   app.decorate('notifier', notifier);
 
   function setSecurityHeaders(reply: FastifyReply) {
@@ -169,6 +189,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       opsRoutes(api, ctx);
       joinRoutes(api, ctx);
       notificationRoutes(api, ctx);
+      phoneRoutes(api, ctx);
       // A scope of its own, because its hook refuses everyone but the admin.
       api.register(async (admin) => adminRoutes(admin, ctx));
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.

@@ -6,12 +6,12 @@ import type { AddressInfo } from 'node:net';
 import { type TestContext, test } from 'node:test';
 import { generateVAPIDKeys } from 'web-push';
 import { TEST_MESSAGE } from '../../core/pushText.ts';
-import type { Delivery } from '../../server/db.ts';
+import type { PushDelivery } from '../../server/db.ts';
 import { createWebPushSender } from '../../server/senders/webpush.ts';
 import { newSubscription } from '../helpers/server.ts';
 
 const SUBJECT = 'mailto:admin@example.com';
-const delivery: Delivery = { id: 1, memberId: 1, channel: 'push', kind: 'test', payload: TEST_MESSAGE, attempts: 0 };
+const delivery: PushDelivery = { id: 1, memberId: 1, channel: 'push', kind: 'test', payload: TEST_MESSAGE, attempts: 0 };
 
 async function startService(t: TestContext, answer: RequestListener) {
   const requests: { url: string; headers: IncomingHttpHeaders; body: Buffer }[] = [];

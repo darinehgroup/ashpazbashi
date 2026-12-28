@@ -84,3 +84,13 @@ test('main stops with a clear message when the configuration is wrong', async (t
   assert.match(output.stderr, /پیکربندی نادرست است:\n- PORT .+\n- TRUST_PROXY /);
   assert.equal(output.stdout, '');
 });
+
+test('main starts with a warning when SMS is only half set up, and never shows the key', { timeout: 30_000 }, async (t) => {
+  const port = await freePort();
+  const env = { PORT: String(port), DATA_DIR: join(tempDir(t), 'data'), SMSIR_API_KEY: 'secret-key', SMSIR_TEMPLATE_CODE: '100' };
+  const { child, output } = run(t, env);
+  await untilReady(child, `http://127.0.0.1:${port}`);
+  await stop(child, 'SIGTERM');
+  assert.match(output.stderr, /هشدار: پیامک خاموش است.+SMSIR_TEMPLATE_NEWS\n/);
+  assert.ok(!(output.stdout + output.stderr).includes('secret-key'));
+});

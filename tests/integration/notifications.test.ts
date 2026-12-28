@@ -283,10 +283,16 @@ test('the settings begin with the defaults and take only valid changes', async (
   assert.equal(Buffer.from(pushKey, 'base64url').length, 65);
   assert.deepEqual(rest, {
     notifyPush: false,
+    notifySms: false,
     quietEnabled: true,
     quietStart: '22:30',
     quietEnd: '07:30',
     subscriptionCount: 0,
+    smsConfigured: true,
+    phone: null,
+    phoneVerified: false,
+    smsToday: 0,
+    smsCap: 10,
     lastFailure: null,
   });
   const changed = await home.change({ quietEnabled: false, quietStart: '00:00', quietEnd: '23:59' });
@@ -417,7 +423,7 @@ test('a test goes out at once, also in the quiet hours, three times in ten minut
 
   await home.restart();
   await home.refused('POST', '/api/notify/test', { channel: 'push' }, 429, 'too_many_tests');
-  await home.refused('POST', '/api/notify/test', { channel: 'sms' }, 400, 'invalid_request');
+  await home.refused('POST', '/api/notify/test', { channel: 'mail' }, 400, 'invalid_request');
   home.clock.time = NOON + 10 * MINUTE;
   assert.deepEqual(await home.sendTest(), { ok: true });
   assert.equal(home.server().push.attempts.length, 1);

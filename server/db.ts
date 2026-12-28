@@ -19,6 +19,7 @@ import type {
   Role,
 } from '../core/api.ts';
 import { nameKey } from '../core/normalize.ts';
+import type { NewsSms } from '../core/smsText.ts';
 import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
 
 // All SQL of the server lives in this file. All times are integer UTC milliseconds.
@@ -61,17 +62,27 @@ export type Operation = {
 export type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
 
 /** Who gets news on a channel, and the last event they have been told about. */
-export type Recipient = Omit<NotificationSettings, 'notifyPush'> & { id: number; cursor: number };
+export type Recipient = Omit<NotificationSettings, 'notifyPush' | 'notifySms'> & { id: number; cursor: number };
 
-export type Delivery = {
+type DeliveryRow = {
   id: number;
   memberId: number;
-  channel: Channel;
   kind: 'news' | 'test';
-  payload: PushMessage;
   /** The ones that failed. */
   attempts: number;
 };
+
+export type PushDelivery = DeliveryRow & { channel: 'push'; payload: PushMessage };
+export type SmsDelivery = DeliveryRow & { channel: 'sms'; payload: NewsSms };
+export type Delivery = PushDelivery | SmsDelivery;
+
+/** What there is to say on a channel. */
+export type Message = Pick<PushDelivery, 'channel' | 'payload'> | Pick<SmsDelivery, 'channel' | 'payload'>;
+
+/** Who waits for this code. The salt makes the hashes of two equal codes differ. */
+export type PhoneCodePayload = { phone: string; salt: string };
+
+export type PhoneCodeRow = { id: number; codeHash: string; attempts: number } & PhoneCodePayload;
 
 export type Db = ReturnType<typeof openDb>;
 
@@ -95,7 +106,7 @@ const CURSOR: Record<Channel, string> = { push: 'push_cursor', sms: 'sms_cursor'
 /** When a member m gets news on the channel. */
 const CHANNEL_ON: Record<Channel, string> = {
   push: 'm.notify_push = 1 AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.member_id = m.id)',
-  sms: 'm.notify_sms = 1 AND m.phone_verified_at IS NOT NULL',
+  sms: 'm.notify_sms = 1 AND m.phone IS NOT NULL AND m.phone_verified_at IS NOT NULL',
 };
 
 /** SQLite has no booleans. */
@@ -328,6 +339,16 @@ export function openDb(dataDir: string) {
     throw error;
   }
 
+  /** No earlier phone code of the member works any more. The rows stay, because the limits count them, without the number. */
+  function endPhoneCodes(memberId: number, now: number) {
+    sql
+      .prepare(
+        `UPDATE codes SET payload = NULL, revoked_at = CASE WHEN consumed_at IS NULL THEN coalesce(revoked_at, ?) END
+         WHERE kind = 'phone' AND member_id = ?`,
+      )
+      .run(now, memberId);
+  }
+
   return {
     tx,
     close: () => sql.close(),
@@ -386,7 +407,9 @@ export function openDb(dataDir: string) {
         )
         .run(now, id);
       sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(id);
-      sql.prepare('DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL').run(id);
+      sql.prepare(`DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL AND kind <> 'phone'`).run(id);
+      // These still count for the limit of the whole home, but the number goes.
+      endPhoneCodes(id, now);
       sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(id);
       sql.prepare(`DELETE FROM deliveries WHERE member_id = ? AND status = 'pending'`).run(id);
     },
@@ -422,15 +445,30 @@ export function openDb(dataDir: string) {
 
     /** Returns the id. memberId is whose code it is, createdBy who made it. */
     createCode(
-      code: { kind: CodeKind; codeHash: string; memberId?: number; createdBy?: number; expiresAt: number | null },
+      code: {
+        kind: CodeKind;
+        codeHash: string;
+        memberId?: number;
+        createdBy?: number;
+        payload?: PhoneCodePayload;
+        expiresAt: number | null;
+      },
       now: number,
     ): number {
       const { lastInsertRowid } = sql
         .prepare(
-          `INSERT INTO codes (kind, code_hash, member_id, created_by, created_at, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO codes (kind, code_hash, member_id, created_by, payload, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(code.kind, code.codeHash, code.memberId ?? null, code.createdBy ?? null, now, code.expiresAt);
+        .run(
+          code.kind,
+          code.codeHash,
+          code.memberId ?? null,
+          code.createdBy ?? null,
+          code.payload ? JSON.stringify(code.payload) : null,
+          now,
+          code.expiresAt,
+        );
       return Number(lastInsertRowid);
     },
     /** A code of a removed member is as good as none. */
@@ -475,6 +513,48 @@ export function openDb(dataDir: string) {
            WHERE kind = 'device' AND member_id = ? AND consumed_at IS NULL AND revoked_at IS NULL`,
         )
         .run(now, memberId);
+    },
+
+    /** Every phone code since then, of all members and also the ones that are over, oldest first. */
+    getPhoneCodeTimes(since: number): { memberId: number; at: number }[] {
+      return sql
+        .prepare(
+          `SELECT member_id AS memberId, created_at AS at FROM codes
+           WHERE kind = 'phone' AND created_at > ? ORDER BY created_at, id`,
+        )
+        .all(since) as { memberId: number; at: number }[];
+    },
+    /** The one phone code of the member that still works. */
+    getPhoneCode(memberId: number, now: number): PhoneCodeRow | undefined {
+      const row = sql
+        .prepare(
+          `SELECT id, code_hash AS codeHash, attempts, payload FROM codes
+           WHERE kind = 'phone' AND member_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(memberId, now);
+      if (!row) return undefined;
+      const { payload, ...rest } = row;
+      return { ...rest, ...JSON.parse(payload as string) } as PhoneCodeRow;
+    },
+    countWrongAttempt(codeId: number) {
+      sql.prepare('UPDATE codes SET attempts = attempts + 1 WHERE id = ?').run(codeId);
+    },
+    endPhoneCodes,
+
+    /** The number of the member, for themselves only. */
+    getPhone(memberId: number): { phone: string | null; phoneVerified: boolean } {
+      const row = sql.prepare('SELECT phone, phone_verified_at AS verifiedAt FROM members WHERE id = ?').get(memberId)!;
+      return { phone: row.phone as string | null, phoneVerified: row.phone !== null && row.verifiedAt !== null };
+    },
+    /** Only for a number that the member has just verified. */
+    setPhone(memberId: number, phone: string, now: number) {
+      sql.prepare('UPDATE members SET phone = ?, phone_verified_at = ? WHERE id = ?').run(phone, now, memberId);
+    },
+    deletePhone(memberId: number) {
+      sql
+        .prepare('UPDATE members SET phone = NULL, phone_verified_at = NULL, notify_sms = 0 WHERE id = ?')
+        .run(memberId);
     },
 
     addEvent(event: { memberId: number; type: string; itemId?: number; detail: object }, now: number) {
@@ -529,18 +609,26 @@ export function openDb(dataDir: string) {
     getNotificationSettings(memberId: number): NotificationSettings {
       const row = sql
         .prepare(
-          `SELECT notify_push AS notifyPush, quiet_enabled AS quietEnabled, quiet_start AS quietStart,
-             quiet_end AS quietEnd
+          `SELECT notify_push AS notifyPush, notify_sms AS notifySms, quiet_enabled AS quietEnabled,
+             quiet_start AS quietStart, quiet_end AS quietEnd
            FROM members WHERE id = ?`,
         )
         .get(memberId)!;
-      return { ...row, notifyPush: row.notifyPush === 1, quietEnabled: row.quietEnabled === 1 } as NotificationSettings;
+      return {
+        ...row,
+        notifyPush: row.notifyPush === 1,
+        notifySms: row.notifySms === 1,
+        quietEnabled: row.quietEnabled === 1,
+      } as NotificationSettings;
     },
     setNotificationSettings(memberId: number, settings: NotificationSettings) {
-      const { notifyPush, quietEnabled, quietStart, quietEnd } = settings;
+      const { notifyPush, notifySms, quietEnabled, quietStart, quietEnd } = settings;
       sql
-        .prepare('UPDATE members SET notify_push = ?, quiet_enabled = ?, quiet_start = ?, quiet_end = ? WHERE id = ?')
-        .run(Number(notifyPush), Number(quietEnabled), quietStart, quietEnd, memberId);
+        .prepare(
+          `UPDATE members SET notify_push = ?, notify_sms = ?, quiet_enabled = ?, quiet_start = ?, quiet_end = ?
+           WHERE id = ?`,
+        )
+        .run(Number(notifyPush), Number(notifySms), Number(quietEnabled), quietStart, quietEnd, memberId);
     },
     /** The active members who have the channel on. */
     getRecipients(channel: Channel): Recipient[] {
@@ -588,18 +676,21 @@ export function openDb(dataDir: string) {
       sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(memberId);
     },
 
-    /** Without events it is a test, which the caller sends at once; the scheduler leaves it alone. */
+    /**
+     * Without events it is a test, which the caller sends at once; the scheduler leaves it alone.
+     * A capped one is only written down and never sent.
+     */
     createDelivery(
-      delivery: Pick<Delivery, 'memberId' | 'channel' | 'payload'> & { events?: { from: number; to: number } },
+      delivery: Message & { memberId: number; events?: { from: number; to: number }; capped?: boolean },
       now: number,
     ): Delivery {
-      const { memberId, channel, payload, events } = delivery;
+      const { memberId, channel, payload, events, capped = false } = delivery;
       const kind = events ? 'news' : 'test';
       const { lastInsertRowid } = sql
         .prepare(
           `INSERT INTO deliveries
              (member_id, channel, kind, from_event_id, to_event_id, payload, status, next_attempt_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           memberId,
@@ -608,10 +699,11 @@ export function openDb(dataDir: string) {
           events?.from ?? null,
           events?.to ?? null,
           JSON.stringify(payload),
-          events ? now : null,
+          capped ? 'capped' : 'pending',
+          events && !capped ? now : null,
           now,
         );
-      return { id: Number(lastInsertRowid), memberId, channel, kind, payload, attempts: 0 };
+      return { id: Number(lastInsertRowid), memberId, channel, kind, payload, attempts: 0 } as Delivery;
     },
     getDueDeliveries(now: number): Delivery[] {
       const rows = sql
@@ -639,6 +731,16 @@ export function openDb(dataDir: string) {
       sql
         .prepare(`DELETE FROM deliveries WHERE member_id = ? AND channel = ? AND kind = 'news' AND status = 'pending'`)
         .run(memberId, channel);
+    },
+    /** When the SMS of the member were made that count for the daily cap: news and tests, sent or on their way. */
+    getSmsTimes(memberId: number, since: number): number[] {
+      return sql
+        .prepare(
+          `SELECT created_at AS at FROM deliveries
+           WHERE member_id = ? AND channel = 'sms' AND status IN ('pending', 'sent') AND created_at > ?`,
+        )
+        .all(memberId, since)
+        .map(({ at }) => at as number);
     },
     countTests(memberId: number, since: number): number {
       return sql

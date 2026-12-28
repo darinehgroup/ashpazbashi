@@ -10,7 +10,20 @@ export type Config = {
   trustProxy: boolean;
   /** How a push service can reach whoever runs this server: an https or a mailto address. */
   vapidSubject: string;
+  sms: {
+    /** The longest value that a parameter of an SMS may have. */
+    paramMax: number;
+    /** How many SMS a member gets in a day at most. */
+    dailyCap: number;
+    /** Null when SMS is not set up. */
+    account: SmsAccount | null;
+  };
+  /** What the owner should know when the server starts; it runs all the same. */
+  warnings: string[];
 };
+
+/** The account of the owner at sms.ir, and their two templates there. */
+export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
 
 export class ConfigError extends Error {}
 
@@ -19,6 +32,21 @@ const PUBLIC_URL_MESSAGE =
   'PUBLIC_URL باید با http:// یا https:// شروع شود و مسیر نداشته باشد؛ مثل https://sabad.example.com';
 const VAPID_SUBJECT_MESSAGE =
   'VAPID_SUBJECT باید نشانی https:// یا mailto: باشد؛ مثل mailto:admin@example.com';
+
+const SMSIR_API_KEY_MESSAGE = 'SMSIR_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از پنل sms.ir کپی کنید.';
+const SMSIR_BASE_URL_MESSAGE =
+  'SMSIR_BASE_URL باید با https:// شروع شود و مسیر نداشته باشد؛ http:// فقط برای همین دستگاه پذیرفته است.';
+
+/** A whole number from min to max. */
+function integer(name: string, min: number, max: number) {
+  const message = `${name} باید عددی از ${min} تا ${max} باشد.`;
+  return z
+    .string()
+    .trim()
+    .regex(/^\d+$/, message)
+    .transform(Number)
+    .refine((value) => value >= min && value <= max, message);
+}
 
 const envSchema = z.object({
   PORT: z
@@ -37,12 +65,29 @@ const envSchema = z.object({
     .default(null),
   TRUST_PROXY: z.enum(['0', '1'], 'TRUST_PROXY باید 0 یا 1 باشد.').default('0'),
   VAPID_SUBJECT: z.string().trim().refine(isContact, VAPID_SUBJECT_MESSAGE).optional(),
+  SMSIR_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, SMSIR_API_KEY_MESSAGE).optional(),
+  SMSIR_TEMPLATE_CODE: integer('SMSIR_TEMPLATE_CODE', 1, 999_999_999).optional(),
+  SMSIR_TEMPLATE_NEWS: integer('SMSIR_TEMPLATE_NEWS', 1, 999_999_999).optional(),
+  SMSIR_BASE_URL: z
+    .string()
+    .refine((url) => isOrigin(url) && isPrivateTransport(url), SMSIR_BASE_URL_MESSAGE)
+    .transform((url) => new URL(url).origin)
+    .default('https://api.sms.ir'),
+  // The text of a test always fits.
+  SMS_PARAM_MAX: integer('SMS_PARAM_MAX', 15, 100).default(25),
+  SMS_DAILY_CAP: integer('SMS_DAILY_CAP', 1, 1000).default(10),
 });
 
 function isOrigin(text: string): boolean {
   if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return false;
   const url = new URL(text);
   return url.href === `${url.origin}/`;
+}
+
+/** Whether nobody on the way can read what is sent there. */
+function isPrivateTransport(url: string): boolean {
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 }
 
 function isContact(text: string): boolean {
@@ -57,7 +102,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     const problems = new Set(result.error.issues.map((issue) => `- ${issue.message}`));
     throw new ConfigError(`پیکربندی نادرست است:\n${[...problems].join('\n')}`);
   }
-  const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT } = result.data;
+  const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, SMS_PARAM_MAX, SMS_DAILY_CAP } = result.data;
+  const { account, warnings } = readSmsAccount(result.data);
   return {
     port: PORT,
     host: HOST,
@@ -65,7 +111,21 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     publicUrl: PUBLIC_URL,
     trustProxy: TRUST_PROXY === '1',
     vapidSubject: VAPID_SUBJECT ?? (PUBLIC_URL?.startsWith('https:') ? PUBLIC_URL : 'mailto:admin@example.com'),
+    sms: { paramMax: SMS_PARAM_MAX, dailyCap: SMS_DAILY_CAP, account },
+    warnings,
   };
+}
+
+function readSmsAccount(env: z.infer<typeof envSchema>): { account: SmsAccount | null; warnings: string[] } {
+  const { SMSIR_API_KEY, SMSIR_TEMPLATE_CODE, SMSIR_TEMPLATE_NEWS, SMSIR_BASE_URL: baseUrl } = env;
+  if (SMSIR_API_KEY && SMSIR_TEMPLATE_CODE && SMSIR_TEMPLATE_NEWS) {
+    const account = { apiKey: SMSIR_API_KEY, templateCode: SMSIR_TEMPLATE_CODE, templateNews: SMSIR_TEMPLATE_NEWS, baseUrl };
+    return { account, warnings: [] };
+  }
+  const needed = Object.entries({ SMSIR_API_KEY, SMSIR_TEMPLATE_CODE, SMSIR_TEMPLATE_NEWS });
+  const missing = needed.filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length === needed.length) return { account: null, warnings: [] };
+  return { account: null, warnings: [`پیامک خاموش است، چون این متغیرها خالی‌اند: ${missing.join('، ')}`] };
 }
 
 /** The configuration of this process; when it is wrong, says so and stops. */

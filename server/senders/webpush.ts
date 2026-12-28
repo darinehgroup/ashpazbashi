@@ -1,5 +1,5 @@
 import { generateRequestDetails, generateVAPIDKeys, type VapidKeys } from 'web-push';
-import type { Db, SubscriptionRow } from '../db.ts';
+import type { Db, PushDelivery, SubscriptionRow } from '../db.ts';
 import type { Sender, SendResult } from './sender.ts';
 
 const TTL_SECONDS = 12 * 60 * 60;
@@ -36,7 +36,7 @@ export function createWebPushSender(
   subject: string,
   vapidKeys: VapidKeys,
   timeoutMs = TIMEOUT_MS,
-): Sender<SubscriptionRow> {
+): Sender<PushDelivery, SubscriptionRow> {
   return {
     async send({ payload }, { endpoint, p256dh, auth }): Promise<SendResult> {
       let request;
