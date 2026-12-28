@@ -1,0 +1,3 @@
+Nothing found, by opus.
+All 13 points of step 2 passed in headless Helium against the real program, and the whole end-to-end suite including step 1 is green (65 of 65); I split tests/e2e/step-2.test.ts into one test per point (point 13 once per width) and made some checks stricter, Safari and Firefox were not tested, and a "node server/main.ts" process (PID 75568, started 11:31, about two hours before my last check) was still running and I left it alone because my tests did not start it.
+Run it with: npm run test:e2e
