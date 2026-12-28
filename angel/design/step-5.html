@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>خبرها · سبد خانه</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400..700&display=swap">
+<style>
+:root{
+  color-scheme:light dark;
+  --kaghaz:#F6F1E7; --barge:#FFFDF8; --kaghaz2:#EFE9DE;
+  --johar:#2B2622; --johar2:#5F564D; --khat:#DDD5C7; --marz:#817667;
+  --khodkar:#1F4E8C; --feshorde:#15396B; --ruye:#FFFFFF; --rad:#E5EDF7;
+  --sabz:#2F6B3F; --kahroba:#805200; --hoshdar:#FFF1D1;
+}
+@media (prefers-color-scheme:dark){:root{
+  --kaghaz:#1E1B18; --barge:#2A2622; --kaghaz2:#35302A;
+  --johar:#F0E9DD; --johar2:#B8AD9E; --khat:#494239; --marz:#938779;
+  --khodkar:#9DBDF0; --feshorde:#B7CFF4; --ruye:#172A43; --rad:#283A50;
+  --sabz:#8FCB9B; --kahroba:#E8B85A; --hoshdar:#403321;
+}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--kaghaz);color:var(--johar);
+  font:400 1rem/1.75 Vazirmatn,Tahoma,sans-serif;
+  padding-bottom:calc(6.5rem + env(safe-area-inset-bottom))}
+a{color:var(--khodkar)}
+svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--khodkar);outline-offset:3px}
+.penhan{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.paresh{position:absolute;inset-block-start:-6rem;inset-inline-start:1rem;z-index:3;background:var(--barge);padding:.5rem 1rem;border-radius:8px}
+.paresh:focus{inset-block-start:.5rem}
+
+/* سربرگ */
+.sar{display:flex;align-items:center;gap:.75rem;min-height:4rem;padding:.25rem 1rem;
+  padding-top:calc(.25rem + env(safe-area-inset-top));border-bottom:1px solid var(--khat);background:var(--barge)}
+.bazgasht{display:flex;align-items:center;gap:.25rem;min-height:2.75rem;padding-inline-end:.75rem;
+  border-inline-end:1px solid var(--khat);font-weight:600;text-decoration:none}
+h1{font-size:1.5rem;line-height:2.5rem;font-weight:700}
+
+/* ناوبری */
+.nav{position:fixed;inset-inline:0;bottom:0;z-index:2;background:var(--barge);border-top:1px solid var(--khat);
+  padding-bottom:env(safe-area-inset-bottom)}
+.nav .nam{display:none}
+.nav ul{display:flex;list-style:none;padding:0}
+.nav li{flex:1}
+.nav li a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.125rem;min-height:4.5rem;
+  border-top:3px solid transparent;color:var(--johar2);font-size:.875rem;font-weight:500;text-decoration:none}
+.nav li a:focus-visible{outline-offset:-5px}
+.nav li a[aria-current]{color:var(--khodkar);border-color:var(--khodkar);font-weight:700}
+
+/* محتوا */
+.matn{padding:1.25rem 1rem 2rem}
+.sharh{margin-bottom:1.5rem}
+h2{font-size:1.125rem;line-height:2rem;font-weight:700}
+.kam{color:var(--johar2);font-size:.875rem;line-height:1.5rem}
+
+.dokme{display:inline-flex;align-items:center;justify-content:center;min-height:3rem;padding:.5rem 1.25rem;
+  border:1px solid var(--khodkar);border-radius:8px;background:transparent;color:var(--khodkar);
+  font:600 1.0625rem/1.875rem Vazirmatn,Tahoma,sans-serif;text-align:center;cursor:pointer;transition:background-color .1s}
+.dokme:hover{background:var(--rad)}
+.dokme.por{width:100%;min-height:3.5rem;background:var(--khodkar);color:var(--ruye)}
+.dokme.por:hover,.dokme.por:active{background:var(--feshorde)}
+
+/* هشدار ارسال نشد */
+.yaddasht{position:relative;margin-bottom:1.5rem;padding:1rem;border:1px solid var(--kahroba);border-radius:6px;background:var(--hoshdar)}
+.yaddasht .kam{color:var(--johar)}
+.onvan{display:flex;gap:.5rem;align-items:flex-start}
+.onvan svg{color:var(--kahroba);margin-top:.125rem}
+.onvan h2{font-size:1rem;line-height:1.75rem}
+.dalil{margin:.25rem 2rem .875rem 0}
+.yaddasht>.dokme,.yaddasht .edame{margin-inline-start:2rem}
+.porsesh,.bale-matn,.na-matn{display:none}
+.porsesh{border:0;padding:0;min-width:0}
+.porsesh legend{padding:0;font-weight:600}
+.do{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:.75rem}
+.do .dokme{flex:1 1 7rem;background:var(--barge)}
+.yaddasht:has(#azmayesh:checked) .ferest{display:none}
+.yaddasht:has(#azmayesh:checked):not(:has([name=rasid]:checked)) .porsesh{display:block}
+#azmayesh:focus-visible~.ferest,#bale:focus-visible+.dokme,#na:focus-visible+.dokme{outline:3px solid var(--khodkar);outline-offset:3px}
+.yaddasht:has(#na:checked) .na-matn{display:block}
+.na-matn ul{margin:.5rem 0 .75rem;padding-inline-start:1.25rem}
+.na-matn li{padding-block:.25rem}
+.na-matn li::marker{color:var(--kahroba)}
+.na-matn .dokme{margin-top:.875rem}
+.yaddasht:has(#bale:checked){background:var(--barge);border-color:var(--khat)}
+.yaddasht:has(#bale:checked) :is(.onvan,.dalil){display:none}
+.yaddasht:has(#bale:checked) .bale-matn{display:flex;gap:.5rem;margin:0}
+.bale-matn svg{color:var(--sabz);margin-top:.125rem}
+
+/* برگه‌ی تنظیم‌ها */
+.barge{background:var(--barge);border:1px solid var(--khat);border-radius:12px}
+.bakhsh{position:relative;padding:1rem 1rem 1.25rem}
+.bakhsh+.bakhsh{border-top:1px solid var(--khat)}
+.radif{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3.5rem;cursor:pointer}
+.radif b{display:block;font-weight:600}
+.kelid{position:relative;flex:none;width:3.5rem;height:2rem;border:2px solid var(--marz);border-radius:1rem;background:var(--kaghaz2)}
+.kelid::before{content:"";position:absolute;inset-block-start:.25rem;inset-inline-start:.25rem;width:1.25rem;height:1.25rem;border-radius:50%;background:var(--marz)}
+.kelid svg{display:none;position:absolute;inset-block-start:.375rem;inset-inline-end:.375rem;color:var(--khodkar);stroke-width:3}
+input:checked~.radif .kelid{background:var(--khodkar);border-color:var(--khodkar)}
+input:checked~.radif .kelid::before{inset-inline-start:auto;inset-inline-end:.25rem;background:var(--ruye)}
+input:checked~.radif .kelid svg{display:block}
+input:focus-visible~.radif .kelid{outline:3px solid var(--khodkar);outline-offset:3px}
+
+/* خاموش */
+.khamush{display:none}
+#notif:not(:checked)~.radif{display:none}
+#notif:not(:checked)~.khamush{display:block}
+#notif:focus-visible~.khamush .dokme{outline:3px solid var(--khodkar);outline-offset:3px}
+body:has(#notif:not(:checked)) :is(.yaddasht,.sokut){display:none}
+.nemune{margin:.5rem 0 1rem}
+.nemune figcaption{margin-bottom:.375rem}
+.khabar{display:flex;gap:.75rem;padding:.75rem;border-radius:8px;background:var(--kaghaz2)}
+.khabar svg{color:var(--khodkar);margin-top:.125rem}
+.khabar p{font-size:.875rem;line-height:1.5rem}
+.khamush .shab{margin-top:.75rem}
+
+/* ساعت سکوت */
+.saat{display:none}
+#sokut:checked~.saat{display:block}
+.az-ta{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:.5rem}
+.az-ta label{flex:1 1 6.5rem;font-weight:600}
+.entekhab{position:relative;display:block;margin-top:.25rem}
+.entekhab::after{content:"";position:absolute;inset-inline-end:1.125rem;top:50%;width:.5rem;height:.5rem;
+  border:solid var(--johar2);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+select{appearance:none;width:100%;min-height:3.25rem;padding:.5rem 1rem;border:1px solid var(--marz);border-radius:8px;
+  background:var(--barge);color:var(--johar);font:600 1.125rem/2rem Vazirmatn,Tahoma,sans-serif;cursor:pointer}
+.navar{margin-block:1.25rem .875rem}
+.khatkesh{position:relative;height:1.25rem;border-bottom:2px solid var(--marz);
+  background:repeating-linear-gradient(to left,var(--marz) 0 1px,transparent 1px 12.5%) bottom/100% .375rem no-repeat}
+.khatkesh i{position:absolute;bottom:0;inset-inline-start:43.75%;width:37.5%;height:.875rem;background:var(--khodkar);border-radius:3px 3px 0 0}
+.neshan{display:flex;justify-content:space-between;color:var(--johar2);font-size:.875rem;line-height:1.5rem;margin-top:.25rem}
+
+@media (min-width:480px){
+  .sar{padding-inline:1.5rem}.matn{padding-inline:1.5rem}
+  .bakhsh{padding-inline:1.5rem}
+}
+@media (min-width:900px){
+  body{display:grid;grid-template-columns:13rem minmax(0,45rem);gap:2rem;justify-content:center;padding:2rem 1.5rem 3rem}
+  .nav{position:static;border:0;background:none;padding:0}
+  .nav .nam{display:flex;align-items:center;gap:.5rem;min-height:4rem;font-size:1.25rem;font-weight:700}
+  .nav .nam svg{color:var(--khodkar)}
+  .nav ul{flex-direction:column;gap:.25rem}
+  .nav li a{flex-direction:row;justify-content:flex-start;gap:.75rem;min-height:3.25rem;padding-inline:1rem;
+    border-top:0;border-inline-start:3px solid transparent;font-size:1rem}
+  .nav li a[aria-current]{background:var(--rad)}
+  .sar{background:none;padding-inline:0}
+  .matn{padding:1.5rem 0 0}
+  .bakhsh{display:grid;grid-template-columns:9rem minmax(0,1fr);column-gap:1.5rem;padding:1.25rem 1.5rem 1.5rem}
+  .bakhsh h2{grid-column:1;grid-row:1;padding-top:.75rem}
+  .bakhsh>:is(.radif,.khamush,.saat){grid-column:2}
+  .dokme.por{width:auto;min-width:16rem}
+  .do .dokme{flex:0 1 11rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="paresh" href="#mohtava">رفتن به محتوای صفحه</a>
+
+<nav class="nav" aria-label="بخش‌های سبد خانه">
+  <p class="nam"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6M9 14v2.5M15 14v2.5"/></svg>سبد خانه</p>
+  <ul>
+    <li><a href="#kharid"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6"/></svg>خرید</a></li>
+    <li><a href="#khane"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6"/></svg>خانه</a></li>
+    <li><a href="#bishtar" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3.4" d="M5 12h.01M12 12h.01M19 12h.01"/></svg>بیشتر</a></li>
+  </ul>
+</nav>
+
+<div>
+<header class="sar">
+  <a class="bazgasht" href="#bishtar" aria-label="بازگشت به بیشتر"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>بیشتر</a>
+  <h1>خبرها</h1>
+</header>
+
+<main class="matn" id="mohtava" tabindex="-1">
+
+  <form class="yaddasht" aria-labelledby="nashod">
+    <div class="onvan">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.3v.1"/></svg>
+      <h2 id="nashod">آخرین خبر شما فرستاده نشد (دیروز ۱۸:۴۰).</h2>
+    </div>
+    <p class="kam dalil">سرویس نوتیفیکیشن جواب نداد. <span class="ferest">با یک خبر آزمایشی ببینید درست شده یا نه.</span></p>
+
+    <input class="penhan" type="checkbox" id="azmayesh">
+    <label class="dokme ferest" for="azmayesh">خبر آزمایشی</label>
+
+    <fieldset class="porsesh edame">
+      <legend>خبر آزمایشی فرستاده شد. رسید؟</legend>
+      <p class="kam">ممکن است چند ثانیه طول بکشد.</p>
+      <div class="do">
+        <input class="penhan" type="radio" name="rasid" id="bale"><label class="dokme" for="bale">بله، رسید</label>
+        <input class="penhan" type="radio" name="rasid" id="na"><label class="dokme" for="na">نه، نرسید</label>
+      </div>
+    </fieldset>
+
+    <p class="bale-matn"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>خوب است. خبرها به این دستگاه می‌رسند.</p>
+
+    <div class="na-matn edame">
+      <p><b>این‌ها را ببینید</b></p>
+      <ul>
+        <li>روی آیفون، برنامه باید از صفحه‌ی اصلی باز شده باشد.</li>
+        <li>در ایران ممکن است نوتیفیکیشن بدون <bdi>VPN</bdi> نرسد.</li>
+        <li>حالت «مزاحم نشوید» گوشی را ببینید.</li>
+      </ul>
+      <p>برای خبر مطمئن‌تر، پیامک را روشن کنید.</p>
+      <button class="dokme" type="reset">دوباره امتحان می‌کنم</button>
+    </div>
+  </form>
+
+  <p class="sharh">وقتی دیگران چیزی به فهرست اضافه کنند، بردارند یا بخرند خبر می‌گیرید. از کار خودتان خبر نمی‌آید.</p>
+
+  <div class="barge">
+    <section class="bakhsh" aria-labelledby="t-notif">
+      <h2 id="t-notif">نوتیفیکیشن</h2>
+      <input class="penhan" type="checkbox" role="switch" id="notif" aria-label="نوتیفیکیشن" checked>
+      <label class="radif" for="notif">
+        <span><b>نوتیفیکیشن روشن است</b><span class="kam">این دستگاه وصل است.</span></span>
+        <span class="kelid" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+      </label>
+      <div class="khamush">
+        <figure class="nemune">
+          <figcaption class="kam">خبرها این شکلی می‌آیند:</figcaption>
+          <div class="khabar">
+            <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2 10H5zM8 10l3-6M16 10l-3-6M9 14v2.5M15 14v2.5"/></svg>
+            <div><p><b>سبد خانه · علی</b></p><p>لازم: شیر، نان</p><p>خریده شد: تخم‌مرغ</p></div>
+          </div>
+        </figure>
+        <label class="dokme por" for="notif">خبرم کن</label>
+        <p class="kam shab">شب‌ها از ۲۲:۳۰ تا ۷:۳۰ خبری نمی‌آید. بعداً می‌توانید ساعتش را عوض کنید.</p>
+      </div>
+    </section>
+
+    <section class="bakhsh sokut" aria-labelledby="t-sokut">
+      <h2 id="t-sokut">ساعت سکوت</h2>
+      <input class="penhan" type="checkbox" role="switch" id="sokut" aria-label="ساعت سکوت" aria-describedby="s-sokut" checked>
+      <label class="radif" for="sokut">
+        <span id="s-sokut">در این ساعت‌ها خبری نمی‌آید و صبح همه یک‌جا می‌رسد.</span>
+        <span class="kelid" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+      </label>
+      <div class="saat">
+        <div class="navar" aria-hidden="true">
+          <div class="khatkesh"><i></i></div>
+          <div class="neshan"><span>ظهر</span><span>نیمه‌شب</span><span>ظهر</span></div>
+        </div>
+        <div class="az-ta">
+          <label>از<span class="entekhab"><select aria-label="شروع ساعت سکوت"><option>۲۱:۰۰</option><option>۲۱:۳۰</option><option>۲۲:۰۰</option><option selected>۲۲:۳۰</option><option>۲۳:۰۰</option><option>۲۳:۳۰</option></select></span></label>
+          <label>تا<span class="entekhab"><select aria-label="پایان ساعت سکوت"><option>۶:۰۰</option><option>۶:۳۰</option><option>۷:۰۰</option><option selected>۷:۳۰</option><option>۸:۰۰</option><option>۸:۳۰</option></select></span></label>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</div>
+</body>
+</html>
