@@ -236,6 +236,30 @@ test('a member gets one code in a minute, three in an hour and five in a day', a
   await home.askCode();
 });
 
+test('when several limits hold, the wait and the message are those of the longest', async (t) => {
+  const home = await startHome(t);
+  for (const minutes of [0, 2, 3]) {
+    home.clock.time = NOON + minutes * MINUTE;
+    await home.askCode();
+  }
+  // Within the minute after the last one, but the limit of the hour lasts longer.
+  home.clock.time += 10 * SECOND;
+  const { message, retryAfter } = await home.refuseSending();
+  assert.equal(retryAfter, String(57 * 60 - 10));
+  assert.match(message, /در یک ساعت سه بار/);
+  // The promise holds: refused until then, and not a moment longer.
+  home.clock.time = NOON + HOUR - 1;
+  assert.equal((await home.refuseSending()).retryAfter, '1');
+  home.clock.time += 1;
+  await home.askCode();
+  home.clock.time += HOUR;
+  // The fifth one of this day.
+  await home.askCode();
+  const day = await home.refuseSending();
+  assert.equal(day.retryAfter, String(22 * 60 * 60));
+  assert.match(day.message, /در یک روز پنج بار/);
+});
+
 test('parallel requests get one code', async (t) => {
   const home = await startHome(t);
   const responses = await Promise.all(Array.from({ length: 10 }, () => home.send('POST', '/api/me/phone', { phone: PHONE })));
@@ -271,15 +295,20 @@ test('a code that could not be sent is an error, and counts', async (t) => {
 test('without the variables of sms.ir everything about SMS is off', async (t) => {
   const home = await startHome(t);
   await home.turnOn();
+  // Still open when the variables go: it must not store a number any more.
+  home.clock.time += MINUTE;
+  await home.askCode(home.maryam, '09350000000');
   await home.restart({ sms: false });
   assert.partialDeepStrictEqual(await home.settings(), { smsConfigured: false, notifySms: true, phone: PHONE });
   for (const [method, path, body] of [
     ['POST', '/api/me/phone', { phone: PHONE }],
+    ['POST', '/api/me/phone/verify', { code: CODE }],
     ['PATCH', '/api/me/notifications', { notifySms: true }],
     ['POST', '/api/notify/test', { channel: 'sms' }],
   ] as const) {
     await home.refused(409, 'sms_not_configured', method, path, body);
   }
+  assert.equal((await home.settings()).phone, PHONE);
   await home.add('شیر');
   await home.after(HOUR);
   assert.deepEqual(home.statuses(), []);

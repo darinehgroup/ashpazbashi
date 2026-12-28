@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Notifications, PhoneCode } from '../../core/api.ts';
 import { maskPhone, normalizePhone } from '../../core/phone.ts';
@@ -30,15 +30,15 @@ const verifyBody = z.strictObject({ code: z.string() });
 export function phoneRoutes(api: FastifyInstance, ctx: AppContext) {
   const { db, clock, newPhoneCode } = ctx;
 
-  function assertWithinLimits(memberId: number, now: number, reply: FastifyReply) {
+  /** How long the member has to wait for the next code, and why; 0 when they need not. Several limits may hold at once. */
+  function longestWait(memberId: number, now: number): { ms: number; message: string } {
     const codes = db.getPhoneCodeTimes(now - DAY);
-    for (const { of, max, windowMs, message } of LIMITS) {
+    const waits = LIMITS.map(({ of, max, windowMs, message }) => {
       const counted = of === 'home' ? codes : codes.filter((code) => code.memberId === memberId);
       const oldest = counted.at(-max);
-      if (!oldest || now - oldest.at >= windowMs) continue;
-      reply.header('retry-after', Math.ceil((oldest.at + windowMs - now) / 1000));
-      throw new HttpError(429, 'too_many_codes', message);
-    }
+      return { ms: oldest ? Math.max(0, oldest.at + windowMs - now) : 0, message };
+    });
+    return waits.reduce((longest, wait) => (wait.ms > longest.ms ? wait : longest));
   }
 
   api.post('/me/phone', async (request, reply): Promise<PhoneCode> => {
@@ -50,7 +50,11 @@ export function phoneRoutes(api: FastifyInstance, ctx: AppContext) {
     const code = newPhoneCode();
     // The row is there before the code goes out, so that parallel requests cannot pass the limits.
     db.tx(() => {
-      assertWithinLimits(id, now, reply);
+      const wait = longestWait(id, now);
+      if (wait.ms > 0) {
+        reply.header('retry-after', Math.ceil(wait.ms / 1000));
+        throw new HttpError(429, 'too_many_codes', wait.message);
+      }
       db.endPhoneCodes(id, now);
       const payload = { phone, salt: newSalt() };
       const codeHash = hashPhoneCode(code, payload);
@@ -67,6 +71,7 @@ export function phoneRoutes(api: FastifyInstance, ctx: AppContext) {
   });
 
   api.post('/me/phone/verify', (request): Notifications => {
+    requireSms(ctx);
     const code = latinDigits(parseBody(verifyBody, request.body).code).trim();
     // Surely a slip, so it costs no attempt.
     if (!/^\d{5}$/.test(code)) throw new HttpError(400, 'invalid_code', 'کد باید ۵ رقم باشد.');
