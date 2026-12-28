@@ -206,16 +206,16 @@ sudo systemctl restart sabad-khaneh
 - پشتیبان‌ها **روی همان سرورند**. اگر دیسک خراب شود، آن‌ها هم از دست می‌روند.
 - پشتیبان‌ها **رمزگذاری نشده‌اند** و نام‌ها، شماره‌ها، تاریخچه، هش نشست‌ها و کلیدهای نوتیفیکیشن را دارند. آن‌ها را جای امنی نگه دارید و برای کسی نفرستید.
 
-کپی گرفتن بیرون از سرور با شماست. نمونه، روی رایانه‌ی خودتان و با Docker روی سرور:
+کپی گرفتن بیرون از سرور با شماست. `umask 077` در نمونه‌ها برای این است که فایل کپی را فقط خود شما بتوانید بخوانید. روی رایانه‌ی خودتان و با Docker روی سرور:
 
 ```sh
-ssh user@sabad.example.com 'cd sabad-khaneh && docker compose exec -T app tar cf - -C /data backups' > sabad-backups.tar
+(umask 077; ssh user@sabad.example.com 'cd sabad-khaneh && docker compose exec -T app tar cf - -C /data backups' > sabad-backups.tar)
 ```
 
 بدون Docker (کاربر ssh باید بتواند پوشه‌ی داده را بخواند؛ اینجا root):
 
 ```sh
-ssh root@sabad.example.com 'tar cf - -C /var/lib/sabad-khaneh backups' > sabad-backups.tar
+(umask 077; ssh root@sabad.example.com 'tar cf - -C /var/lib/sabad-khaneh backups' > sabad-backups.tar)
 ```
 
 برای بازگرداندن یکی از این کپی‌ها روی سرور تازه، برنامه را طبق بخش ۳ آماده کنید، فایل را به سرور ببرید و پیش از `docker compose up -d` این را اجرا کنید:

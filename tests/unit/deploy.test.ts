@@ -1,7 +1,9 @@
-// What a deployment is made of: the files name each other, and nothing here runs them.
+// What a deployment is made of: the files name each other. Only the copy commands of the README are run, without a server.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { parseEnv } from 'node:util';
 import { loadConfig } from '../../server/config.ts';
@@ -106,4 +108,23 @@ test('README.md names only scripts, files and variables that exist', () => {
     assert.ok(envExample.includes(`${name}=`), name);
   }
   assert.equal(readme.match(/^## /gm)?.length, 12);
+});
+
+test('the commands of README.md that copy the backups leave a file that only its owner can read', (t) => {
+  const commands = read('README.md').split('\n').filter((line) => /\bssh .+ > /.test(line));
+  assert.equal(commands.length, 2);
+  for (const command of commands) {
+    const dir = mkdtempSync(join(tmpdir(), 'sabad-test-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    // Stands in for the server.
+    writeFileSync(join(dir, 'ssh'), '#!/bin/sh\necho backups\n', { mode: 0o755 });
+    // The umask of most computers.
+    execFileSync('sh', ['-c', `umask 022\n${command}`], {
+      cwd: dir,
+      env: { PATH: `${dir}${delimiter}${process.env.PATH}` },
+    });
+    const file = join(dir, 'sabad-backups.tar');
+    assert.equal(readFileSync(file, 'utf8'), 'backups\n');
+    assert.equal(statSync(file).mode & 0o777, 0o600, command);
+  }
 });
