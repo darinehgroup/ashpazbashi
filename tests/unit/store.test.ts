@@ -136,3 +136,60 @@ test('uuid works where the browser leaves randomUUID out', (t) => {
   t.after(() => delete (crypto as { randomUUID?: unknown }).randomUUID);
   assert.match(uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+/** Lets everything that is already on its way happen. */
+const ticks = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+
+test('the undo of a buy that another member was first with does not undo their purchase', async (t) => {
+  const server = fakeServer(t, state([milk]));
+  const store = createStore(() => 1000);
+  await store.load();
+  const bought = store.send({ type: 'buy', item: milk });
+  // Undone before the answer is here, with another action waiting in between.
+  store.send({ type: 'add', name: 'نان', quantity: '', note: '', tracked: true });
+  const undone = store.send({ type: 'undoBuy', purchase: bought.purchase! });
+  const theirs = { id: 1, itemId: 1, itemName: 'شیر', buyerId: 2, boughtAt: 900, quantity: '' };
+  const gone = { ...milk, wanted: false, wantId: null, stock: 'have' as const };
+  await server.answer({ status: 'already_bought', by: 'علی', item: gone, purchase: theirs });
+  await ticks();
+  const shownMilk = () => store.getSnapshot().state!.items.find((item) => item.name === 'شیر')!;
+  assert.equal(shownMilk().wanted, false, 'the waiting undo shows nothing');
+  await server.answer({ status: 'added' });
+  await ticks();
+  assert.deepEqual(server.sent.map((body) => body.type), ['buy', 'add'], 'no undoBuy for the purchase of another member');
+  assert.equal((await undone.done).kind, 'dropped');
+});
+
+test('a buy of the same member from another device can be undone', async (t) => {
+  const server = fakeServer(t, state([milk]));
+  const store = createStore(() => 1000);
+  await store.load();
+  const bought = store.send({ type: 'buy', item: milk });
+  store.send({ type: 'undoBuy', purchase: bought.purchase! });
+  const own = { id: 9, itemId: 1, itemName: 'شیر', buyerId: 1, boughtAt: 900, quantity: '' };
+  await server.answer({ status: 'already_bought', by: 'مریم', purchase: own });
+  await ticks();
+  assert.equal(server.sent[1]?.purchaseId, 9);
+});
+
+test('a retried buy can be undone while it is on its way', async (t) => {
+  const server = fakeServer(t, state([milk]));
+  const store = createStore(() => 1000);
+  await store.load();
+  const first = store.send({ type: 'buy', item: milk });
+  await server.fail();
+  const outcome = (await first.done) as Extract<Outcome, { kind: 'failed' }>;
+  const again = outcome.retry();
+  const shown = store.getSnapshot().state!.recentPurchases[0]!;
+  const undone = store.send({ type: 'undoBuy', purchase: shown });
+  const purchase = { id: 55, itemId: 1, itemName: 'شیر', buyerId: 1, boughtAt: 1000, quantity: '' };
+  await server.answer({ status: 'bought', purchase });
+  await again.done;
+  await ticks();
+  assert.equal(server.sent.length, 3, 'the undo is sent');
+  assert.equal(server.sent[2]!.purchaseId, 55);
+  await server.answer({ status: 'undone' });
+  assert.equal((await undone.done).kind, 'done');
+});

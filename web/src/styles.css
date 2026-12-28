@@ -1651,6 +1651,11 @@ html:has(.search) {
   flex: 1 1 8rem;
 }
 
+/* The panel opens from the end of the row, so the menu stays there when a long title wraps it down. */
+.home-title .row-menu {
+  margin-inline-start: auto;
+}
+
 .home-title .row-menu-toggle {
   padding-inline: 8px;
 }

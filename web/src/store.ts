@@ -48,6 +48,10 @@ type Entry = {
   body(confirmed: State | null): Body | null;
   /** Kept for a retry, which must send the same thing. */
   sentBody?: Body;
+  /** Takes what a later action needs from the answer; part of the entry, so that a retry does it too. */
+  answered?(result: OpResult): void;
+  /** With buy: the temporary id of the purchase it shows. */
+  buys?: number;
 };
 
 export type Store = ReturnType<typeof createStore>;
@@ -107,6 +111,7 @@ export function createStore(clock: () => number = Date.now) {
     const result = await call<OpResult>('/api/ops', { opId: entry.opId, ...body });
     if (result.ok) {
       if (confirmed) confirmed = merge(confirmed, body, result.data);
+      entry.answered?.(result.data);
       settle(entry);
       return { kind: 'done', result: result.data };
     }
@@ -219,6 +224,13 @@ export function createStore(clock: () => number = Date.now) {
         boughtStates.set(purchase.id, bought);
         const sent = enqueue({
           opId,
+          buys: purchase.id,
+          answered: ({ purchase: real }) => {
+            // With already_bought this is the earlier purchase. Another member's is not ours to undo.
+            if (real?.buyerId !== purchase.buyerId) return;
+            purchaseIds.set(purchase.id, real.id);
+            boughtStates.set(real.id, bought);
+          },
           show: (state) => {
             const item = findItem(state, tapped);
             if (!item?.wanted) return state;
@@ -235,23 +247,19 @@ export function createStore(clock: () => number = Date.now) {
             return item && tappedId ? { type: 'buy', itemId: item.id, wantId: tappedId } : null;
           },
         });
-        const done = sent.done.then((outcome) => {
-          const real = outcome.kind === 'done' ? outcome.result.purchase : undefined;
-          if (real) {
-            purchaseIds.set(purchase.id, real.id);
-            boughtStates.set(real.id, bought);
-          }
-          return outcome;
-        });
-        return { opId, purchase, done };
+        return { ...sent, purchase };
       }
 
       case 'undoBuy': {
         const { purchase } = command;
         const realId = () => (purchase.id > 0 ? purchase.id : purchaseIds.get(purchase.id));
+        /** The buy is over and left no purchase of this member behind. */
+        const nothingToUndo = () => !realId() && !pending.some((entry) => entry.buys === purchase.id);
         return enqueue({
           opId,
           show: (state) => {
+            // Until its turn comes and drops it, this must not put the item back on the list.
+            if (nothingToUndo()) return state;
             const item = findItem(state, { id: purchase.itemId, name: purchase.itemName });
             const recentPurchases = state.recentPurchases.filter(
               (other) => other.id !== purchase.id && other.id !== realId(),

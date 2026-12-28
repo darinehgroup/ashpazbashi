@@ -20,7 +20,8 @@ async function open(t: TestContext) {
   const clock = fakeClock(START);
   const server = await startTestServer(t, { clock });
   const cookie = await setupHome(server);
-  const other = addMember(openSql(t, server), 'علی');
+  const sql = openSql(t, server);
+  const other = addMember(sql, 'علی');
   const browser = await launchBrowser(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const [name, value] = cookie.split('=') as [string, string];
@@ -44,7 +45,20 @@ async function open(t: TestContext) {
   const row = (itemName: string) => page.locator('li.item', { has: page.locator('h3', { hasText: itemName }) });
   const buy = (itemName: string) => page.getByRole('button', { name: `خریدم، ${itemName}` });
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  return { server, clock, page, op, add, toast, row, buy, comeBack, url: server.url };
+  /** Holds every operation of the page until release() is called, and keeps what was sent. */
+  async function holdOps() {
+    const sent: { type: string; purchaseId?: number }[] = [];
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/ops', async (route) => {
+      sent.push(route.request().postDataJSON());
+      await released;
+      await route.continue();
+    });
+    return { sent, release };
+  }
+  const purchases = () => sql.prepare('SELECT buyer_id AS buyer, voided_at IS NOT NULL AS voided FROM purchases').all();
+  return { server, clock, page, op, add, toast, row, buy, comeBack, holdOps, purchases, url: server.url };
 }
 
 test('a change that cannot be sent is taken back, and trying again sends the same opId', async (t) => {
@@ -263,4 +277,68 @@ test('the history grows by pages, with one heading for each day', async (t) => {
   await page.getByRole('radio', { name: 'همه' }).focus();
   await page.keyboard.press('ArrowLeft');
   await page.getByText('هنوز خریدی ثبت نشده است').waitFor();
+});
+
+test('undoing a buy on its way leaves the purchase another member made first', async (t) => {
+  const { page, op, add, toast, row, buy, holdOps, purchases, url } = await open(t);
+  const milk = await add('شیر');
+  await page.goto(url);
+  await buy('شیر').waitFor();
+  await op({ type: 'buy', itemId: milk.id, wantId: milk.wantId! });
+  const { sent, release } = await holdOps();
+  await buy('شیر').click();
+  await toast.getByRole('button', { name: 'برگردان' }).click();
+  const refreshed = page.waitForResponse('**/api/state');
+  release();
+  await toast.getByText('قبلاً توسط علی خریده شد').waitFor();
+  await (await refreshed).finished();
+  assert.deepEqual(sent.map((body) => body.type), ['buy']);
+  assert.deepEqual(purchases().map((purchase) => ({ ...purchase })), [{ buyer: 2, voided: 0 }]);
+  assert.equal(await row('شیر').count(), 0);
+  assert.equal(await page.locator('li.recent-item').count(), 1);
+});
+
+test('a buy that is being sent again can already be undone', async (t) => {
+  const { page, add, toast, row, buy, holdOps, purchases, url } = await open(t);
+  await add('شیر');
+  await page.goto(url);
+  await page.route('**/api/ops', (route) => route.abort());
+  await buy('شیر').click();
+  const alert = page.getByRole('alert');
+  await alert.waitFor();
+  await page.unroute('**/api/ops');
+  const { sent, release } = await holdOps();
+  await alert.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await page.getByRole('button', { name: 'خرید شیر را برگردان' }).click();
+  release();
+  await toast.getByText('خرید شیر برگردانده شد').waitFor();
+  await row('شیر').waitFor();
+  assert.deepEqual(sent.map((body) => body.type), ['buy', 'undoBuy']);
+  assert.deepEqual(purchases().map((purchase) => ({ ...purchase })), [{ buyer: 1, voided: 1 }]);
+});
+
+test('the row menus stay inside the window, also where a long title wraps', async (t) => {
+  const { page, add, url } = await open(t);
+  await add('شیر');
+  await add('دستمال کاغذی آشپزخانه‌ی سه‌لایه');
+  const outside: string[] = [];
+  for (const [hash, list] of [['#/', 'li.item'], ['#/home', 'li.home-item']] as const) {
+    await page.goto(`${url}/${hash}`);
+    await page.locator(list).first().waitFor();
+    for (const fontSize of ['16px', '24px', '32px']) {
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), fontSize);
+      for (const width of [320, 360, 390, 480, 560, 580, 600, 700, 900, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const toggle of await page.getByRole('button', { name: /^گزینه‌های/ }).all()) {
+          await toggle.press('Enter');
+          const box = (await page.locator('.row-menu-panel').boundingBox())!;
+          if (box.x < 0 || box.x + box.width > width) {
+            outside.push(`${hash} ${width}px ${fontSize}: ${Math.round(box.x)}..${Math.round(box.x + box.width)}`);
+          }
+          await toggle.press('Escape');
+        }
+      }
+    }
+  }
+  assert.deepEqual(outside, []);
 });
