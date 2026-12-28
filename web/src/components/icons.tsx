@@ -73,6 +73,31 @@ export function BellIcon() {
   );
 }
 
+export function MailIcon() {
+  return (
+    <Icon>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+      <path d="m4 6.5 7 5.6a1.6 1.6 0 0 0 2 0l7-5.6M3.5 18l5.2-5M20.5 18l-5.2-5" />
+    </Icon>
+  );
+}
+
+export function MoonIcon() {
+  return (
+    <Icon>
+      <path d="M20.5 14.7A9 9 0 0 1 9.3 3.5a9 9 0 1 0 11.2 11.2Z" />
+    </Icon>
+  );
+}
+
+export function TrashIcon() {
+  return (
+    <Icon>
+      <path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h7a1.5 1.5 0 0 0 1.5-1.4L18 7M10 11v6M14 11v6" />
+    </Icon>
+  );
+}
+
 export function WarningIcon() {
   return (
     <Icon>

@@ -23,15 +23,31 @@ export function useNews() {
   const leaving = useRef(false);
   const patches = useRef<Promise<unknown>>(Promise.resolve());
 
-  /** One after the other: the answer of each is the state after all before it. */
-  function patch(changes: Partial<NotificationSettings>): Promise<Result<Notifications>> {
-    const result = patches.current.then(() => call<Notifications>(PATH, changes, 'PATCH'));
+  /**
+   * A change of the member's own that is answered with the settings. One after the other: the answer of
+   * each is the state after all before it.
+   */
+  function change(request: () => Promise<Result<Notifications>>): Promise<Result<Notifications>> {
+    const result = patches.current.then(request);
     patches.current = result;
     return result.then((answer) => {
       version.current += 1;
       if (answer.ok) setSettings(answer.data);
       return answer;
     });
+  }
+
+  const patch = (changes: Partial<NotificationSettings>) => change(() => call<Notifications>(PATH, changes, 'PATCH'));
+
+  /** Only the settings, such as how many SMS went out today; null when they could not be read. */
+  async function reread(): Promise<Notifications | null> {
+    if (busy.current || leaving.current) return null;
+    const asked = version.current;
+    const result = await call<Notifications>(PATH);
+    if (!result.ok || asked !== version.current || leaving.current) return null;
+    setFailure(null);
+    setSettings(result.data);
+    return result.data;
   }
 
   /** Reads the settings, and connects this device without a word when it should be and can be. */
@@ -143,7 +159,9 @@ export function useNews() {
     restore,
     reconnect,
     setLeaving,
-    /** For the quiet hours. */
+    reread,
+    change,
+    /** For the quiet hours and the SMS switch. */
     save: patch,
   };
 }

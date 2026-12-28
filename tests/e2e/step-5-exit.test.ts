@@ -324,7 +324,7 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
     await a.getByRole('button', { name: 'نه، نرسید' }).click();
     await a.getByRole('heading', { name: 'این‌ها را ببینید' }).waitFor();
     assert.equal(await a.locator('.news-not li').count(), 3);
-    await a.getByText('برای خبر مطمئن‌تر، پیامک را روشن کنید.').waitFor();
+    await a.getByText('می‌توانید خبرهای خانه را با پیامک هم بگیرید.').waitFor();
     assert.equal(deliveries('علی', 'test').length, 0);
   });
 

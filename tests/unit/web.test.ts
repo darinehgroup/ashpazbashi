@@ -3,6 +3,7 @@ import { type TestContext, test } from 'node:test';
 import { HOME_NAME_MAX, MEMBER_NAME_MAX } from '../../core/text.ts';
 import { call, onUnauthorized, send, TIMEOUT_MS } from '../../web/src/api.ts';
 import { nameError } from '../../web/src/names.ts';
+import { isUnreachable } from '../../web/src/net.ts';
 import { parseRoute } from '../../web/src/route.ts';
 
 test('routes come from the hash', () => {
@@ -88,6 +89,13 @@ test('errors become {error, message}, and every 401 is reported', async (t) => {
     ok: false,
     failure: { status: 0, error: 'network', message: 'اتصال برقرار نشد' },
   });
+});
+
+test('a 502 of our own server, after an SMS that was not sent, is not a lost connection', async (t) => {
+  answer(t, () => Response.json({ error: 'sms_not_sent', message: 'پیامک فرستاده نشد' }, { status: 502 }));
+  const result = await call('/api/me/phone', { phone: '09123456789' });
+  assert.ok(!result.ok && result.failure.error === 'sms_not_sent');
+  assert.equal(isUnreachable(), false);
 });
 
 test('with the etag of the state, "nothing changed" is an answer and not an error', async (t) => {

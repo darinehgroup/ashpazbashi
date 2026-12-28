@@ -181,7 +181,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   assert.equal(await focused(a), 'خبر آزمایشی فرستاده شد. رسید؟');
   assert.equal(sent().filter((one) => one.kind === 'test').length, 1);
   await a.getByRole('button', { name: 'نه، نرسید' }).click();
-  await a.getByText('برای خبر مطمئن‌تر، پیامک را روشن کنید.').waitFor();
+  await a.getByText('می‌توانید خبرهای خانه را با پیامک هم بگیرید.').waitFor();
   assert.equal(await focused(a), 'این‌ها را ببینید');
   assert.equal(await a.locator('.news-not li').count(), 3);
   await a.getByRole('button', { name: 'دوباره امتحان می‌کنم' }).click();

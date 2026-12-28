@@ -2976,7 +2976,7 @@ html:has(.search) {
   }
 }
 
-/* ---------- News: step-5.html ---------- */
+/* ---------- News: step-5.html, and the frame of step-6.html ---------- */
 
 .row-news {
   gap: 12px;
@@ -3029,8 +3029,26 @@ html:has(.search) {
 }
 
 .news h2 {
-  font-size: 1.125rem;
-  line-height: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.25rem;
+  line-height: 1.7;
+  /* Scrolled to from further up the page: it stays clear of the bar of a lost connection. */
+  scroll-margin-top: calc(var(--bar-height, 0px) + 20px);
+}
+
+.news h2 .icon {
+  color: var(--pen);
+}
+
+.news h2 label {
+  cursor: pointer;
+}
+
+.news h2:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .news .button-secondary:not(.is-off, [aria-disabled='true']) {
@@ -3071,11 +3089,22 @@ html:has(.search) {
 }
 
 .news-part {
-  padding: 16px var(--page-pad) 20px;
+  min-width: 0;
+  padding: 24px var(--page-pad);
 }
 
 .news-part + .news-part {
   border-top: 1px solid var(--rule);
+}
+
+/* The sign and the title, and the switch at the other end. */
+.news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 8px;
 }
 
 .news-controls {
@@ -3085,91 +3114,95 @@ html:has(.search) {
   min-width: 0;
 }
 
-.news-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  cursor: pointer;
-}
-
-.news-label {
-  min-width: 0;
-}
-
 .news-label b {
   display: block;
   font-weight: 600;
 }
 
+.news-label .news-small {
+  display: block;
+}
+
+/* The word and the switch are one target. */
+.news-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-inline-start: auto;
+  color: var(--pen);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.news-toggle:has(input:not(:checked)) {
+  color: var(--ink-secondary);
+}
+
 .news-switch {
   position: relative;
   flex: none;
-  /* In pixels: larger text must not take the room of its own label. */
-  width: 56px;
-  height: 32px;
+  /* In pixels: larger text must not take the room of its own title. */
+  width: 52px;
+  height: 30px;
   margin: 0;
-  border: 2px solid var(--control-border);
-  border-radius: 16px;
-  background: var(--paper-secondary);
+  border: 1px solid var(--control-border);
+  border-radius: 15px;
+  background: var(--sheet);
   cursor: pointer;
   appearance: none;
 }
 
+/* Off: the knob is on the left. On: it is on the right. */
 .news-switch::before {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-start: 4px;
-  width: 20px;
-  height: 20px;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--control-border);
   content: '';
 }
 
-/* On: the knob is on the left, with a tick in it. */
 .news-switch:checked {
   border-color: var(--pen);
   background: var(--pen);
 }
 
 .news-switch:checked::before {
-  inset-inline: auto 4px;
+  left: auto;
+  right: 3px;
   background: var(--on-pen);
 }
 
-.news-switch:checked::after {
-  position: absolute;
-  top: 7px;
-  left: 11px;
-  width: 6px;
-  height: 11px;
-  border: solid var(--pen);
-  border-width: 0 3px 3px 0;
-  content: '';
-  transform: rotate(45deg);
-}
-
-/* Without a connection: no transparency, which would break the contrast. */
-.news-row:has(.news-switch[aria-disabled='true']) {
+/* Not to be used: no transparency, which would break the contrast. */
+.news-toggle:has(input:disabled, input[aria-disabled='true']) {
   color: var(--ink-secondary);
   cursor: default;
 }
 
+.news-switch:disabled,
 .news-switch[aria-disabled='true'] {
-  border: 2px dashed var(--control-border);
+  border: 1px solid var(--control-border);
   background: var(--paper-secondary);
   cursor: default;
 }
 
-.news-switch[aria-disabled='true']::before {
-  background: var(--ink-secondary);
+.news-switch[aria-disabled='true'] {
+  border-width: 2px;
+  border-style: dashed;
 }
 
-.news-switch[aria-disabled='true']:checked::after {
-  border-color: var(--paper-secondary);
+.news-switch[aria-disabled='true']::before {
+  top: 2px;
+}
+
+.news-switch:disabled::before,
+.news-switch[aria-disabled='true']::before {
+  background: var(--ink-secondary);
 }
 
 /* Off: the sample comes first, then the one thing to do. */
@@ -3433,6 +3466,338 @@ html:has(.search) {
   gap: 4px 12px;
 }
 
+/* ---------- SMS: step-6.html ---------- */
+
+/* What is kept empty to be spoken into takes no room, but stays rendered. */
+.sms .news-controls > [role='status']:empty,
+.sms .sms-actions > [role='status']:empty {
+  position: absolute;
+  display: block;
+}
+
+.sms-offline {
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  background: var(--paper-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sms-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 27.5rem;
+  min-width: 0;
+}
+
+.news-controls > .sms-form {
+  margin-top: 8px;
+}
+
+.sms-number {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sms-code-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+/* Five places, and over them the one field that takes the typing. */
+.sms-code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-height: 4.5rem;
+  padding-block: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-code:focus-within {
+  outline: 3px solid var(--pen);
+  outline-offset: 3px;
+}
+
+.sms-code:has([aria-invalid='true']) {
+  border-color: var(--warning);
+}
+
+.sms-code span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.sms-code span + span {
+  border-left: 1px solid var(--rule);
+}
+
+.sms-code span.is-empty::after {
+  width: 1rem;
+  max-width: 65%;
+  height: 2px;
+  margin-top: 1.25rem;
+  border-radius: 2px;
+  background: var(--control-border);
+  content: '';
+}
+
+.sms-code span.is-current::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--pen);
+  content: '';
+}
+
+.sms-code span.is-current:not(.is-empty)::before {
+  top: auto;
+  bottom: 0;
+  left: 25%;
+  width: 50%;
+  height: 2px;
+}
+
+.sms-code span.is-current.is-empty::after {
+  background: var(--pen);
+}
+
+.sms-code span.is-selected {
+  background: var(--pen-wash);
+}
+
+.sms-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.sms-code input::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.sms-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block: 4px 8px;
+}
+
+.sms-time span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+}
+
+.sms-time .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sms-time bdi {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sms-time.is-hurry bdi,
+.sms-time.is-hurry .icon {
+  color: var(--warning);
+}
+
+.sms-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.sms-links > div {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-change {
+  margin-inline-start: auto;
+}
+
+/* The two ways under the code look like links, also while they cannot be used. */
+.sms-links .sms-link {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.sms-links .sms-link[aria-disabled='true'] {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .sms-links .sms-link:not([aria-disabled='true']):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}
+
+.sms-verified {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.sms-verified span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--stock-green);
+  font-weight: 600;
+}
+
+.sms-cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--warning-wash);
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.sms-cap .icon {
+  margin-top: 2px;
+}
+
+/* The test on the right and deleting at the other end; what the test leads to comes between them. */
+.sms-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 27.5rem;
+}
+
+.sms-result {
+  align-self: stretch;
+}
+
+.sms-actions .news-pair {
+  margin-top: 0;
+}
+
+.sms-delete {
+  padding-inline: 0;
+}
+
+.sms-guide {
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--control-border);
+  border-radius: var(--radius-small);
+  background: var(--paper-secondary);
+}
+
+.sms-guide h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sms-guide h3:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sms-guide ul {
+  margin: 8px 0 12px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+/* The way to SMS at the end of the guide of a test that did not arrive. */
+.news-suggest {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.news-not .news-suggest .button {
+  margin-top: 8px;
+}
+
+@media (max-width: 479px) {
+  /* One sheet from edge to edge. */
+  body:has(.news) {
+    background: var(--sheet);
+  }
+
+  .news-sheet {
+    margin-inline: calc(-1 * var(--page-pad));
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 19rem) {
+  .sms-code span + span {
+    border-left: 0;
+  }
+}
+
+@media (min-width: 600px) {
+  .sms-verified {
+    justify-content: flex-start;
+  }
+
+  .sms-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sms-actions > .news-error,
+  .sms-actions .sms-result {
+    flex-basis: 100%;
+  }
+}
+
 @media (min-width: 900px) {
   .topbar-news {
     border-bottom: 1px solid var(--rule);
@@ -3443,20 +3808,18 @@ html:has(.search) {
   }
 
   .news-part {
-    display: grid;
-    grid-template-columns: 9rem minmax(0, 1fr);
-    column-gap: 24px;
-    padding: 20px 24px 24px;
+    padding: 28px 32px;
   }
 
-  .news-part h2 {
-    padding-top: 12px;
-  }
-
-  .news-main {
+  .news-controls > .news-main {
     width: auto;
     min-width: 16rem;
     justify-self: start;
+  }
+
+  .news-ruler,
+  .news-times {
+    max-width: 30rem;
   }
 
   .news-pair .button {
@@ -3475,6 +3838,15 @@ html:has(.search) {
 
   .news-switch:checked {
     background: Highlight;
+  }
+
+  .sms-code:focus-within {
+    outline-color: Highlight;
+  }
+
+  .sms-code span.is-current::before,
+  .sms-code span.is-selected {
+    outline: 1px solid Highlight;
   }
 
   .news-ruler-line i {

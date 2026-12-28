@@ -15,6 +15,7 @@ import { MEMBERS_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../ro
 import { createStore } from '../store.ts';
 import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
 import { useNews } from '../useNews.ts';
+import { useSms } from '../useSms.ts';
 import { useSync } from '../useSync.ts';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
@@ -71,6 +72,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const { state, loadError } = snapshot;
   const actions = useActions(store);
   const news = useNews();
+  const sms = useSms(news, () => actions.setToast({ text: 'شماره‌ی همراه تأیید شد.' }));
   const [announcement, setAnnouncement] = useState('');
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -258,6 +260,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           {page === 'notifications' && (
             <NotificationsPage
               news={news}
+              sms={sms}
               now={store.now}
               timeZone={info.home.timezone}
               onToast={actions.setToast}

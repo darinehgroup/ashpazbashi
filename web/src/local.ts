@@ -5,6 +5,8 @@ import type { BoughtState } from '../../core/stock.ts';
 
 export const STATE_KEY = 'sabad.state.v1';
 export const QUEUE_KEY = 'sabad.queue.v1';
+/** When the SMS code that was asked for runs out: two times, never the number. See useSms.ts. */
+export const CODE_KEY = 'sabad.smsCode.v1';
 export const QUEUE_MAX = 100;
 
 export type Saved = { savedAt: number; state: State };
@@ -108,9 +110,11 @@ export function createLocal(storage: () => Store = () => localStorage): Local {
     clear() {
       fallback?.removeItem(STATE_KEY);
       fallback?.removeItem(QUEUE_KEY);
+      fallback?.removeItem(CODE_KEY);
       try {
         storage().removeItem(STATE_KEY);
         storage().removeItem(QUEUE_KEY);
+        storage().removeItem(CODE_KEY);
       } catch {
         // Nothing was stored there.
       }

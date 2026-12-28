@@ -12,6 +12,8 @@ export type Failure = ApiError & {
 export type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 
 export const TIMEOUT_MS = 8000;
+/** For a request that sends an SMS: the server itself waits up to 10 seconds for the service. */
+export const SMS_TIMEOUT_MS = 15_000;
 
 // A proxy in front of a server that is down answers with these.
 const NO_SERVER = new Set([502, 503, 504]);
@@ -27,8 +29,14 @@ export function onUnauthorized(listener: () => void) {
 }
 
 /** A body makes it a POST; 'PATCH' and 'DELETE' take a body too, because the server asks for one. */
-export async function call<T>(path: string, body?: unknown, method?: 'PATCH' | 'DELETE', etag?: string): Promise<Result<T>> {
-  const result = await send<T>(path, body, method, etag);
+export async function call<T>(
+  path: string,
+  body?: unknown,
+  method?: 'PATCH' | 'DELETE',
+  etag?: string,
+  timeoutMs?: number,
+): Promise<Result<T>> {
+  const result = await send<T>(path, body, method, etag, timeoutMs);
   if (!result.ok && result.failure.status === 401) unauthorized();
   return result;
 }
@@ -37,7 +45,13 @@ export async function call<T>(path: string, body?: unknown, method?: 'PATCH' | '
  * GET /api/session, or any call whose caller handles the 401 itself:
  * here a 401 is the normal answer of a device that is not signed in.
  */
-export async function send<T>(path: string, body?: unknown, method?: 'PATCH' | 'DELETE', etag?: string): Promise<Result<T>> {
+export async function send<T>(
+  path: string,
+  body?: unknown,
+  method?: 'PATCH' | 'DELETE',
+  etag?: string,
+  timeoutMs = TIMEOUT_MS,
+): Promise<Result<T>> {
   let response: Response;
   let text: string;
   try {
@@ -49,7 +63,7 @@ export async function send<T>(path: string, body?: unknown, method?: 'PATCH' | '
         ...(etag === undefined ? {} : { 'if-none-match': etag }),
       },
       body: body === undefined ? null : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     text = await response.text();
   } catch {
@@ -64,15 +78,14 @@ export async function send<T>(path: string, body?: unknown, method?: 'PATCH' | '
   }
 
   const json = parseObject(text);
+  const { error, message, setupNeeded } = (json ?? {}) as Partial<ApiError>;
+  const ours = typeof error === 'string' && typeof message === 'string';
+  // Our own server answers 502 when an SMS could not be sent; that says nothing against the connection.
   // A page that is not ours, such as the sign-in page of a public network, is no answer either.
-  report(!NO_SERVER.has(response.status) && !(response.ok && !json));
+  report(ours || (!NO_SERVER.has(response.status) && !(response.ok && !json)));
   if (response.ok && json) return { ok: true, data: json as T };
 
-  const { error, message, setupNeeded } = (json ?? {}) as Partial<ApiError>;
-  const failure: Failure = {
-    status: response.status,
-    ...(typeof error === 'string' && typeof message === 'string' ? { error, message } : BROKEN),
-  };
+  const failure: Failure = { status: response.status, ...(ours ? { error, message } : BROKEN) };
   if (typeof setupNeeded === 'boolean') failure.setupNeeded = setupNeeded;
   if (response.status === 429) failure.retryAfter = Number(response.headers.get('retry-after')) || 60;
   return { ok: false, failure };

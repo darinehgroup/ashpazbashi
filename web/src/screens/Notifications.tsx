@@ -1,17 +1,30 @@
-// The "news" page: turning notifications on, a test, and the quiet hours.
+// The "news" page: turning notifications on, a test, SMS, and the quiet hours.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Notifications, NotificationSettings, TestResult } from '../../../core/api.ts';
 import { isQuiet } from '../../../core/quiet.ts';
 import { NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
-import { BrandMark, CheckIcon, WarningIcon } from '../components/icons.tsx';
+import { BellIcon, BrandMark, CheckIcon, MoonIcon, WarningIcon } from '../components/icons.tsx';
+import { NewsPart } from '../components/NewsPart.tsx';
+import { COST, NOT_SET_UP, SmsPart } from '../components/SmsPart.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
 import { useCut } from '../hooks.ts';
-import { clockLabel, failedLabel, quietNote, reasonText, rulerPieces, timeChoices, visibleFailure } from '../news.ts';
+import {
+  clockLabel,
+  failedLabel,
+  quietNote,
+  reasonText,
+  rulerPieces,
+  smsOn,
+  timeChoices,
+  visibleFailure,
+} from '../news.ts';
 import { pushSupport, type Support } from '../push.ts';
 import { INSTALL_PATH } from '../route.ts';
+import { smsFailureText } from '../sms.ts';
 import type { News, TurnOn } from '../useNews.ts';
+import type { Sms } from '../useSms.ts';
 
 const fa = (number: number) => number.toLocaleString('fa-IR');
 
@@ -44,9 +57,12 @@ type Step =
 type Run = Step & { place: 'card' | 'section'; kept: Notifications['lastFailure'] };
 
 const YES_MS = 5000;
+/** How often the page looks again: an SMS goes out, or fails, without any sign to this device. */
+const LOOK_AGAIN_MS = 10_000;
 
 type Props = {
   news: News;
+  sms: Sms;
   now(): number;
   timeZone: string;
   onToast(message: ToastMessage): void;
@@ -54,12 +70,18 @@ type Props = {
   onExplain(text: string): void;
 };
 
-export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: Props) {
+export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain }: Props) {
   const off = useCut() !== null;
   const explain = off ? () => onExplain(NEEDS_NET) : undefined;
   const { settings, failure, device, permission } = news;
 
   useEffect(() => void news.refresh(), []);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void news.reread();
+    }, LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   // ---------- On and off ----------
 
@@ -133,14 +155,16 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
   const previousStep = useRef<Step['step']>(undefined);
 
   const failed = settings && visibleFailure(settings);
-  const warning = settings?.notifyPush ? (run?.place === 'card' ? run.kept : failed) : null;
+  const pushFailed = failed?.channel === 'push' ? failed : null;
+  const smsFailed = failed?.channel === 'sms' ? failed : null;
+  const warning = settings?.notifyPush ? (run?.place === 'card' ? run.kept : pushFailed) : null;
   const place = run?.place ?? (warning ? 'card' : 'section');
   const testable = run !== null || device === 'connected';
 
   async function sendTest() {
     if (sending.current) return;
     sending.current = true;
-    const at = { place, kept: run ? run.kept : (failed ?? null) };
+    const at = { place, kept: run ? run.kept : pushFailed };
     setRun({ step: 'sending', ...at });
     const result = await call<TestResult>('/api/notify/test', { channel: 'push' });
     sending.current = false;
@@ -183,6 +207,23 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
     }
   }, [run?.step]);
 
+  // ---------- The way to SMS ----------
+
+  const smsHeading = useRef<HTMLHeadingElement>(null);
+
+  /** To the title, so that no keyboard opens and nothing is sent by the way. */
+  function goToSms() {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    smsHeading.current?.scrollIntoView({ behavior: calm ? 'instant' : 'smooth', block: 'start' });
+    smsHeading.current?.focus({ preventScroll: true });
+  }
+
+  const toSms = (
+    <Button variant="secondary" onClick={goToSms}>
+      رفتن به پیامک
+    </Button>
+  );
+
   function test(): ReactNode {
     if (run?.step === 'yes') {
       return (
@@ -223,7 +264,15 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
             </li>
             <li>حالت «مزاحم نشوید» گوشی را ببینید.</li>
           </ul>
-          <p>برای خبر مطمئن‌تر، پیامک را روشن کنید.</p>
+          {settings?.smsConfigured ? (
+            <div className="news-suggest">
+              <p>می‌توانید خبرهای خانه را با پیامک هم بگیرید.</p>
+              <p className="news-small">{COST}</p>
+              {toSms}
+            </div>
+          ) : (
+            <p className="news-suggest">{NOT_SET_UP}</p>
+          )}
           <Button variant="secondary" onClick={() => setRun(null)}>
             دوباره امتحان می‌کنم
           </Button>
@@ -325,6 +374,21 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
         </section>
       )}
 
+      {smsFailed && (
+        <section className="news-alert" aria-labelledby="news-sms-warning">
+          <div className="news-alert-title">
+            <WarningIcon />
+            <h2 id="news-sms-warning">ارسال نشد</h2>
+          </div>
+          <div className="news-alert-body">
+            <p className="news-reason" role="alert">
+              {smsFailureText(smsFailed.reason)}
+            </p>
+            {toSms}
+          </div>
+        </section>
+      )}
+
       <p className="news-intro">
         وقتی دیگران چیزی به فهرست اضافه کنند، بردارند یا بخرند خبر می‌گیرید. از کار خودتان خبر نمی‌آید.
       </p>
@@ -345,34 +409,34 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
 
       {settings && (
         <div className="news-sheet">
-          <section className="news-part" aria-labelledby="news-push">
-            <h2 id="news-push">نوتیفیکیشن</h2>
-            <div className="news-controls">
+          <NewsPart
+            id="news-push"
+            icon={<BellIcon />}
+            title="نوتیفیکیشن"
+            toggle={
+              settings.notifyPush
+                ? {
+                    ref: mainSwitch,
+                    checked: !saving,
+                    'aria-describedby': 'news-push-state',
+                    'aria-disabled': off || undefined,
+                    onChange: () => void turnOff(),
+                  }
+                : undefined
+            }
+          >
               {settings.notifyPush ? (
                 <>
-                  <label className="news-row">
-                    <span className="news-label">
-                      <b>نوتیفیکیشن روشن است</b>
-                      <span className="news-small" id="news-push-state">
-                        {saving
-                          ? 'در حال ذخیره…'
-                          : device === 'connected'
-                            ? 'این دستگاه وصل است.'
-                            : device === 'missing' && 'این دستگاه هنوز وصل نیست.'}
-                      </span>
+                  <p className="news-label">
+                    <b>نوتیفیکیشن روشن است</b>
+                    <span className="news-small" id="news-push-state">
+                      {saving
+                        ? 'در حال ذخیره…'
+                        : device === 'connected'
+                          ? 'این دستگاه وصل است.'
+                          : device === 'missing' && 'این دستگاه هنوز وصل نیست.'}
                     </span>
-                    <input
-                      ref={mainSwitch}
-                      className="news-switch"
-                      type="checkbox"
-                      role="switch"
-                      aria-label="نوتیفیکیشن"
-                      aria-describedby="news-push-state"
-                      aria-disabled={off || undefined}
-                      checked={!saving}
-                      onChange={() => void turnOff()}
-                    />
-                  </label>
+                  </p>
                   {notOff && (
                     <p className="news-error" role="alert">
                       خاموش نشد. اتصال اینترنت را بررسی کنید.
@@ -414,10 +478,19 @@ export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: P
                   )}
                 </>
               )}
-            </div>
-          </section>
+          </NewsPart>
 
-          {settings.notifyPush && (
+          <SmsPart
+            news={news}
+            settings={settings}
+            sms={sms}
+            off={off}
+            headingRef={smsHeading}
+            onToast={onToast}
+            onExplain={onExplain}
+          />
+
+          {(settings.notifyPush || smsOn(settings)) && (
             <QuietHours news={news} settings={settings} now={now} timeZone={timeZone} off={off} onExplain={onExplain} />
           )}
         </div>
@@ -562,24 +635,18 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
   );
 
   return (
-    <section className="news-part" aria-labelledby="news-quiet">
-      <h2 id="news-quiet">ساعت سکوت</h2>
-      <div className="news-controls">
-        <label className="news-row">
-          <span className="news-label" id="news-quiet-note">
-            {enabled ? quietNote(end) : 'خبرها در هر ساعتی می‌آیند.'}
-          </span>
-          <input
-            className="news-switch"
-            type="checkbox"
-            role="switch"
-            aria-label="ساعت سکوت"
-            aria-describedby="news-quiet-note"
-            aria-disabled={off || undefined}
-            checked={enabled}
-            onChange={toggle}
-          />
-        </label>
+    <NewsPart
+      id="news-quiet"
+      icon={<MoonIcon />}
+      title="ساعت سکوت"
+      toggle={{
+        checked: enabled,
+        'aria-describedby': 'news-quiet-note',
+        'aria-disabled': off || undefined,
+        onChange: toggle,
+      }}
+    >
+        <p id="news-quiet-note">{enabled ? quietNote(end) : 'خبرها در هر ساعتی می‌آیند.'}</p>
         {enabled && (
           <>
             <div className="news-ruler" aria-hidden="true">
@@ -625,7 +692,6 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
             </Button>
           </div>
         )}
-      </div>
-    </section>
+    </NewsPart>
   );
 }

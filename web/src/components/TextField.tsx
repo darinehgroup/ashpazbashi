@@ -6,10 +6,12 @@ type Props = InputHTMLAttributes<HTMLInputElement> & {
   error?: string;
   /** A line under the field that says what belongs in it. */
   hint?: string;
+  /** The error is spoken when it appears, also while the field does not have the focus. */
+  announce?: boolean;
   ref?: Ref<HTMLInputElement>;
 };
 
-export function TextField({ label, error, hint, ...props }: Props) {
+export function TextField({ label, error, hint, announce, ...props }: Props) {
   const id = useId();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -30,7 +32,7 @@ export function TextField({ label, error, hint, ...props }: Props) {
         </p>
       )}
       {error && (
-        <p className="field-error" id={errorId}>
+        <p className="field-error" id={errorId} role={announce ? 'alert' : undefined}>
           <WarningIcon />
           <span>{error}</span>
         </p>
