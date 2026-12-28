@@ -1,0 +1,22 @@
+4 found, by gemini-4-neon.
+The Step 3 interface meets the playbook requirements and passes all unit, integration, and end-to-end tests, with four minor UI edge-case defects found in welcome-toast replay, leave-guard history/dialog handling, and error recovery on the member device-code route.
+
+1. Welcome toast replays when a signed-in user visits an invite link and returns to the list (minor)
+   web/src/App.tsx:113
+   Proof: In Helium after setting up the home (toast «خانه ساخته شد. شما مدیر خانه هستید.» appears and disappears after 5s), navigate to /#/join/AAAA-BBBB-CCCC while signed in and click «رفتن به فهرست». App unmounts and remounts Shell with the still-set session.welcome, and the «خانه ساخته شد. شما مدیر خانه هستید.» toast becomes visible again.
+   Suggested: Clear session.welcome to null once Shell has consumed it (for example via an onWelcomeShown callback or clearing welcome in App's effect after signedIn mounts).
+
+2. Pressing Back while a confirmation dialog and the uncopied-invite leave guard are both active stacks two modal dialogs (minor)
+   web/src/screens/Members.tsx:94
+   Proof: In Helium on #/more/members, click «ساختن پیوند دعوت» without copying, click «لغو» on the open invite so «این دعوت را لغو می‌کنید؟» opens, then trigger browser Back (page.goBack()). Document has two dialog[open] elements simultaneously: «پیوند را می‌بندید؟» and «این دعوت را لغو می‌کنید؟».
+   Suggested: In askToLeave(), ignore navigation while a confirmation request is busy (revocation?.busy || removal?.busy) and close any idle revocation/removal dialog before opening the leaving dialog.
+
+3. Confirming leave from an uncopied invite link leaves a duplicate history entry so the next Back press stays on the same page (minor)
+   web/src/hooks.ts:10
+   Proof: In Helium on #/more/members with an uncopied invite (history.length === 5), click the «خانه» tab and confirm «بستن پیوند». history.pushState in the hashchange guard followed by replaceHash in leaveTo leaves URL at #/home with history.length === 7; the first page.goBack() stays on #/home and a second page.goBack() is required to return to #/more/members.
+   Suggested: Avoid pushing a duplicate entry for the target hash when leaving—e.g. step back on cancel instead of pushing on top of the new entry, or call history.back() when confirming a forward hash navigation that already sits underneath the guard entry.
+
+4. Member device-code route has no retry button when loading /api/state fails (minor)
+   web/src/screens/Shell.tsx:196
+   Proof: In Helium as admin, abort **/api/state and navigate to /#/more/members/2. The page shows «اعضای خانه دریافت نشدند.» as plain text and page.getByRole('button', { name: 'تلاش دوباره' }).count() is 0.
+   Suggested: When page === 'member-code' && !codeFor && !state && loadError, render a Notice with tone="problem" and a «تلاش دوباره» button calling retry, matching Members.tsx.
