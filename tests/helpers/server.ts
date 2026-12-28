@@ -18,6 +18,8 @@ export const DAY = 24 * 60 * 60 * 1000;
 type Options = Partial<Omit<AppOptions, 'config' | 'onSetupLink'>> & {
   /** Reuse the folder of an earlier server, to test a restart. */
   dataDir?: string;
+  /** Likewise the port, so that an open page finds the new server. Without it, any free one. */
+  port?: number;
   publicUrl?: string;
   trustProxy?: boolean;
 };
@@ -47,7 +49,7 @@ export function tempDir(t: TestContext): string {
 
 /** Starts the real server on a free port. It stops, and its temporary folder goes, when the test ends. */
 export async function startTestServer(t: TestContext, options: Options = {}) {
-  const { publicUrl = null, trustProxy = false, dataDir = join(tempDir(t), 'data'), ...rest } = options;
+  const { publicUrl = null, trustProxy = false, port = 0, dataDir = join(tempDir(t), 'data'), ...rest } = options;
   let setupLink: string | undefined;
   let log = '';
   const push = createFakeSender<SubscriptionRow>();
@@ -62,7 +64,7 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
   const routes: string[] = [];
   app.addHook('onRoute', ({ method, url }) => void routes.push(...[method].flat().map((name) => `${name} ${url}`)));
   t.after(() => app.close());
-  await app.listen({ port: 0, host: '127.0.0.1' });
+  await app.listen({ port, host: '127.0.0.1' });
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 
   function request(path: string, { method = 'GET', body, cookie, headers }: RequestOptions = {}) {
