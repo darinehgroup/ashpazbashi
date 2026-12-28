@@ -61,3 +61,47 @@ npm start
 **یک مورد نادر که باید بدانید:** اگر خانه ساخته شود ولی پاسخ سرور، همراه کوکی ورود، به دستگاه نرسد، مدیر بیرون می‌ماند و «خانه قبلاً ساخته شده» می‌بیند. راه فعلی این است که سرور را متوقف کنید، پوشه‌ی داده (`data/`) را پاک کنید و دوباره راه‌اندازی کنید. در این لحظه خانه هنوز خالی است، پس چیزی از دست نمی‌رود.
 Step 1 is done. End-to-end tests: npm run test:e2e
 
+Step 2: قلم‌ها: فهرست خرید، وضعیت خانه و تاریخچه
+Backend and logic:
+بک‌اند و منطق گام ۲ کامل ساخته شد. بررسی نوع‌ها و همه‌ی آزمون‌ها سبزند: ۱۲۳ واحد، ۵۵ یکپارچه و ۳۷ آزمون مرورگر گام قبل با Helium. پایگاه داده‌ای را هم که کد گام ۱ ساخته بود با کد تازه باز کردم؛ مهاجرت انجام شد و نشست ماند. از رابط چیزی نساختم.
+
+## چه ساخته شد
+- **`core/normalize.ts`**: `displayName`، `nameKey` و `isValidItemName`. حدهای طول در `core/text.ts` است.
+- **`core/stock.ts`**: تابع خالص `applyAction` با همه‌ی قاعده‌ها. دو قاعده‌ی ثابت در خود پایگاه داده هم با CHECK بسته شده‌اند.
+- **`server/`**: مهاجرت ۲ در `db.ts`، مسیرها در `routes/ops.ts` و `routes/state.ts`، و پاک‌سازی کارهای کهنه در `app.ts`.
+
+## اجرا و آزمون
+- **اجرا:** `npm ci`، `npm run build`، `npm start`
+- **آزمون:** `npm test` و `npm run test:e2e` (حدود دو دقیقه)
+
+## رابط چه صدا بزند
+نوع‌ها در `core/api.ts` هستند: `State`، `OpRequest`، `OpResult` و `History`.
+
+| مسیر | کار |
+|---|---|
+| `GET /api/state` | همه‌ی داده‌ی برگه‌های خرید و خانه |
+| `POST /api/ops` | هر تغییر، با `opId` تازه برای هر لمس و همان `opId` هنگام فرستادن دوباره |
+| `GET /api/history?filter=&limit=&before=` | صفحه‌ی بعد با `before` برابر `nextBefore`؛ مقدار `null` یعنی پایان |
+
+- **`status`:**
+  - `add`: ‏`added` یا `already_wanted`
+  - `setStock`، `remove` و `setTracked`: ‏`changed` یا `unchanged`
+  - `buy`: ‏`bought`، `already_bought` یا `not_wanted`
+  - `undoBuy`: ‏`undone`
+  - `undo`: ‏`undone` یا `unchanged`
+- **`already_bought`:** نام خریدار در `by` است و زمان و شناسه‌ی او در `purchase`.
+- **خطاها:** `message` را همان‌طور نشان دهید.
+  - 400: ‏`invalid_name`، `invalid_quantity`، `invalid_note`، `not_tracked`
+  - 404: ‏`item_not_found`، `purchase_not_found`
+  - 409: ‏`cannot_undo`، `too_late`، `already_undone`، `op_id_taken`
+- **نمایش خوش‌بینانه:** `applyAction(item, action, {memberId, now, wantId})` همان نتیجه‌ی سرور را در `next` می‌دهد.
+- **پیشنهاد قلم پیگیری‌نشده:** `tracked: false` بفرستید؛ پیش‌فرض `true` است و پیگیری را روشن می‌کند.
+- **مقدار و یادداشت خالی** رشته‌ی خالی‌اند، نه `null`.
+
+## تصمیم‌هایی که در متن گام نبود
+- `rev` با هر کار پذیرفته‌شده یکی زیاد می‌شود، حتی `unchanged`؛ کار تکراری یا ردشده آن را عوض نمی‌کند.
+- تاریخچه فقط رویدادهای قلم‌ها را دارد، نه ساخته شدن خانه را؛ وگرنه حالت خالی هیچ‌وقت دیده نمی‌شد.
+- عوض شدن فقط مقدار یا یادداشت رویداد نمی‌سازد، چون نوعی برایش تعریف نشده است.
+- `limit` بیشتر از ۱۰۰ خطای 400 می‌گیرد.
+- وقتی `undoBuy` قلم را برمی‌گرداند، `addedAt` قبلی آن می‌ماند.
+
