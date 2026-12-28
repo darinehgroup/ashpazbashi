@@ -195,13 +195,26 @@ test('an undo the server refuses shows why, and changes nothing', async (t) => {
 
 test('coming back to the app shows what others changed; a failed load can be tried again', async (t) => {
   const { page, add, row, comeBack, bar, url } = await open(t);
+  /** The page also tries again by itself, which could take the button away before the click: only a click gets through. */
+  async function onlyAfterTap() {
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.tapped;
+      const tapped = () => void (document.documentElement.dataset.tapped = 'yes');
+      document.addEventListener('click', tapped, { capture: true, once: true });
+    });
+    await page.route('**/api/state', async (route) => {
+      const tapped = await page.evaluate(() => document.documentElement.dataset.tapped === 'yes');
+      await (tapped ? route.continue() : route.abort());
+    });
+  }
   await page.route('**/api/state', (route) => route.abort());
   await page.goto(url);
   await page.getByRole('alert').getByText('فهرست بار نشد').waitFor();
   assert.equal(await page.locator('.starters').count(), 0, 'no starters while the list is unknown');
-  await page.unroute('**/api/state');
+  await onlyAfterTap();
   await page.getByRole('button', { name: 'تلاش دوباره' }).click();
   await page.getByText('فهرست خرید خالی است').waitFor();
+  await page.unroute('**/api/state');
 
   await add('شیر');
   await comeBack();
@@ -220,9 +233,10 @@ test('coming back to the app shows what others changed; a failed load can be tri
   await comeBack();
   await bar.getByText('به سبد خانه وصل نمی‌شویم. آخرین فهرست را می‌بینید.').waitFor({ timeout: 10_000 });
   assert.equal(await row('شیر').count(), 1);
-  await page.unroute('**/api/state');
+  await onlyAfterTap();
   await bar.getByRole('button', { name: 'تلاش دوباره' }).click();
   await bar.waitFor({ state: 'detached' });
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('the message of a change at home lasts six seconds, and longer while its undo has the focus', async (t) => {

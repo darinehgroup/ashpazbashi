@@ -94,6 +94,19 @@ async function noSidewaysScroll(page: Page, where: string) {
   assert.equal(extra, 0, `horizontal scroll: ${where}`);
 }
 
+/** Every one of these is entirely inside the width of the window, with none of its text cut off. */
+async function fits(page: Page, selector: string, where: string) {
+  const boxes = await page.locator(selector).evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right, width } = element.getBoundingClientRect();
+      const inside = left >= 0 && right <= document.documentElement.clientWidth;
+      return { text: element.textContent, ok: width > 0 && inside && element.scrollWidth <= element.clientWidth + 1 };
+    }),
+  );
+  assert.ok(boxes.length > 0, `nothing to measure: ${where}`);
+  assert.deepEqual(boxes.filter((box) => !box.ok), [], `does not fit: ${where}`);
+}
+
 const storageKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).sort());
 
 async function history(page: Page): Promise<string[]> {
@@ -106,10 +119,12 @@ async function history(page: Page): Promise<string[]> {
 
 test('step 4: live updates, a weak network and installing', { timeout: 240_000 }, async (t) => {
   const program = await startProgram(t);
-  const browser = await launchBrowser(t);
+  // Two processes of the browser, each with a profile of its own.
   const problems: string[] = [];
-  const { page: a } = await freshBrowser(browser, problems);
-  const { page: b, context: bContext } = await freshBrowser(browser, problems);
+  const { page: a } = await freshBrowser(await launchBrowser(t), problems);
+  const { page: b, context: bContext } = await freshBrowser(await launchBrowser(t), problems);
+  let bLoads = 0;
+  b.on('domcontentloaded', () => bLoads++);
 
   await a.goto(program.link);
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
@@ -128,6 +143,8 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await heading(b, 'خرید').waitFor();
   await a.goto(`${program.url}/#/home`);
   await heading(a, 'خانه').waitFor();
+
+  const loadsAtStart = bLoads;
 
   // 1: what one marks as finished, the other has on the list without a touch.
   await stock(a, 'شیر', 'تمام شد').click();
@@ -171,9 +188,14 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   assert.equal(told, 1);
   assert.equal((await history(a)).filter((line) => line.includes('برنج') && line.includes('خرید.')).length, 1);
 
+  assert.equal(bLoads, loadsAtStart, 'everything so far came without loading the page again');
+
   // 5: without a network the changes wait, and what needs the server says so.
   await b.evaluate(() => navigator.serviceWorker.ready);
   await b.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  // Stays untouched on the list, to be seen again in 6.
+  await add(a, 'چای');
+  await shopRow(b, 'چای').waitFor(soon);
 
   await bContext.setOffline(true);
   await bar(b).getByText(CUT).waitFor();
@@ -206,11 +228,17 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await open(b, 'خرید');
 
   // 6: loaded again without a network: the list and all three are there.
-  await b.reload();
+  const reloaded = await b.reload();
+  assert.equal(reloaded!.fromServiceWorker(), true);
+  assert.equal(await b.evaluate(() => fetch('/api/health').then(() => 'answered', () => 'no network')), 'no network');
+  const [offlineWorker] = bContext.serviceWorkers();
+  assert.equal(await offlineWorker!.evaluate(() => fetch('/api/health').then(() => 'answered', () => 'no network')), 'no network');
   await heading(b, 'خرید').waitFor();
   await bar(b).getByText(CUT).waitFor();
   await bar(b).getByText('۳ کار در انتظار ارسال').waitFor();
   await bar(b).getByText(/آخرین به‌روزرسانی: امروز [۰-۹]{2}:[۰-۹]{2}/).waitFor();
+  await shopRow(b, 'چای').waitFor();
+  await recentRow(b, 'شیر').first().waitFor();
   await shopRow(b, 'پنیر').getByText(PENDING).waitFor();
   await shopRow(b, 'کره').getByText(PENDING).waitFor();
   await recentRow(b, 'نان').getByText(PENDING).waitFor();
@@ -218,6 +246,13 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   // 12: all of it fits the narrowest phone, also with large text.
   await b.setViewportSize({ width: 320, height: 640 });
   await noSidewaysScroll(b, 'the bar and the labels at 320px');
+  assert.equal(await b.getByRole('main').getByText(PENDING, { exact: true }).count(), 3);
+  await fits(b, '.net, .net-title, .net-count', 'the bar at 320px');
+  await fits(b, 'li.item, li.recent-item', 'the rows at 320px');
+  for (const label of await b.getByRole('main').getByText(PENDING, { exact: true }).all()) {
+    const box = (await label.boundingBox())!;
+    assert.ok(box.x >= 0 && box.x + box.width <= 320, 'the label at 320px');
+  }
   await b.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   await noSidewaysScroll(b, 'the bar and the labels at 320px with text at 200%');
   await b.evaluate(() => (document.documentElement.style.fontSize = ''));
@@ -234,7 +269,19 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   const count = (...words: string[]) => lines.filter((line) => words.every((word) => line.includes(word))).length;
   assert.equal(count('علی', 'پنیر', 'به فهرست اضافه کرد'), 1);
   assert.equal(count('علی', 'کره', 'به فهرست اضافه کرد'), 1);
+  assert.equal(count('علی', 'نان', 'را خرید'), 1);
   assert.equal(count('نان', 'را خرید'), 1);
+  for (const page of [a, b]) {
+    assert.equal(await shopRow(page, 'پنیر').count(), 1);
+    assert.equal(await shopRow(page, 'کره').count(), 1);
+    // What another member has bought keeps its place for two seconds, without its buttons.
+    await shopRow(page, 'نان').waitFor({ state: 'detached', timeout: 4000 });
+    assert.equal(await recentRow(page, 'نان').count(), 1);
+  }
+  // And the touch on "finished" without a network has changed nothing, now or later.
+  await open(a, 'خانه');
+  assert.equal(await stock(a, 'شیر', 'داریم').getAttribute('aria-pressed'), 'true');
+  await open(a, 'خرید');
   assert.deepEqual(await storageKeys(b), ['sabad.signedIn', 'sabad.state.v1']);
 
   // 8: a buy that waited does not take a newer request off the list.
@@ -254,8 +301,11 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await shopRow(b, 'پنیر').getByText('تمام شده').waitFor();
   await bar(b).waitFor({ state: 'detached', timeout: 6000 });
   assert.equal(await recentRow(b, 'پنیر').count(), 0);
+  await shopRow(a, 'پنیر').waitFor();
+  assert.equal((await history(a)).filter((line) => line.includes('پنیر') && line.includes('را خرید')).length, 0);
 
   // 9: the server goes for ten seconds; afterwards the changes arrive again by themselves.
+  const loadsBeforeStop = bLoads;
   await program.stop();
   await bar(b).getByText(NO_SERVER).waitFor({ timeout: 10_000 });
   await bar(b).getByRole('button', { name: 'تلاش دوباره' }).waitFor();
@@ -265,6 +315,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await a.locator('.net').waitFor({ state: 'detached', timeout: 15_000 });
   await add(a, 'ماست');
   await shopRow(b, 'ماست').waitFor({ timeout: 5000 });
+  assert.equal(bLoads, loadsBeforeStop, 'without loading the page again');
 
   // 10: the guide, the manifest and the service worker.
   await open(b, 'بیشتر', 'راهنمای نصب');
