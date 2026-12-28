@@ -217,20 +217,23 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     local.writeOutbox({ queue: change(queue), rejected });
   }
 
-  /** Another tab of this browser shares the queue: take what it added, forget what it has sent. */
+  /** Another tab of this browser shares the queue: take what it added, forget what it has sent, which
+   * is whatever waits here with no record left on the device. */
   function sync() {
     if (!alive()) return;
     const { queue } = local.readOutbox();
     const stored = new Map(queue.map((queued) => [queued.opId, queued]));
     pending = pending.filter((entry) => {
-      if (!entry.queued || entry === current) return true;
-      const kept = stored.get(entry.opId);
-      if (kept) Object.assign(entry.queued, kept);
-      else {
+      if (!waits(entry) || entry === current) return true;
+      // The undo of a waiting "buy" has no record of its own: it is in the one of its "buy".
+      const kept = stored.get(entry.of ?? entry.opId);
+      if (!kept) {
         clearTimeout(entry.timer);
         entry.resolve({ kind: 'dropped' });
+        return false;
       }
-      return Boolean(kept);
+      if (entry.queued) Object.assign(entry.queued, kept);
+      return true;
     });
     const known = new Set(pending.map((entry) => entry.opId));
     for (const queued of queue) {
@@ -495,10 +498,17 @@ export function createStore(clock: () => number = Date.now, alive: () => boolean
     clearTimeout(entry.timer);
     pending = pending.filter((other) => other !== entry);
     // A "buy" that is to be undone stays on the device until its undo is over, so that a restart
-    // in between sends both again, with the same opIds.
-    const undone = outcome.kind === 'done' && entry.queued?.type === 'buy' && entry.queued.undo;
-    const over = entry.of ?? (entry.queued && !undone ? entry.opId : undefined);
-    if (over) writeQueue((queue) => queue.filter((queued) => queued.opId !== over));
+    // in between sends both again, with the same opIds. The record says whether it is to be undone,
+    // not the copy here: another tab may have asked for that while this one was sending the "buy".
+    if (waits(entry)) {
+      const followed = outcome.kind === 'done' && !entry.of;
+      writeQueue((queue) =>
+        queue.filter(
+          (queued) =>
+            queued.opId !== (entry.of ?? entry.opId) || (followed && queued.type === 'buy' && Boolean(queued.undo)),
+        ),
+      );
+    }
     emit();
     entry.resolve(outcome);
     if (pending.length === 0) void load();

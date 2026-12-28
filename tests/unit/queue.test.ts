@@ -429,6 +429,58 @@ test('the undo of a buy that another member made first is dropped with it', asyn
   assert.deepEqual(local.readOutbox(), { queue: [], rejected: [] });
 });
 
+test('another tab forgets a waiting undo once the first tab has sent it', async (t) => {
+  const { local, store } = await undoneOnTheWay(t);
+  const other = createStore(() => 1000, () => true, { local });
+  assert.equal(other.getSnapshot().queued, 2);
+
+  store.flush();
+  await ticks();
+  assert.deepEqual(local.readOutbox().queue, []);
+  other.sync();
+  assert.equal(other.getSnapshot().queued, 0);
+  assert.equal(other.unsent(), 0);
+});
+
+test('an undo tapped while another tab is sending the buy stays on the device until it is sent', async (t) => {
+  const server = fakeServer(t, state([milk]));
+  const local = memoryLocal();
+  const store = createStore(() => 1000, () => true, { local });
+  await store.load();
+  server.up = false;
+  const buy = store.send({ type: 'buy', item: milk });
+  await ticks();
+
+  // The other tab has the buy on its way when the undo is tapped in the first one.
+  const other = createStore(() => 1000, () => true, { local });
+  await ticks();
+  server.up = true;
+  let answer = () => {};
+  server.answers = (body) => new Promise((resolve) => (answer = () => resolve(boughtAnswer(body))));
+  other.flush();
+  await ticks();
+  const undo = store.send({ type: 'undoBuy', purchase: buy.purchase! });
+  other.sync();
+  server.answers = () => {
+    throw new TypeError('lost before the undo');
+  };
+  answer();
+  await ticks();
+  assert.equal(local.readOutbox().queue.length, 1, 'the record stays for the undo');
+
+  // Every "storage" event and every new try begins like this.
+  other.sync();
+  assert.equal(other.getSnapshot().queued, 1);
+  server.ops.length = 0;
+  server.answers = boughtAnswer;
+  other.flush();
+  await ticks();
+  assert.deepEqual(sentAs(server.ops), [['undoBuy', undo.opId]]);
+  assert.deepEqual(local.readOutbox().queue, []);
+  store.sync();
+  assert.equal(store.unsent(), 0);
+});
+
 test('removing an item that is still being added waits for the addition', async (t) => {
   const server = fakeServer(t, state([]));
   const store = createStore(() => 1000);
