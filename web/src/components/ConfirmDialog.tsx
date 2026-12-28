@@ -1,23 +1,28 @@
-import { type KeyboardEvent, type RefObject, useEffect, useId, useRef } from 'react';
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 import { Button } from './Button.tsx';
 import { Notice } from './Notice.tsx';
 
 type Props = {
-  title: string;
-  text: string;
-  safeLabel: string;
-  confirmLabel: string;
+  title: ReactNode;
+  text: ReactNode;
+  /** A second paragraph under the text. */
+  detail?: ReactNode;
+  safeLabel: ReactNode;
+  confirmLabel: ReactNode;
+  /** 'secondary' for a second action that destroys nothing. */
+  confirmVariant?: 'danger-solid' | 'secondary';
   busyLabel: string;
   busy: boolean;
   error: string;
   /** Gets the focus back; some browsers do not focus a button when it is clicked. */
-  opener: RefObject<HTMLButtonElement | null>;
+  opener: RefObject<HTMLElement | null>;
   onSafe(): void;
   onConfirm(): void;
 };
 
 export function ConfirmDialog(props: Props) {
-  const { title, text, safeLabel, confirmLabel, busyLabel, busy, error, opener, onSafe, onConfirm } = props;
+  const { title, text, detail, safeLabel, confirmLabel, busyLabel, busy, error, opener, onSafe, onConfirm } = props;
+  const { confirmVariant = 'danger-solid' } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -64,14 +69,17 @@ export function ConfirmDialog(props: Props) {
       }}
     >
       <h2 id={`${id}-title`}>{title}</h2>
-      <p id={`${id}-text`}>{text}</p>
+      <div className="dialog-text" id={`${id}-text`}>
+        <p>{text}</p>
+        {detail && <p>{detail}</p>}
+      </div>
       {error && <Notice tone="problem">{error}</Notice>}
       <div className="dialog-actions">
         <Button variant="secondary" ref={safe} inactive={busy} onClick={onSafe}>
-          {safeLabel}
+          <span>{safeLabel}</span>
         </Button>
-        <Button variant="danger-solid" busy={busy} onClick={onConfirm}>
-          {busy ? busyLabel : confirmLabel}
+        <Button variant={confirmVariant} busy={busy} onClick={onConfirm}>
+          <span>{busy ? busyLabel : confirmLabel}</span>
         </Button>
       </div>
       <p className="visually-hidden" role="status">

@@ -14,6 +14,11 @@ test('routes come from the hash', () => {
   assert.deepEqual(parseRoute('#/setup/AB-CD'), { name: 'setup', code: 'AB-CD' });
   assert.deepEqual(parseRoute('#/setup/'), { name: 'setup', code: '' });
   assert.deepEqual(parseRoute('#/nothing'), { name: 'shop' });
+  assert.deepEqual(parseRoute('#/join/AB-CD'), { name: 'join', code: 'AB-CD' });
+  assert.deepEqual(parseRoute('#/more/members'), { name: 'members' });
+  assert.deepEqual(parseRoute('#/more/device'), { name: 'device' });
+  assert.deepEqual(parseRoute('#/more/members/12'), { name: 'member-code', id: 12 });
+  assert.deepEqual(parseRoute('#/more/members/x'), { name: 'shop' });
 });
 
 test('names are checked with the limits of the server', () => {
@@ -43,6 +48,14 @@ test('the API layer sends JSON to our own origin with a time limit', async (t) =
   assert.ok(init.signal);
   assert.equal(TIMEOUT_MS, 8000);
   assert.deepEqual(timeout.mock.calls[0]!.arguments, [8000]);
+});
+
+test('a deletion is sent as DELETE, with the JSON body the server asks for', async (t) => {
+  const fetched = answer(t, () => Response.json({ ok: true }));
+  await call('/api/invites/1', {}, 'DELETE');
+  const [, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
+  assert.equal(init.method, 'DELETE');
+  assert.equal(init.body, '{}');
 });
 
 test('errors become {error, message}, and every 401 is reported', async (t) => {

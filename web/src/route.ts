@@ -1,8 +1,20 @@
 export type Tab = 'shop' | 'home' | 'more';
 
-export type Route = { name: Tab | 'history' } | { name: 'setup'; code: string };
+/** The pages under "more". */
+export type Subpage = 'history' | 'members' | 'device';
+
+export type Route =
+  | { name: Tab | Subpage }
+  | { name: 'member-code'; id: number }
+  | { name: 'setup'; code: string }
+  | { name: 'join'; code: string };
 
 export const HISTORY_PATH = '#/more/history';
+export const MEMBERS_PATH = '#/more/members';
+export const DEVICE_PATH = '#/more/device';
+
+/** The page where the admin gets a sign-in code for another member. */
+export const memberCodePath = (id: number) => `${MEMBERS_PATH}/${id}`;
 
 export const TAB_PATHS: Record<Tab, string> = { shop: '#/', home: '#/home', more: '#/more' };
 
@@ -13,6 +25,11 @@ export function parseRoute(hash: string): Route {
   if (hash.startsWith('#/setup/')) return { name: 'setup', code: hash.slice('#/setup/'.length) };
   if (hash === TAB_PATHS.home) return { name: 'home' };
   if (hash === TAB_PATHS.more) return { name: 'more' };
+  if (hash.startsWith('#/join/')) return { name: 'join', code: hash.slice('#/join/'.length) };
   if (hash === HISTORY_PATH) return { name: 'history' };
+  if (hash === MEMBERS_PATH) return { name: 'members' };
+  if (hash === DEVICE_PATH) return { name: 'device' };
+  const member = /^#\/more\/members\/(\d{1,15})$/.exec(hash);
+  if (member) return { name: 'member-code', id: Number(member[1]) };
   return { name: 'shop' };
 }

@@ -14,10 +14,12 @@ const text = (value: string): Part => ({ kind: 'text', text: value });
 const strong = (value: string): Part => ({ kind: 'user', text: value, strong: true });
 
 export function sentence(event: HistoryEvent): Part[] {
-  // The place of the two sentences of step 3; its interface writes them.
-  if (event.type === 'member_joined' || event.type === 'member_removed') return [];
-
   const member = strong(event.memberName);
+  if (event.type === 'member_joined') return [member, text(' به خانه پیوست.')];
+  if (event.type === 'member_removed') {
+    return [member, text('، '), strong(event.detail.removedName), text(' را از خانه حذف کرد.')];
+  }
+
   const item = strong(event.itemName);
   const about = (before: string, after: string): Part[] => [member, text(before), item, text(after)];
   const { quantity, wantedBefore, wantedAfter, stockAfter } = event.detail;

@@ -8,7 +8,7 @@ import { GroceryBag } from '../components/illustrations.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { TextField } from '../components/TextField.tsx';
 import { Dots } from '../components/Waiting.tsx';
-import { useFocusOnMount, useOnline, useTitle } from '../hooks.ts';
+import { useFocusOnMount, useOnline, useTitle, useWait } from '../hooks.ts';
 import { type NameField, nameError } from '../names.ts';
 
 type Phase =
@@ -70,7 +70,7 @@ export function Setup({ code, onSignedIn, onHomeLearned }: Props) {
     if (phase.name === 'invalid') onHomeLearned('none');
   }, [phase.name]);
 
-  const waiting = useCountdown(phase.name === 'limited' ? phase : null);
+  const waiting = useWait(phase.name === 'limited' ? phase : null);
 
   if (phase.name === 'invalid') {
     return (
@@ -148,17 +148,6 @@ function Message({ title, children, action }: { title: string; children: string;
   );
 }
 
-/** True until the wait that the server asked for has passed; each new limit starts over. */
-function useCountdown(limit: { seconds: number } | null): boolean {
-  const [done, setDone] = useState<object | null>(null);
-  useEffect(() => {
-    if (!limit) return;
-    const timer = setTimeout(() => setDone(limit), limit.seconds * 1000);
-    return () => clearTimeout(timer);
-  }, [limit]);
-  return limit !== null && done !== limit;
-}
-
 type Problem = { kind: 'error'; message: string; uncertain: boolean } | { kind: 'limited'; seconds: number };
 
 type FormProps = {
@@ -182,7 +171,7 @@ function SetupForm({ code, findOut, onSignedIn, onEnd }: FormProps) {
     homeName: useRef<HTMLInputElement>(null),
     memberName: useRef<HTMLInputElement>(null),
   };
-  const waiting = useCountdown(problem?.kind === 'limited' ? problem : null);
+  const waiting = useWait(problem?.kind === 'limited' ? problem : null);
 
   function fail(failure: Failure) {
     if (failure.status === 429) return setProblem({ kind: 'limited', seconds: failure.retryAfter ?? 60 });

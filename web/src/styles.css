@@ -30,6 +30,13 @@
   --bag-fold: #cbdcf0;
   --bottle-fill: #f4e9d4;
   --bottle-cap: #b6cbe5;
+  --art-wall: #f6f1e7;
+  --art-window: #e5edf7;
+  --art-door: #e5edf7;
+  --art-pot: #e7b49a;
+  --art-leaf: #b7cfa4;
+  --art-mat: #fbe9a6;
+  --art-inside: #efe9de;
 
   --radius-sheet: 12px;
   --radius-control: 8px;
@@ -68,6 +75,13 @@
     --bag-fold: #344f70;
     --bottle-fill: #4d402e;
     --bottle-cap: #486589;
+    --art-wall: #35302a;
+    --art-window: #283a50;
+    --art-door: #344b66;
+    --art-pot: #835649;
+    --art-leaf: #537554;
+    --art-mat: #594a24;
+    --art-inside: #211e1b;
   }
 }
 
@@ -466,11 +480,6 @@ main[tabindex='-1']:focus {
   line-height: 1.7;
 }
 
-.dialog > p {
-  margin-top: 4px;
-  color: var(--ink-secondary);
-}
-
 .dialog .notice {
   margin-top: 16px;
 }
@@ -739,6 +748,504 @@ main[tabindex='-1']:focus {
   .illustration {
     width: 126px;
   }
+}
+
+/* ---------- The sheet of the invitation and of signing in with a code: step-3.html ---------- */
+
+.gate-invitation {
+  padding-block: max(3rem, env(safe-area-inset-top)) max(3rem, env(safe-area-inset-bottom));
+}
+
+.gate-invitation .sheet {
+  max-width: 35rem;
+  padding: 2.5rem;
+}
+
+.gate-invitation .masthead {
+  /* With large text the house moves to its own line, and the name stays whole. */
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1.5rem;
+}
+
+.gate-invitation .brand {
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 2.625rem;
+}
+
+.gate-invitation .brand-mark {
+  width: 2rem;
+  height: 2rem;
+  color: var(--pen);
+}
+
+.welcome-house {
+  margin-inline-start: auto;
+  flex: 0 1 9rem;
+  width: 9rem;
+  min-width: 0;
+  max-width: 43%;
+  height: auto;
+  overflow: visible;
+  color: var(--pen);
+}
+
+.gate-invitation .content {
+  min-width: 0;
+  padding-top: 2rem;
+}
+
+.gate-invitation .content h1,
+.gate-invitation .intro h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 2.5rem;
+  text-wrap: pretty;
+}
+
+.gate-invitation .intro {
+  padding: 2rem 0;
+}
+
+.join-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.join-form .field input {
+  min-height: 3.25rem;
+}
+
+.button-wide {
+  width: 100%;
+}
+
+.join-form .button-wide,
+.sheet > .button-wide {
+  min-height: 3.5rem;
+}
+
+.ended {
+  margin-bottom: 1.5rem;
+}
+
+.code-entry {
+  padding-top: 2rem;
+  border-top: 1px solid var(--rule);
+}
+
+.code-entry h2 {
+  font-size: 1.125rem;
+  line-height: 2rem;
+}
+
+.code-entry h2 + p {
+  margin-top: 0.375rem;
+  color: var(--ink-secondary);
+}
+
+.field-hint {
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+}
+
+.field .code-input {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* All fourteen characters stay in sight, also with large text on a narrow screen. */
+  font-size: min(1.25rem, 7.5vw);
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 39.99rem) {
+  .gate-invitation {
+    align-content: stretch;
+    padding: 0;
+    background: var(--sheet);
+  }
+
+  .gate-invitation .sheet {
+    width: 100%;
+    max-width: none;
+    padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+      max(3rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+    border: 0;
+    border-radius: 0;
+  }
+
+  .gate-invitation .masthead {
+    gap: 0.75rem;
+    padding-bottom: 1.25rem;
+  }
+
+  .welcome-house {
+    flex-basis: 7.5rem;
+    width: 7.5rem;
+  }
+}
+
+@media (max-width: 29.99rem) {
+  .gate-invitation .sheet {
+    padding-inline: 1rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .gate-invitation .sheet {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+
+  .gate-invitation .masthead {
+    gap: 0.5rem;
+    padding-bottom: 1rem;
+  }
+
+  .gate-invitation .brand {
+    gap: 0.375rem;
+  }
+
+  .gate-invitation .brand-mark {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .welcome-house {
+    flex-basis: 6rem;
+    width: 6rem;
+  }
+
+  .gate-invitation .content,
+  .gate-invitation .intro {
+    padding-top: 1.5rem;
+  }
+
+  .join-form {
+    margin-top: 1.5rem;
+  }
+
+  .field .code-input {
+    padding-inline: 0.25rem;
+    font-size: min(1.0625rem, 7.5vw);
+  }
+}
+
+/* ---------- Members, invites and device codes ---------- */
+
+.members,
+.device {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 32px;
+  padding: 24px var(--page-pad) 96px;
+}
+
+.members h2,
+.secret h2,
+.device-result h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 2rem;
+}
+
+.members h2[tabindex='-1']:focus:not(:focus-visible),
+.secret h2[tabindex='-1']:focus:not(:focus-visible),
+.device-result:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.waiting {
+  color: var(--ink-secondary);
+}
+
+.invite-create {
+  width: 100%;
+  min-height: 56px;
+}
+
+.member-list,
+.invite-list {
+  margin-top: 8px;
+  border-block: 1px solid var(--rule);
+  background: var(--sheet);
+}
+
+.member-list li + li,
+.invite-list li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.member,
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 64px;
+  padding: 10px 16px;
+}
+
+.member-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.member-name bdi {
+  min-width: 0;
+}
+
+.member-name .role {
+  font-weight: 600;
+}
+
+.you {
+  color: var(--pen);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-inline-start: auto;
+}
+
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--pen);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.text-danger,
+.button-quiet.text-danger {
+  color: var(--danger-ink);
+}
+
+@media (hover: hover) {
+  .text-action:hover {
+    background: var(--pen-wash);
+  }
+}
+
+/* On a phone the two actions stand under the name. */
+@media (max-width: 599px) {
+  .member-actions {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+.invite-times {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invite-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+}
+
+.invite-left .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.soon,
+.invite-left.soon {
+  color: var(--warning);
+}
+
+@media (min-width: 600px) {
+  .invite-times {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+  }
+}
+
+.no-invites {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  color: var(--ink-secondary);
+}
+
+.envelope {
+  flex: none;
+  width: 48px;
+  height: 36px;
+}
+
+/* The link and the code: each a sheet of its own. */
+.secret {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.link {
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--paper-secondary);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.secret-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 12px;
+}
+
+.secret-note {
+  color: var(--ink-secondary);
+}
+
+.secret-over {
+  font-weight: 600;
+}
+
+.copy-result {
+  color: var(--stock-green);
+  font-weight: 600;
+  text-align: center;
+}
+
+.copy-result:empty {
+  margin-top: -12px;
+}
+
+.secret-close {
+  justify-self: center;
+}
+
+.code-card {
+  text-align: center;
+}
+
+.code-card .notice {
+  text-align: start;
+}
+
+.code-display {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.6em;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 2.75rem;
+  font-variant-numeric: slashed-zero;
+}
+
+.code-display > span {
+  white-space: nowrap;
+}
+
+.code-display .visually-hidden {
+  user-select: none;
+}
+
+@media (max-width: 374px) {
+  .code-display {
+    font-size: 1.375rem;
+  }
+}
+
+.countdown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.device {
+  max-width: calc(480px + 2 * var(--page-pad));
+  width: 100%;
+}
+
+.device-start,
+.device-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.device-start .button,
+.device-result .button {
+  margin-top: 12px;
+}
+
+.device-start .button {
+  min-height: 56px;
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.rows + .rows {
+  margin-top: 24px;
+}
+
+.dialog-text {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+}
+
+.dialog-text p + p {
+  margin-top: 12px;
+}
+
+.unsent {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.title-slot:empty {
+  display: none;
+}
+
+.back-long {
+  display: none;
 }
 
 /* ---------- Shell: phone and tablet, tabs at the bottom ---------- */
@@ -1787,6 +2294,10 @@ html:has(.search) {
   margin-inline-end: auto;
 }
 
+.title-slot .invite-create {
+  width: auto;
+}
+
 .filter {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2067,6 +2578,33 @@ html:has(.search) {
 
   .column .brand-small {
     display: none;
+  }
+
+  /* The way back stands above the title, and an action of the page beside it. */
+  .topbar-sub {
+    justify-content: flex-start;
+    row-gap: 8px;
+  }
+
+  .topbar-sub .back {
+    flex-basis: 100%;
+  }
+
+  .back-short {
+    display: none;
+  }
+
+  .back-long {
+    display: inline;
+  }
+
+  .topbar .title-slot {
+    margin-inline-start: auto;
+  }
+
+  .members,
+  .device {
+    padding: 0;
   }
 
   .column > .notice {

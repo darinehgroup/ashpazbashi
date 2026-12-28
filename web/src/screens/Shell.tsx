@@ -4,13 +4,16 @@ import { useActions } from '../actions.tsx';
 import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { useFocusOnMount, useOnline, useTitle } from '../hooks.ts';
-import { type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
+import { replaceHash, useFocusOnMount, useMediaQuery, useOnline, useTitle } from '../hooks.ts';
+import { MEMBERS_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
 import { createStore } from '../store.ts';
+import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
 import { Home } from './Home.tsx';
+import { Members } from './Members.tsx';
 import { More } from './More.tsx';
 import { Shop } from './Shop.tsx';
+import type { Farewell } from './SignedOut.tsx';
 
 const TABS: { tab: Tab; icon: ReactNode }[] = [
   { tab: 'shop', icon: <BasketIcon /> },
@@ -18,29 +21,57 @@ const TABS: { tab: Tab; icon: ReactNode }[] = [
   { tab: 'more', icon: <MoreIcon /> },
 ];
 
-type Props = {
-  page: Tab | 'history';
-  info: SessionInfo;
-  /** The home was made just now on this device. */
-  created: boolean;
-  onLoggedOut(): void;
+/** How this device has just got in. */
+export type Welcome = 'created' | 'joined' | 'connected';
+
+const WELCOMES: Record<Welcome, string> = {
+  created: 'خانه ساخته شد. شما مدیر خانه هستید.',
+  joined: 'به خانه پیوستید.',
+  connected: 'این دستگاه وصل شد.',
 };
 
-export function Shell({ page, info, created, onLoggedOut }: Props) {
-  const [store] = useState(() => createStore());
+const SUBPAGE_TITLES = { history: 'تاریخچه', members: 'اعضا و دعوت', device: 'وصل کردن دستگاه دیگر' };
+
+type Props = {
+  route: Exclude<Route, { name: 'setup' | 'join' }>;
+  info: SessionInfo;
+  welcome: Welcome | null;
+  /** Changes when the member signs out. */
+  epoch(): number;
+  onLoggedOut(farewell: Farewell): void;
+};
+
+export function Shell({ route, info, welcome, epoch, onLoggedOut }: Props) {
+  const [store] = useState(() => {
+    const mine = epoch();
+    return createStore(Date.now, () => epoch() === mine);
+  });
   const { state, loadError } = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const actions = useActions(store);
   const [announcement, setAnnouncement] = useState('');
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
-  const heading = useFocusOnMount<HTMLHeadingElement>(created);
-  const previous = useRef(page);
+  const heading = useFocusOnMount<HTMLHeadingElement>(welcome !== null);
+  const previous = useRef(route);
   const online = useOnline();
-  const tab: Tab = page === 'history' ? 'more' : page;
-  const title = page === 'history' ? 'تاریخچه' : TAB_TITLES[page];
+  const wide = useMediaQuery('(min-width: 900px)');
+  const page = route.name;
+  const sub = page !== 'shop' && page !== 'home' && page !== 'more';
+  const tab: Tab = sub ? 'more' : page;
+  const codeFor = route.name === 'member-code' ? state?.members.find((member) => member.id === route.id) : undefined;
+  let title: string;
+  if (page === 'member-code') title = `کد ورود برای ${codeFor?.name ?? 'عضو خانه'}`;
+  else title = sub ? SUBPAGE_TITLES[page] : TAB_TITLES[page];
   useTitle(title);
 
+  // Only the admin gets codes for others, and their own comes from "connect another device".
+  const notForThem = page === 'member-code' && state !== null && (state.me.role !== 'admin' || codeFor?.id === state.me.id);
   useEffect(() => {
-    if (created) actions.setToast({ text: 'خانه ساخته شد. شما مدیر خانه هستید.' });
+    if (notForThem) replaceHash(MEMBERS_PATH);
+  }, [notForThem]);
+
+  useEffect(() => {
+    if (welcome) actions.setToast({ text: WELCOMES[welcome] });
   }, []);
 
   // At the start, and on every return to the app: others may have changed things meanwhile.
@@ -56,13 +87,13 @@ export function Shell({ page, info, created, onLoggedOut }: Props) {
   // Focus stays on the chosen tab; the new title is spoken instead.
   useEffect(() => setAnnouncement(title), [title]);
 
-  const cameFromHistory = previous.current === 'history' && page === 'more';
-  useEffect(() => {
-    if (previous.current === page) return;
-    previous.current = page;
+  const from = previous.current;
+  useLayoutEffect(() => {
+    if (from.name === page) return;
+    previous.current = route;
     window.scrollTo(0, 0);
-    // The link that led here is gone.
-    if (page === 'history') heading.current?.focus();
+    // The link that led here is gone. Coming back from a code page, the focus goes to the member's row instead.
+    if (sub && !(page === 'members' && from.name === 'member-code')) heading.current?.focus();
   }, [page]);
 
   useLayoutEffect(() => {
@@ -107,24 +138,23 @@ export function Shell({ page, info, created, onLoggedOut }: Props) {
       </nav>
 
       <div className="column">
-        <header className="topbar">
-          {page === 'history' && (
-            <a className="back" href={TAB_PATHS.more} aria-label="بازگشت به بیشتر">
-              <BackIcon />
-              <span>بازگشت</span>
-            </a>
-          )}
+        <header className={sub ? 'topbar topbar-sub' : 'topbar'}>
+          {sub && <Back toMembers={page === 'member-code'} />}
           <h1 ref={heading} tabIndex={-1}>
             {title}
           </h1>
-          <p className="brand brand-small">
-            <BrandMark />
-            <span>سبد خانه</span>
-          </p>
+          {page === 'members' && <div className="title-slot" ref={setTitleSlot} />}
+          {/* The pages of members and devices have only the way back and their title. */}
+          {(!sub || page === 'history') && (
+            <p className="brand brand-small">
+              <BrandMark />
+              <span>سبد خانه</span>
+            </p>
+          )}
         </header>
 
         {!online && <Notice tone="info">اینترنت قطع است.</Notice>}
-        {online && state && loadError && (page === 'shop' || page === 'home') && (
+        {online && state && loadError && (page === 'shop' || page === 'home' || page === 'members') && (
           <Notice
             tone="info"
             action={
@@ -140,8 +170,37 @@ export function Shell({ page, info, created, onLoggedOut }: Props) {
         <main id="content" ref={main} tabIndex={-1}>
           {page === 'shop' && <Shop {...items} now={store.now()} />}
           {page === 'home' && <Home {...items} />}
-          {page === 'more' && <More info={info} fromHistory={cameFromHistory} onLoggedOut={onLoggedOut} />}
+          {page === 'more' && (
+            <More
+              info={info}
+              from={from.name === 'history' || from.name === 'members' || from.name === 'device' ? from.name : null}
+              unsent={store.unsent()}
+              onLoggedOut={onLoggedOut}
+            />
+          )}
           {page === 'history' && <History timeZone={info.home.timezone} />}
+          {page === 'members' && (
+            <Members
+              state={state}
+              loadError={loadError}
+              onReload={retry}
+              onRemoved={store.memberRemoved}
+              onToast={actions.setToast}
+              now={store.now}
+              wide={wide}
+              titleSlot={titleSlot}
+              from={from.name === 'member-code' ? from.id : null}
+            />
+          )}
+          {page === 'device' && <DeviceCodePage key="own" owner={null} now={store.now} onReload={retry} />}
+          {page === 'member-code' && !notForThem && codeFor && (
+            <DeviceCodePage key={codeFor.id} owner={codeFor} now={store.now} onReload={retry} />
+          )}
+          {page === 'member-code' && !codeFor && (
+            <p className="device waiting" role="status">
+              {state ? 'این عضو دیگر در خانه نیست.' : loadError ? 'اعضای خانه دریافت نشدند.' : 'در حال دریافت اعضای خانه…'}
+            </p>
+          )}
         </main>
 
         <Toast message={actions.toast} onDone={() => actions.setToast(null)}>
@@ -175,5 +234,17 @@ export function Shell({ page, info, created, onLoggedOut }: Props) {
         </p>
       </div>
     </div>
+  );
+}
+
+/** The way back from a page under "more"; with room, it says where to. */
+function Back({ toMembers }: { toMembers: boolean }) {
+  const label = toMembers ? 'بازگشت به اعضا و دعوت' : 'بازگشت به بیشتر';
+  return (
+    <a className="back" href={toMembers ? MEMBERS_PATH : TAB_PATHS.more} aria-label={label}>
+      <BackIcon />
+      <span className="back-short">بازگشت</span>
+      <span className="back-long">{label}</span>
+    </a>
   );
 }

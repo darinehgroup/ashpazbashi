@@ -251,6 +251,8 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       await press('Enter');
       await heading(user, ASK_FOR_INVITE).waitFor();
       await checkLayout(user, 'signed out');
+      // Before its server stops: a page that is still open may be fetching its icon.
+      await user.context().close();
     });
   }
 

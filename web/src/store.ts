@@ -56,7 +56,8 @@ type Entry = {
 
 export type Store = ReturnType<typeof createStore>;
 
-export function createStore(clock: () => number = Date.now) {
+/** alive turns false when the member signs out; what still waits in the queue is then never sent. */
+export function createStore(clock: () => number = Date.now, alive: () => boolean = () => true) {
   let confirmed: State | null = null;
   let loadError: Failure | null = null;
   let pending: Entry[] = [];
@@ -100,7 +101,8 @@ export function createStore(clock: () => number = Date.now) {
   }
 
   async function perform(entry: Entry): Promise<Outcome> {
-    const body = entry.sentBody ?? entry.body(confirmed);
+    // The next member on this device must not send it under their own name.
+    const body = alive() ? (entry.sentBody ?? entry.body(confirmed)) : null;
     if (!body) {
       failed.add(entry.opId);
       settle(entry);
@@ -302,10 +304,21 @@ export function createStore(clock: () => number = Date.now) {
     }
   }
 
+  /** The server has removed this member; shown at once, whether or not the next load succeeds. */
+  function memberRemoved(id: number) {
+    if (!confirmed) return;
+    const members = confirmed.members.map((member) => (member.id === id ? { ...member, removed: true } : member));
+    confirmed = { ...confirmed, members };
+    emit();
+  }
+
   return {
     load,
     send,
     now,
+    memberRemoved,
+    /** Changes that have no answer yet. */
+    unsent: () => pending.length,
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);

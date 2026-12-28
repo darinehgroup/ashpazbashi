@@ -30,3 +30,29 @@ export function recentLabel(at: number, now: number, timeZone: string): string {
     day === dayLabel(now, timeZone) ? 'امروز' : day === dayLabel(now - DAY, timeZone) ? 'دیروز' : day;
   return `${name}، ${timeLabel(at, timeZone)}`;
 }
+
+const fa = (number: number) => number.toLocaleString('fa-IR');
+
+/** "امروز، ساعت ۱۴:۳۰" or "یکشنبه ۶ دی، ساعت ۱۸:۱۰": when an invite was made. */
+export function createdLabel(at: number, now: number, timeZone: string): string {
+  const day = dayLabel(at, timeZone);
+  // Without the year, which an invite that lives two days does not need.
+  const name = day === dayLabel(now, timeZone) ? 'امروز' : day.slice(0, day.lastIndexOf(' '));
+  return `${name}، ساعت ${timeLabel(at, timeZone)}`;
+}
+
+/** "۴۷ ساعت و ۲۰ دقیقه دیگر"; '' when no time is left. */
+export function leftLabel(milliseconds: number): string {
+  if (milliseconds <= 0) return '';
+  if (milliseconds < 60_000) return 'کمتر از یک دقیقه دیگر';
+  const minutes = Math.ceil(milliseconds / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const parts = [hours && `${fa(hours)} ساعت`, minutes % 60 && `${fa(minutes % 60)} دقیقه`];
+  return `${parts.filter(Boolean).join(' و ')} دیگر`;
+}
+
+/** "۰۹:۴۲": the minutes and seconds of a code. */
+export function countdownLabel(seconds: number): string {
+  const two = (number: number) => number.toLocaleString('fa-IR', { minimumIntegerDigits: 2 });
+  return `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
+}

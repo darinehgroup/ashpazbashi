@@ -2,47 +2,91 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionInfo } from '../../../core/api.ts';
 import { call } from '../api.ts';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { ChevronForwardIcon, HistoryIcon, HouseIcon, LogoutIcon } from '../components/icons.tsx';
-import { HISTORY_PATH } from '../route.ts';
+import {
+  ChevronForwardIcon,
+  DevicesIcon,
+  HistoryIcon,
+  HouseIcon,
+  LogoutAllIcon,
+  LogoutIcon,
+  PeopleIcon,
+} from '../components/icons.tsx';
+import { DEVICE_PATH, HISTORY_PATH, MEMBERS_PATH, type Subpage } from '../route.ts';
+import type { Farewell } from './SignedOut.tsx';
 
 const ROLES = { admin: 'مدیر', member: 'عضو' };
 
-type Props = {
-  info: SessionInfo;
-  /** The member has just come back from the history, so the focus goes to its row. */
-  fromHistory: boolean;
-  onLoggedOut(): void;
+const PAGES = [
+  { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, label: 'اعضا و دعوت' },
+  { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, label: 'وصل کردن دستگاه دیگر' },
+  { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, label: 'تاریخچه' },
+] as const;
+
+type Scope = 'device' | 'all';
+
+const EXITS = {
+  device: {
+    path: '/api/logout',
+    title: 'خروج از حساب',
+    text: 'از سبد خانه در این دستگاه خارج می‌شوید؟',
+    confirm: 'خارج می‌شوم',
+    failed: 'خروج انجام نشد. اتصال اینترنت را بررسی کنید.',
+  },
+  all: {
+    path: '/api/logout-all',
+    title: 'خروج از همه‌ی دستگاه‌ها',
+    text: 'از سبد خانه در این دستگاه و همه‌ی دستگاه‌های دیگرتان خارج می‌شوید؟',
+    confirm: 'از همه خارج می‌شوم',
+    failed: 'خروج از همه‌ی دستگاه‌ها تأیید نشد. اتصال اینترنت را بررسی کنید.',
+  },
 };
 
-export function More({ info, fromHistory, onLoggedOut }: Props) {
-  const [asking, setAsking] = useState(false);
+type Props = {
+  info: SessionInfo;
+  /** The page the member has just come back from; the focus goes to its row. */
+  from: Subpage | null;
+  /** How many changes have no answer from the server yet. */
+  unsent: number;
+  onLoggedOut(farewell: Farewell): void;
+};
+
+export function More({ info, from, unsent, onLoggedOut }: Props) {
+  const [asking, setAsking] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const opener = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const sending = useRef(false);
-  const historyRow = useRef<HTMLAnchorElement>(null);
+  const rows = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (fromHistory) historyRow.current?.focus();
+    if (from) rows.current?.querySelector<HTMLElement>(`[data-row="${from}"]`)?.focus();
   }, []);
 
-  async function logOut() {
+  function ask(scope: Scope, button: HTMLElement) {
+    opener.current = button;
+    setAsking(scope);
+  }
+
+  async function logOut(scope: Scope) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
-    const result = await call('/api/logout', {});
+    const result = await call(EXITS[scope].path, {});
     sending.current = false;
     setBusy(false);
-    if (result.ok) return onLoggedOut();
+    if (result.ok) return onLoggedOut(scope);
     // A 401 has already taken the app to the signed-out screen.
     const { status, message } = result.failure;
-    setError(status === 0 ? 'خروج انجام نشد. اتصال اینترنت را بررسی کنید.' : message);
+    setError(status === 0 ? EXITS[scope].failed : message);
   }
 
   function close() {
-    setAsking(false);
+    setAsking(null);
     setError('');
   }
+
+  const exit = asking && EXITS[asking];
+  const waiting = asking === 'all' ? unsent : 0;
 
   return (
     <div className="more">
@@ -57,43 +101,78 @@ export function More({ info, fromHistory, onLoggedOut }: Props) {
         </p>
       </div>
 
+      <ul className="rows" ref={rows}>
+        {PAGES.map((row) => (
+          <li key={row.page}>
+            <a className="row" href={row.href} data-row={row.page}>
+              {row.icon}
+              <span>{row.label}</span>
+              <span className="row-end">
+                <ChevronForwardIcon />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
       <ul className="rows">
-        <li>
-          <a className="row" href={HISTORY_PATH} ref={historyRow}>
-            <HistoryIcon />
-            <span>تاریخچه</span>
-            <span className="row-end">
-              <ChevronForwardIcon />
-            </span>
-          </a>
-        </li>
         <li>
           <button
             type="button"
             className="row row-danger"
-            ref={opener}
             aria-label="خروج از سبد خانه در این دستگاه"
             aria-haspopup="dialog"
-            onClick={() => setAsking(true)}
+            onClick={(event) => ask('device', event.currentTarget)}
           >
             <LogoutIcon />
             <span>خروج</span>
           </button>
         </li>
+        <li>
+          <button
+            type="button"
+            className="row row-danger"
+            aria-haspopup="dialog"
+            onClick={(event) => ask('all', event.currentTarget)}
+          >
+            <LogoutAllIcon />
+            <span>خروج از همه‌ی دستگاه‌ها</span>
+          </button>
+        </li>
       </ul>
 
-      {asking && (
+      {asking && exit && (
         <ConfirmDialog
-          title="خروج از حساب"
-          text="از سبد خانه در این دستگاه خارج می‌شوید؟"
-          safeLabel="می‌مانم"
-          confirmLabel={error ? 'تلاش دوباره' : 'خارج می‌شوم'}
+          title={exit.title}
+          text={exit.text}
+          detail={
+            asking === 'all' && (
+              <>
+                {waiting > 0 && (
+                  <strong className="unsent">
+                    {waiting.toLocaleString('fa-IR')} تغییر هنوز فرستاده نشده است. اگر حالا خارج شوید، ممکن است این
+                    تغییرها به خانه نرسند.{' '}
+                  </strong>
+                )}
+                عضویت شما در خانه می‌ماند.{' '}
+                {info.member.role === 'admin' ? (
+                  <>
+                    برای ورود دوباره، روی سرور خانه فرمان <bdi dir="ltr">npm run owner-code</bdi> را اجرا کنید و کدی را
+                    که چاپ می‌شود بنویسید.
+                  </>
+                ) : (
+                  'برای ورود دوباره، از مدیر خانه کد ورود بگیرید.'
+                )}
+              </>
+            )
+          }
+          safeLabel={waiting > 0 ? 'ماندن و ارسال تغییرها' : 'می‌مانم'}
+          confirmLabel={error ? 'تلاش دوباره' : exit.confirm}
           busyLabel="در حال خروج…"
           busy={busy}
           error={error}
           opener={opener}
           onSafe={close}
-          onConfirm={logOut}
+          onConfirm={() => logOut(asking)}
         />
       )}
     </div>

@@ -141,3 +141,60 @@ export function HistoryIcon() {
     </Icon>
   );
 }
+
+export function PeopleIcon() {
+  return (
+    <Icon>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 19.5c0-3.6 2.7-5.8 6-5.8s6 2.2 6 5.8" />
+      <path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.2c2.2.8 3.5 2.7 3.5 5.3" />
+    </Icon>
+  );
+}
+
+export function DevicesIcon() {
+  return (
+    <Icon>
+      <path d="M14 8V5.5A1.5 1.5 0 0 0 12.500 4h-8A1.5 1.5 0 0 0 3 5.5v13A1.5 1.5 0 0 0 4.5 20H9" />
+      <rect x="12" y="10" width="9" height="10" rx="1.5" />
+      <path d="M6 17h2M15.500 17.500h2" />
+    </Icon>
+  );
+}
+
+export function LogoutAllIcon() {
+  return (
+    <Icon>
+      <path d="M9 7V4.5A1.5 1.5 0 0 0 7.500 3h-3A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.500 17H6" />
+      <path d="M17 9V7.500A1.5 1.5 0 0 0 15.500 6h-5A1.5 1.5 0 0 0 9 7.500v12a1.5 1.5 0 0 0 1.500 1.500h5a1.500 1.500 0 0 0 1.500-1.500V18" />
+      <path d="M13 13.500h8m-3-3 3 3-3 3" />
+    </Icon>
+  );
+}
+
+export function CopyIcon() {
+  return (
+    <Icon>
+      <rect x="9" y="9" width="11" height="12" rx="1.5" />
+      <path d="M15 5.5A1.5 1.5 0 0 0 13.500 4h-8A1.5 1.5 0 0 0 4 5.500v9A1.5 1.5 0 0 0 5.500 16" />
+    </Icon>
+  );
+}
+
+export function ShareIcon() {
+  return (
+    <Icon>
+      <path d="M8 10H6.500A1.5 1.5 0 0 0 5 11.500v8A1.5 1.5 0 0 0 6.500 21h11a1.5 1.5 0 0 0 1.500-1.500v-8a1.5 1.5 0 0 0-1.500-1.500H16" />
+      <path d="M12 15V3m-4 4 4-4 4 4" />
+    </Icon>
+  );
+}
+
+export function ClockIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.500V12l3 2" />
+    </Icon>
+  );
+}

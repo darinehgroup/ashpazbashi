@@ -193,3 +193,31 @@ test('a retried buy can be undone while it is on its way', async (t) => {
   await server.answer({ status: 'undone' });
   assert.equal((await undone.done).kind, 'done');
 });
+
+test('after signing out, what still waits in the queue is never sent', async (t) => {
+  const server = fakeServer(t, state([milk]));
+  let signedIn = true;
+  const store = createStore(() => 1000, () => signedIn);
+  await store.load();
+
+  const first = store.send({ type: 'buy', item: milk });
+  const second = store.send({ type: 'add', name: 'نان', quantity: '', note: '', tracked: true });
+  assert.equal(store.unsent(), 2);
+  // The first is on its way when the member leaves.
+  while (!server.sent.length) await new Promise((resolve) => setImmediate(resolve));
+  signedIn = false;
+  await server.answer({ status: 'bought' });
+  await first.done;
+  assert.equal((await second.done).kind, 'dropped');
+  assert.equal(server.sent.length, 1);
+  assert.equal(store.unsent(), 0);
+});
+
+test('a removed member leaves the list without another load', async (t) => {
+  const member = { id: 2, name: 'علی', role: 'member' as const, removed: false };
+  fakeServer(t, { ...state(), members: [member] });
+  const store = createStore(() => 1000);
+  await store.load();
+  store.memberRemoved(2);
+  assert.deepEqual(store.getSnapshot().state!.members, [{ ...member, removed: true }]);
+});
