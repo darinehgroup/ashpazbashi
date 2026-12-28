@@ -47,11 +47,11 @@ export function useNews() {
     if (stale()) return;
     if (!result.ok) return setFailure(result.failure);
     setSettings(result.data);
-    const { notifyPush, pushKey, subscriptionCount } = result.data;
+    const { notifyPush, pushKey } = result.data;
     if (!notifyPush) return setDevice('unknown');
     if (pushSupport() !== 'yes' || pushPermission() !== 'granted') return setDevice('missing');
 
-    const connected = await connect(pushKey, { fresh: subscriptionCount === 0, wanted: () => !stale() });
+    const connected = await connect(pushKey, () => !stale());
     if (stale() || connected === 'cancelled') return;
     // A lost request says nothing against a device that was connected.
     setDevice((old) => (connected === 'connected' ? 'connected' : connected === 'server' && old === 'connected' ? old : 'missing'));
@@ -108,7 +108,7 @@ export function useNews() {
   /** After a test has found the device gone. */
   async function reconnect() {
     if (!settings || pushPermission() !== 'granted') return;
-    const connected = await connect(settings.pushKey, { fresh: true });
+    const connected = await connect(settings.pushKey);
     setDevice(connected === 'connected' ? 'connected' : 'missing');
   }
 

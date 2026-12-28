@@ -568,6 +568,10 @@ export function openDb(dataDir: string) {
         )
         .run(memberId, endpoint, p256dh, auth, now);
     },
+    /** Of any member. */
+    hasSubscription(endpoint: string): boolean {
+      return sql.prepare('SELECT 1 FROM push_subscriptions WHERE endpoint = ?').get(endpoint) !== undefined;
+    },
     /** The newest first. */
     getSubscriptions(memberId: number): SubscriptionRow[] {
       return sql

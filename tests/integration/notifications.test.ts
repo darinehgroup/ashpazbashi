@@ -376,6 +376,26 @@ test('an address moves to the member who registers it, and only they can delete 
   assert.equal((await home.settings(home.ali)).subscriptionCount, 0);
 });
 
+test('a subscription that the browser already had is not taken back once the server has dropped it', async (t) => {
+  const home = await startHome(t);
+  const post = (held: boolean, subscription = home.subscription, cookie = home.maryam) =>
+    home.server().post('/api/push/subscriptions', { ...subscription, held }, { cookie });
+  const other = await home.subscribe();
+  // Known: confirmed as before, also for the member who registers it now.
+  assert.equal((await post(true)).status, 200);
+  assert.equal((await post(true, other, home.ali)).status, 200);
+  await home.unsubscribe(other.endpoint, home.ali);
+
+  // Dropped, such as after the push service said it is gone: it stays dropped.
+  await home.unsubscribe(home.subscription.endpoint);
+  const response = await post(true);
+  assert.deepEqual([response.status, (await errorOf(response)).error], [410, 'subscription_dropped']);
+  assert.equal((await home.settings()).subscriptionCount, 0);
+  // A new one is taken.
+  assert.equal((await post(false, newSubscription())).status, 200);
+  assert.equal((await home.settings()).subscriptionCount, 1);
+});
+
 test('a test goes out at once, also in the quiet hours, three times in ten minutes', async (t) => {
   const home = await startHome(t);
   await home.change({ notifyPush: false, quietStart: '11:00', quietEnd: '13:00' });

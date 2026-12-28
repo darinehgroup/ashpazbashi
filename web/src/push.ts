@@ -59,46 +59,45 @@ function madeFor(subscription: PushSubscription, key: Uint8Array): boolean {
   return old.length === key.length && old.every((byte, index) => byte === key[index]);
 }
 
-async function subscribe(pushKey: string, fresh: boolean): Promise<PushSubscription> {
+/** held: the browser had it already. With `replace`, what it has is given up and a new one is made. */
+async function subscribe(pushKey: string, replace: boolean): Promise<{ subscription: PushSubscription; held: boolean }> {
   // main.tsx registers at the load of the page; a tap can come before that.
   if (!(await navigator.serviceWorker.getRegistration())) await navigator.serviceWorker.register('/sw.js');
   const { pushManager } = await navigator.serviceWorker.ready;
   const key = bytes(pushKey);
-  let subscription = await pushManager.getSubscription();
-  if (subscription && (fresh || !madeFor(subscription, key))) {
-    await subscription.unsubscribe();
-    subscription = null;
-  }
-  return subscription ?? pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const old = await pushManager.getSubscription();
+  if (old && !replace && madeFor(old, key)) return { subscription: old, held: true };
+  await old?.unsubscribe();
+  return { subscription: await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), held: false };
 }
 
 /** 'browser': no subscription that the server takes can be had here. 'server': it could not be told. */
 export type Connected = 'connected' | 'browser' | 'server' | 'cancelled';
 
-type Options = {
-  /** The server has no device of this member any more, so what the browser still holds is dead. */
-  fresh?: boolean;
-  /** Asked before each thing that would be done; false once the member has changed their mind. */
-  wanted?: () => boolean;
-};
-
-/** Subscribes this device and tells the server; to do it again is harmless. */
-export function connect(pushKey: string, { fresh = false, wanted = () => true }: Options = {}): Promise<Connected> {
+/**
+ * Subscribes this device and tells the server; to do it again is harmless. `wanted` is asked before each
+ * thing that would be done, and is false once the member has changed their mind.
+ */
+export function connect(pushKey: string, wanted: () => boolean = () => true): Promise<Connected> {
   return inTurn(async () => {
-    if (!wanted()) return 'cancelled';
-    let subscription: PushSubscription;
-    try {
-      subscription = await within(SUBSCRIBE_MS, subscribe(pushKey, fresh));
-    } catch {
-      return 'browser';
+    // A second round only when the server has dropped what this browser holds: that one is dead.
+    for (let replace = false; ; replace = true) {
+      if (!wanted()) return 'cancelled';
+      let made: Awaited<ReturnType<typeof subscribe>>;
+      try {
+        made = await within(SUBSCRIBE_MS, subscribe(pushKey, replace));
+      } catch {
+        return 'browser';
+      }
+      if (!wanted()) return 'cancelled';
+      // toJSON() has one field more than the server takes.
+      const { endpoint, keys } = made.subscription.toJSON();
+      const result = await call('/api/push/subscriptions', { endpoint, keys, held: made.held });
+      if (result.ok) return 'connected';
+      if (result.failure.status === 410 && !replace) continue;
+      // Such as the address of a push service that the server does not know.
+      return result.failure.status === 400 ? 'browser' : 'server';
     }
-    if (!wanted()) return 'cancelled';
-    // toJSON() has one field more than the server takes.
-    const { endpoint, keys } = subscription.toJSON();
-    const result = await call('/api/push/subscriptions', { endpoint, keys });
-    if (result.ok) return 'connected';
-    // Such as the address of a push service that the server does not know.
-    return result.failure.status === 400 ? 'browser' : 'server';
   });
 }
 

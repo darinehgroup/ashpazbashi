@@ -153,9 +153,18 @@ export type Notifications = NotificationSettings & {
 
 /**
  * POST /api/push/subscriptions, also to send the same one again. Exactly these fields: the toJSON() of the
- * browser has one more. DELETE takes only the endpoint. Both answer {ok: true}.
+ * browser has one more. DELETE takes only the endpoint. Both answer {ok: true}; for the one other answer see `held`.
  */
-export type SubscriptionRequest = { endpoint: string; keys: { p256dh: string; auth: string } };
+export type SubscriptionRequest = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  /**
+   * The browser had this subscription before. Then it is only confirmed: one that the server no longer
+   * has, because the push service let it go or newer devices took its place, is answered with 410 and
+   * not taken back.
+   */
+  held?: boolean;
+};
 
 /** POST /api/notify/test with {channel: 'push'} */
 export type TestResult = { ok: true } | { ok: false; reason: FailureReason };

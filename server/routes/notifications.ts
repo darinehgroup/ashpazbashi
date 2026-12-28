@@ -23,6 +23,7 @@ const subscriptionBody = z.strictObject({
   endpoint: endpoint.refine(isPushEndpoint),
   // base64url: a point on the P-256 curve in 65 bytes, of which the first is 4; and 16 bytes.
   keys: z.strictObject({ p256dh: z.string().regex(/^B[\w-]{86}$/), auth: z.string().regex(/^[\w-]{22}$/) }),
+  held: z.boolean().optional(),
 }) satisfies z.ZodType<SubscriptionRequest>;
 const unsubscribeBody = z.strictObject({ endpoint });
 
@@ -58,9 +59,12 @@ export function notificationRoutes(api: FastifyInstance, ctx: AppContext) {
   });
 
   api.post('/push/subscriptions', (request) => {
-    const { endpoint, keys } = parseBody(subscriptionBody, request.body);
+    const { endpoint, keys, held } = parseBody(subscriptionBody, request.body);
     const { id } = request.session!.member;
     db.tx(() => {
+      if (held && !db.hasSubscription(endpoint)) {
+        throw new HttpError(410, 'subscription_dropped', 'اشتراک این دستگاه دیگر کار نمی‌کند.');
+      }
       db.saveSubscription(id, { endpoint, ...keys }, clock.now());
       const others = db.getSubscriptions(id).filter((other) => other.endpoint !== endpoint);
       for (const old of others.slice(MAX_SUBSCRIPTIONS - 1)) db.deleteSubscription(id, old.endpoint);

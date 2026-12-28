@@ -431,7 +431,16 @@ const SAVE_AFTER_MS = 600;
 const SAVED_MS = 3000;
 
 type Changes = Partial<NotificationSettings>;
-type Note = 'saved' | 'same' | { failed: Changes };
+type Setting = keyof NotificationSettings;
+type Note = 'saved' | 'same' | null;
+
+const settingsIn = (changes: Changes) => Object.keys(changes) as Setting[];
+
+function without(changes: Changes, settings: Setting[]): Changes {
+  const rest = { ...changes };
+  for (const setting of settings) delete rest[setting];
+  return rest;
+}
 
 type QuietProps = {
   news: News;
@@ -445,9 +454,14 @@ type QuietProps = {
 function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProps) {
   /** What is chosen and has no answer yet. */
   const [draft, setDraft] = useState<Changes>({});
-  const [note, setNote] = useState<Note | null>(null);
+  /** What could not be saved and has not been chosen again since: it is kept until it is saved. */
+  const [unsaved, setUnsaved] = useState<Changes>({});
+  const [note, setNote] = useState<Note>(null);
   const [, setMinute] = useState(0);
   const pending = useRef<Changes>({});
+  /** How often each setting has been chosen, so that an answer only speaks for what it was asked. */
+  const choices = useRef<Partial<Record<Setting, number>>>({});
+  const asking = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const shown = { ...settings, ...draft };
   const { quietEnabled: enabled, quietStart: start, quietEnd: end } = shown;
@@ -465,18 +479,29 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
         delete changes[key];
       }
     }
-    if (Object.keys(changes).length === 0) return;
+    const sent = settingsIn(changes);
+    if (sent.length === 0) return;
+    const numbers = sent.map((setting) => choices.current[setting]);
     pending.current = held;
+    asking.current += 1;
     const result = await news.save(changes);
+    asking.current -= 1;
     // A newer choice, and what is held back, stay on the screen.
-    setDraft({ ...pending.current });
-    if (!result.ok) setNote({ failed: changes });
-    else if (Object.keys(pending.current).length === 0) setNote('saved');
+    const answered = sent.filter((setting, index) => choices.current[setting] === numbers[index]);
+    setDraft((old) => without(old, answered));
+    if (!result.ok) {
+      const newer = sent.filter((setting) => !answered.includes(setting));
+      setUnsaved((old) => ({ ...old, ...without(changes, newer) }));
+    } else if (asking.current === 0 && settingsIn(pending.current).length === 0) {
+      setNote('saved');
+    }
   }
 
   function choose(changes: Changes, after: number) {
     const next = { ...shown, ...changes };
+    for (const setting of settingsIn(changes)) choices.current[setting] = (choices.current[setting] ?? 0) + 1;
     setDraft((old) => ({ ...old, ...changes }));
+    setUnsaved((old) => without(old, settingsIn(changes)));
     pending.current = { ...pending.current, ...changes };
     clearTimeout(timer.current);
     const times = 'quietStart' in changes || 'quietEnd' in changes;
@@ -490,7 +515,7 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
     if (start === end && ('quietStart' in draft || 'quietEnd' in draft)) {
       delete pending.current.quietStart;
       delete pending.current.quietEnd;
-      setDraft({});
+      setDraft((old) => without(old, ['quietStart', 'quietEnd']));
     }
     choose({ quietEnabled: !enabled }, 0);
   }
@@ -511,6 +536,10 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
     const interval = setInterval(() => setMinute((minute) => minute + 1), 15_000);
     return () => clearInterval(interval);
   }, []);
+
+  const failed = settingsIn(unsaved).length > 0;
+  // Not while something that was chosen is still not saved.
+  const saved = note === 'saved' && !failed;
 
   const select = (label: string, name: string, key: 'quietStart' | 'quietEnd') => (
     <label>
@@ -574,23 +603,23 @@ function QuietHours({ news, settings, now, timeZone, off, onExplain }: QuietProp
             )}
           </>
         )}
-        <p className={note === 'saved' ? 'news-saved' : 'visually-hidden'} role="status">
-          {note === 'saved' && 'ذخیره شد'}
+        <p className={saved ? 'news-saved' : 'visually-hidden'} role="status">
+          {saved && 'ذخیره شد'}
         </p>
         {note === 'same' && (
           <p className="news-error" role="alert">
             ساعت شروع و پایان یکی است. یکی را عوض کنید.
           </p>
         )}
-        {typeof note === 'object' && note && (
+        {failed && (
           <div className="news-unsaved">
             <p className="news-error" role="alert">
-              {'quietEnabled' in note.failed ? 'ذخیره نشد. تنظیم قبلی سر جایش ماند.' : 'ذخیره نشد. ساعت قبلی سر جایش ماند.'}
+              {'quietEnabled' in unsaved ? 'ذخیره نشد. تنظیم قبلی سر جایش ماند.' : 'ذخیره نشد. ساعت قبلی سر جایش ماند.'}
             </p>
             <Button
               variant="quiet"
               offline={off ? () => onExplain(NEEDS_NET) : undefined}
-              onClick={() => choose(note.failed, 0)}
+              onClick={() => choose(unsaved, 0)}
             >
               تلاش دوباره
             </Button>

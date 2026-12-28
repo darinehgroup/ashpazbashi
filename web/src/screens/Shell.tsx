@@ -102,6 +102,14 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 
   // At the start, on every change of others and on every return: see useSync.ts.
   useSync(store);
+  // The list could not be fetched and now it was: the server is back, so the news settings are read again.
+  // Not on "a request got through again": a reading that fails while others succeed would set that off itself.
+  const listFailed = snapshot.loadError !== null;
+  const listHadFailed = useRef(false);
+  useEffect(() => {
+    if (listHadFailed.current && !listFailed) void news.refresh();
+    listHadFailed.current = listFailed;
+  }, [listFailed]);
   // What happened to the news meanwhile shows on the row under "more"; no change of the home tells it.
   useEffect(() => {
     if (page === 'more') void news.refresh();
