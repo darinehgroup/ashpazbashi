@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
-import type { ApiError } from '../../core/api.ts';
+import type { ApiError, OpRequest } from '../../core/api.ts';
 import { type AppOptions, buildApp } from '../../server/app.ts';
+import { hashToken, newToken } from '../../server/auth.ts';
 
 export const START = Date.UTC(2026, 11, 28);
 export const DAY = 24 * 60 * 60 * 1000;
@@ -103,3 +105,25 @@ export async function setupHome(server: TestServer): Promise<string> {
   if (response.status !== 200) throw new Error(`setup failed: ${await response.text()}`);
   return cookieOf(response);
 }
+
+/** A second connection to the database of a server. */
+export function openSql(t: TestContext, server: TestServer): DatabaseSync {
+  const sql = new DatabaseSync(join(server.dataDir, 'sabad.db'));
+  t.after(() => sql.close());
+  return sql;
+}
+
+/** Creates a member directly in the database and returns their cookie. */
+export function addMember(sql: DatabaseSync, name: string): string {
+  const { lastInsertRowid } = sql
+    .prepare(`INSERT INTO members (name, name_key, role, created_at) VALUES (?, ?, 'member', ?)`)
+    .run(name, name, START);
+  const token = newToken();
+  sql
+    .prepare('INSERT INTO sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .run(hashToken(token), lastInsertRowid, START, START + 90 * DAY);
+  return `sabad_sid=${token}`;
+}
+
+/** An operation without its opId. */
+export type OpInput = OpRequest extends infer Op ? (Op extends OpRequest ? Omit<Op, 'opId'> : never) : never;

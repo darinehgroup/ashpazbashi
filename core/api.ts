@@ -1,5 +1,7 @@
 // Shapes of the JSON the server and the interface exchange.
 
+import type { ActionStatus, ItemChange, ItemEventType, ItemState, Stock } from './stock.ts';
+
 export type Role = 'admin' | 'member';
 
 export type Member = { id: number; name: string; role: Role };
@@ -16,3 +18,81 @@ export type CodeStatus = 'valid' | 'used' | 'expired' | 'revoked' | 'invalid';
 
 /** POST /api/codes/check */
 export type CodeCheck = { status: CodeStatus };
+
+export type Item = ItemState & {
+  id: number;
+  name: string;
+  updatedAt: number;
+  /** Purchases that were not undone; so is lastBoughtAt. */
+  buyCount: number;
+  lastBoughtAt: number | null;
+};
+
+export type Purchase = {
+  id: number;
+  itemId: number;
+  itemName: string;
+  buyerId: number;
+  boughtAt: number;
+  quantity: string;
+};
+
+/** GET /api/state */
+export type State = {
+  /** Grows with every change in the home. */
+  rev: number;
+  serverTime: number;
+  home: Home;
+  me: Member;
+  /** Removed members are here only for their names. */
+  members: (Member & { removed: boolean })[];
+  /** Items that are tracked, on the list, or were bought at least once. */
+  items: Item[];
+  /** Purchases of the last 24 hours that were not undone, newest first, 30 at most. */
+  recentPurchases: Purchase[];
+};
+
+/** POST /api/ops. opId is a new UUID for each action, and the same one when it is sent again. */
+export type OpRequest = { opId: string } & (
+  | { type: 'add'; name: string; quantity?: string | undefined; note?: string | undefined; tracked?: boolean | undefined }
+  | { type: 'setStock'; itemId: number; stock: Stock }
+  | { type: 'remove'; itemId: number }
+  | { type: 'setTracked'; itemId: number; tracked: boolean }
+  | { type: 'buy'; itemId: number; wantId: string }
+  | { type: 'undoBuy'; purchaseId: number }
+  | { type: 'undo'; targetOpId: string }
+);
+
+export type OpResult = {
+  status: ActionStatus | 'already_bought';
+  /** The item after the action. */
+  item?: Item;
+  /** With bought: the new purchase. With already_bought: the earlier one. */
+  purchase?: Purchase;
+  /** With already_bought: the name of the buyer. */
+  by?: string;
+};
+
+export type HistoryDetail = ItemChange & {
+  itemName: string;
+  /** With item_bought and purchase_undone. */
+  purchaseId?: number;
+  /** These three come with item_bought. */
+  voided?: boolean;
+  voidedByName?: string | null;
+  voidedAt?: number | null;
+};
+
+export type HistoryEvent = {
+  id: number;
+  type: ItemEventType;
+  memberId: number;
+  memberName: string;
+  itemId: number;
+  itemName: string;
+  at: number;
+  detail: HistoryDetail;
+};
+
+/** GET /api/history, newest first. nextBefore is the before of the next page, null on the last one. */
+export type History = { events: HistoryEvent[]; nextBefore: number | null };

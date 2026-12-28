@@ -1,7 +1,8 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Home, Member, Role } from '../core/api.ts';
+import type { HistoryEvent, Home, Item, Member, OpRequest, OpResult, Purchase, Role } from '../core/api.ts';
+import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
 
 // All SQL of the server lives in this file. All times are integer UTC milliseconds.
 
@@ -22,7 +23,49 @@ export type SessionRow = {
   expires_at: number;
 };
 
+export type ItemRow = { id: number; name: string; version: number; state: ItemState };
+
+export type PurchaseRow = { id: number; itemId: number; boughtAt: number; voidedAt: number | null; bought: BoughtState };
+
+export type Operation = {
+  opId: string;
+  memberId: number;
+  type: OpRequest['type'];
+  itemId: number;
+  itemVersionAfter: number;
+  /** The item before the operation; null when undo does not apply to it. */
+  undo: ItemState | null;
+  result: OpResult;
+  createdAt: number;
+};
+
 export type Db = ReturnType<typeof openDb>;
+
+type Row = Record<string, unknown>;
+
+const STATE_COLUMNS = `i.stock, i.tracked, i.wanted, i.want_id AS wantId, i.quantity, i.note,
+  i.added_by AS addedBy, i.added_at AS addedAt`;
+
+const SELECT_ITEMS = `
+  SELECT i.id, i.name, ${STATE_COLUMNS}, i.updated_at AS updatedAt,
+    count(p.id) FILTER (WHERE p.voided_at IS NULL) AS buyCount,
+    max(p.bought_at) FILTER (WHERE p.voided_at IS NULL) AS lastBoughtAt
+  FROM items i LEFT JOIN purchases p ON p.item_id = i.id`;
+
+const SELECT_PURCHASES = `
+  SELECT p.id, p.item_id AS itemId, i.name AS itemName, p.buyer_id AS buyerId, p.bought_at AS boughtAt, p.quantity
+  FROM purchases p JOIN items i ON i.id = p.item_id`;
+
+/** SQLite has no booleans. */
+function withBooleans<T>(row: Row): T {
+  return { ...row, tracked: row.tracked === 1, wanted: row.wanted === 1 } as T;
+}
+
+function toItemRow(row: Row | undefined): ItemRow | undefined {
+  if (!row) return undefined;
+  const { id, name, version, ...state } = row;
+  return { id, name, version, state: withBooleans<ItemState>(state) } as ItemRow;
+}
 
 // Append only: PRAGMA user_version is the number of migrations already applied.
 const migrations: ((sql: DatabaseSync) => void)[] = [
@@ -92,6 +135,56 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
       ) STRICT;
       INSERT INTO settings (key, value) VALUES ('rev', '0');
     `),
+  (sql) =>
+    sql.exec(`
+      CREATE TABLE items (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        stock TEXT NOT NULL CHECK (stock IN ('have', 'low', 'out')),
+        tracked INTEGER NOT NULL CHECK (tracked IN (0, 1)),
+        wanted INTEGER NOT NULL CHECK (wanted IN (0, 1)),
+        want_id TEXT,
+        quantity TEXT NOT NULL,
+        note TEXT NOT NULL,
+        added_by INTEGER REFERENCES members(id),
+        added_at INTEGER,
+        updated_at INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        CHECK (wanted = (want_id IS NOT NULL)),
+        -- The two rules of core/stock.ts.
+        CHECK (stock = 'have' OR (tracked = 1 AND wanted = 1))
+      ) STRICT;
+
+      CREATE TABLE purchases (
+        id INTEGER PRIMARY KEY,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        buyer_id INTEGER NOT NULL REFERENCES members(id),
+        bought_at INTEGER NOT NULL,
+        quantity TEXT NOT NULL,
+        note TEXT NOT NULL,
+        prev_stock TEXT NOT NULL CHECK (prev_stock IN ('have', 'low', 'out')),
+        prev_added_by INTEGER REFERENCES members(id),
+        want_id TEXT NOT NULL,
+        voided_at INTEGER,
+        voided_by INTEGER REFERENCES members(id)
+      ) STRICT;
+      CREATE INDEX purchases_item ON purchases(item_id);
+      -- A request is bought once, unless the purchase is undone.
+      CREATE UNIQUE INDEX purchases_want ON purchases(want_id) WHERE voided_at IS NULL;
+
+      CREATE TABLE operations (
+        op_id TEXT PRIMARY KEY,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        type TEXT NOT NULL,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        item_version_after INTEGER NOT NULL,
+        undo TEXT,
+        result TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX operations_created ON operations(created_at);
+    `),
 ];
 
 export function openDb(dataDir: string) {
@@ -150,6 +243,10 @@ export function openDb(dataDir: string) {
     tx,
     close: () => sql.close(),
 
+    getRev(): number {
+      const row = sql.prepare(`SELECT CAST(value AS INTEGER) AS rev FROM settings WHERE key = 'rev'`).get();
+      return (row as { rev: number }).rev;
+    },
     /** Call once in every transaction that changes what the members see. */
     bumpRev() {
       sql.prepare(`UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev'`).run();
@@ -167,6 +264,11 @@ export function openDb(dataDir: string) {
         .prepare('INSERT INTO members (name, name_key, role, created_at) VALUES (?, ?, ?, ?)')
         .run(member.name, member.nameKey, member.role, now);
       return { id: Number(lastInsertRowid), name: member.name, role: member.role };
+    },
+    /** Also the removed ones. */
+    getMembers(): (Member & { removed: boolean })[] {
+      const rows = sql.prepare('SELECT id, name, role, removed_at IS NOT NULL AS removed FROM members ORDER BY id').all();
+      return rows.map((row) => ({ ...row, removed: row.removed === 1 }) as Member & { removed: boolean });
     },
 
     createSession(tokenHash: string, memberId: number, now: number, expiresAt: number) {
@@ -214,6 +316,154 @@ export function openDb(dataDir: string) {
       sql
         .prepare('INSERT INTO events (member_id, type, item_id, detail, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(event.memberId, event.type, event.itemId ?? null, JSON.stringify(event.detail), now);
+    },
+    /** Events of items with an id below before, newest first. */
+    getHistory(options: { before: number; limit: number; onlyPurchases: boolean }): HistoryEvent[] {
+      const rows = sql
+        .prepare(
+          `SELECT e.id, e.type, e.member_id AS memberId, m.name AS memberName, e.item_id AS itemId,
+             e.created_at AS at, e.detail, p.voided_at AS voidedAt, v.name AS voidedByName
+           FROM events e
+           JOIN members m ON m.id = e.member_id
+           LEFT JOIN purchases p ON e.type = 'item_bought' AND p.id = e.detail ->> 'purchaseId'
+           LEFT JOIN members v ON v.id = p.voided_by
+           WHERE e.item_id IS NOT NULL AND e.id < ? AND (e.type = 'item_bought' OR NOT ?)
+           ORDER BY e.id DESC LIMIT ?`,
+        )
+        .all(options.before, Number(options.onlyPurchases), options.limit);
+      return rows.map(({ voidedAt, voidedByName, ...event }) => {
+        const detail = JSON.parse(event.detail as string);
+        if (event.type === 'item_bought') Object.assign(detail, { voided: voidedAt !== null, voidedByName, voidedAt });
+        return { ...event, itemName: detail.itemName, detail } as HistoryEvent;
+      });
+    },
+
+    /** Items that are tracked, on the list, or were bought at least once. */
+    getItems(): Item[] {
+      return sql
+        .prepare(`${SELECT_ITEMS} GROUP BY i.id HAVING i.tracked = 1 OR i.wanted = 1 OR count(p.id) > 0 ORDER BY i.id`)
+        .all()
+        .map((row) => withBooleans<Item>(row));
+    },
+    getItem(id: number): Item {
+      return withBooleans<Item>(sql.prepare(`${SELECT_ITEMS} WHERE i.id = ? GROUP BY i.id`).get(id)!);
+    },
+    findItem(id: number): ItemRow | undefined {
+      return toItemRow(sql.prepare(`SELECT i.id, i.name, i.version, ${STATE_COLUMNS} FROM items i WHERE i.id = ?`).get(id));
+    },
+    findItemByKey(nameKey: string): ItemRow | undefined {
+      return toItemRow(
+        sql.prepare(`SELECT i.id, i.name, i.version, ${STATE_COLUMNS} FROM items i WHERE i.name_key = ?`).get(nameKey),
+      );
+    },
+    /** The item stays hidden until updateItem gives it a state. */
+    createItem(name: string, nameKey: string, now: number): ItemRow {
+      const { stock, quantity, note } = NEW_ITEM;
+      const { lastInsertRowid } = sql
+        .prepare(
+          `INSERT INTO items (name, name_key, stock, tracked, wanted, quantity, note, updated_at, version)
+           VALUES (?, ?, ?, 0, 0, ?, ?, ?, 0)`,
+        )
+        .run(name, nameKey, stock, quantity, note, now);
+      return { id: Number(lastInsertRowid), name, version: 0, state: NEW_ITEM };
+    },
+    updateItem(id: number, state: ItemState, now: number) {
+      sql
+        .prepare(
+          `UPDATE items SET stock = ?, tracked = ?, wanted = ?, want_id = ?, quantity = ?, note = ?,
+             added_by = ?, added_at = ?, updated_at = ?, version = version + 1
+           WHERE id = ?`,
+        )
+        .run(
+          state.stock,
+          Number(state.tracked),
+          Number(state.wanted),
+          state.wantId,
+          state.quantity,
+          state.note,
+          state.addedBy,
+          state.addedAt,
+          now,
+          id,
+        );
+    },
+
+    createPurchase(itemId: number, buyerId: number, bought: BoughtState, now: number): number {
+      const { lastInsertRowid } = sql
+        .prepare(
+          `INSERT INTO purchases (item_id, buyer_id, bought_at, quantity, note, prev_stock, prev_added_by, want_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(itemId, buyerId, now, bought.quantity, bought.note, bought.stock, bought.addedBy, bought.wantId);
+      return Number(lastInsertRowid);
+    },
+    getPurchase(id: number): Purchase {
+      return sql.prepare(`${SELECT_PURCHASES} WHERE p.id = ?`).get(id) as Purchase;
+    },
+    /** The purchase that answered this request, unless it was undone. */
+    findPurchaseOf(itemId: number, wantId: string): Purchase | undefined {
+      return sql
+        .prepare(`${SELECT_PURCHASES} WHERE p.item_id = ? AND p.want_id = ? AND p.voided_at IS NULL`)
+        .get(itemId, wantId) as Purchase | undefined;
+    },
+    getRecentPurchases(since: number, limit: number): Purchase[] {
+      return sql
+        .prepare(
+          `${SELECT_PURCHASES} WHERE p.bought_at >= ? AND p.voided_at IS NULL
+           ORDER BY p.bought_at DESC, p.id DESC LIMIT ?`,
+        )
+        .all(since, limit) as Purchase[];
+    },
+    findPurchase(id: number): PurchaseRow | undefined {
+      const row = sql
+        .prepare(
+          `SELECT id, item_id AS itemId, bought_at AS boughtAt, voided_at AS voidedAt,
+             prev_stock AS stock, want_id AS wantId, quantity, note, prev_added_by AS addedBy
+           FROM purchases WHERE id = ?`,
+        )
+        .get(id);
+      if (!row) return undefined;
+      const { itemId, boughtAt, voidedAt, stock, wantId, quantity, note, addedBy } = row;
+      return { id, itemId, boughtAt, voidedAt, bought: { stock, wantId, quantity, note, addedBy } } as PurchaseRow;
+    },
+    voidPurchase(id: number, memberId: number, now: number) {
+      sql.prepare('UPDATE purchases SET voided_at = ?, voided_by = ? WHERE id = ?').run(now, memberId, id);
+    },
+
+    addOperation(op: Operation) {
+      sql
+        .prepare(
+          `INSERT INTO operations (op_id, member_id, type, item_id, item_version_after, undo, result, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          op.opId,
+          op.memberId,
+          op.type,
+          op.itemId,
+          op.itemVersionAfter,
+          op.undo && JSON.stringify(op.undo),
+          JSON.stringify(op.result),
+          op.createdAt,
+        );
+    },
+    findOperation(opId: string): Operation | undefined {
+      const row = sql
+        .prepare(
+          `SELECT op_id AS opId, member_id AS memberId, type, item_id AS itemId,
+             item_version_after AS itemVersionAfter, undo, result, created_at AS createdAt
+           FROM operations WHERE op_id = ?`,
+        )
+        .get(opId);
+      if (!row) return undefined;
+      return {
+        ...row,
+        undo: row.undo === null ? null : JSON.parse(row.undo as string),
+        result: JSON.parse(row.result as string),
+      } as Operation;
+    },
+    deleteOperationsBefore(time: number) {
+      sql.prepare('DELETE FROM operations WHERE created_at < ?').run(time);
     },
   };
 }

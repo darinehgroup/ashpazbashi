@@ -9,8 +9,10 @@ import { type Db, openDb } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createLimiter, type Limit, type Limiter } from './limiter.ts';
 import { trustOneProxy } from './proxy.ts';
+import { opsRoutes } from './routes/ops.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
+import { stateRoutes } from './routes/state.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -37,6 +39,8 @@ export type AppOptions = {
 export type AppContext = { db: Db; clock: Clock; limiter: Limiter; https: boolean };
 
 const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
+const DAY = 24 * 60 * 60 * 1000;
+const KEEP_OPERATIONS_MS = 30 * DAY;
 const WEB_DIR = join(import.meta.dirname, '../dist/web');
 
 // Route patterns that work without a session. Every other /api route answers 401.
@@ -96,7 +100,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   app.decorateRequest('session', null);
   app.addHook('onRequest', async (_request, reply) => setSecurityHeaders(reply));
-  app.addHook('onClose', async () => db.close());
+  app.addHook('onClose', async () => {
+    clearInterval(cleaning);
+    db.close();
+  });
   app.setErrorHandler<FastifyError | HttpError>(sendError);
   app.setNotFoundHandler(notFound);
 
@@ -112,6 +119,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       });
       sessionRoutes(api, ctx);
       setupRoutes(api, ctx);
+      stateRoutes(api, ctx);
+      opsRoutes(api, ctx);
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.
       api.all('/', notFound);
       api.all('/*', notFound);
@@ -133,6 +142,20 @@ export function buildApp(options: AppOptions): FastifyInstance {
       reply.code(503).type('text/plain; charset=utf-8').send('ابتدا npm run build را اجرا کنید'),
     );
   }
+
+  function deleteOldOperations() {
+    try {
+      db.deleteOperationsBefore(clock.now() - KEEP_OPERATIONS_MS);
+    } catch (error) {
+      // The next round tries again; this must never stop the server.
+      app.log.error(error);
+    }
+  }
+  let cleaning: NodeJS.Timeout | undefined;
+  app.addHook('onListen', () => {
+    deleteOldOperations();
+    cleaning = setInterval(deleteOldOperations, DAY).unref();
+  });
 
   // Only once we listen: a new code ends the old one, and a start that fails because the port is
   // taken must not end the code of the server that is running there.
