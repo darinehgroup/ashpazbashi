@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { type AddressInfo, createServer } from 'node:net';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
 
@@ -35,7 +35,7 @@ async function startProgram(t: TestContext) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   const ownerCode = () => {
-    const output = execFileSync(process.execPath, ['server/cli/owner-code.ts'], { cwd: ROOT, env, encoding: 'utf8' });
+    const output = execFileSync('npm', ['run', 'owner-code'], { cwd: ROOT, env, encoding: 'utf8' });
     return output.match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/)![0];
   };
   return { url, link: stdout.match(/http\S+\/#\/setup\/\S+/)![0], ownerCode };
@@ -43,7 +43,10 @@ async function startProgram(t: TestContext) {
 
 /** A new profile of the browser: nothing stored, nobody signed in. */
 async function freshBrowser(browser: Browser, problems: string[], width = 390) {
-  const context = await browser.newContext({ viewport: { width, height: 844 } });
+  return newPage(await browser.newContext({ viewport: { width, height: 844 } }), problems);
+}
+
+async function newPage(context: BrowserContext, problems: string[]) {
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (error) => problems.push(error.message));
@@ -83,14 +86,14 @@ async function noSidewaysScroll(page: Page, where: string) {
   assert.equal(extra, 0, `horizontal scroll: ${where}`);
 }
 
-async function tabTo(page: Page, name: string) {
+async function tabTo(page: Page, name: string | RegExp) {
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => {
       const element = document.activeElement as HTMLInputElement;
       return (element.ariaLabel ?? element.labels?.[0]?.textContent ?? element.textContent ?? '').trim();
     });
-    if (focused === name) return;
+    if (typeof name === 'string' ? focused === name : name.test(focused)) return;
   }
   assert.fail(`Tab never reached "${name}"`);
 }
@@ -140,8 +143,9 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   // 2: opening consumes nothing; then علی joins and sees the same list.
   await b.goto(first);
   await nameBox(b).waitFor();
+  // The same browser opens it again, with whatever the first look has left there.
   await b.close();
-  const b2 = await freshBrowser(browser, problems);
+  const b2 = await newPage(b.context(), problems);
   await b2.goto(first);
   await heading(b2, 'به سبد خانه خوش آمدید').waitFor();
   await nameBox(b2).fill('علی');
@@ -188,11 +192,17 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await c.getByText('این نام در خانه هست').waitFor();
   assert.equal(await nameBox(c).inputValue(), 'مریم');
   assert.equal(await nameBox(c).getAttribute('aria-invalid'), 'true');
+  const field = (await nameBox(c).boundingBox())!;
+  const message = (await c.getByText('این نام در خانه هست').boundingBox())!;
+  assert.ok(message.y >= field.y + field.height, 'the message is under the field');
+  assert.ok(message.y - field.y - field.height < 24, 'the message is right at the field');
   await nameBox(c).fill('سارا');
   await joinButton(c).click();
   await heading(c, 'خرید').waitFor();
 
   // 6: an ordinary member has no button to manage anything.
+  await open(b2, 'بیشتر');
+  assert.equal(await b2.getByRole('main').getByText(/ساختن پیوند|حذف/).count(), 0);
   await open(b2, 'بیشتر', 'اعضا و دعوت');
   await members(b2).filter({ hasText: 'سارا' }).waitFor();
   assert.equal(await members(b2).count(), 3);
@@ -227,6 +237,8 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await codeBox(e).fill(code);
   await enter(e).click();
   await e.getByText('این کد قبلاً استفاده شده است. کد تازه بگیرید.').waitFor();
+  await e.reload();
+  await codeBox(e).waitFor();
 
   // The admin's code for another member names them all the way.
   // Others' joining shows on the next load; live updates are the next step.
@@ -339,10 +351,28 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   await admin.reload();
   await members(admin).filter({ hasText: '<b>علی</b>' }).waitFor();
   assert.equal(await admin.locator('.member b').count(), 0);
+  // With another member, a link and an open invite the page has all its buttons.
+  await tabTo(admin, 'ساختن پیوند دعوت');
+  await admin.keyboard.press('Enter');
+  await link(admin).waitFor();
+  await invites(admin).waitFor();
+  for (const width of [320, 390, 1280]) {
+    await admin.setViewportSize({ width, height: 844 });
+    await noSidewaysScroll(admin, `members with everything at ${width}`);
+  }
+  await admin.setViewportSize({ width: 320, height: 844 });
+  await tabTo(admin, /^لغو دعوت ساخته‌شده/);
+  await admin.keyboard.press('Enter');
+  await dialog(admin).waitFor();
+  await noSidewaysScroll(admin, 'cancelling an invite at 320');
+  await tabTo(admin, 'لغو دعوت');
+  await admin.keyboard.press('Enter');
+  await admin.getByText('دعوت بازی نیست').waitFor();
   await open(admin, 'بیشتر', 'وصل کردن دستگاه دیگر');
   await tabTo(admin, 'گرفتن کد');
   await admin.keyboard.press('Enter');
   await admin.getByRole('timer').waitFor();
+  assert.match((await admin.locator('.code-display > span[aria-hidden]').allTextContents()).join(''), /^[A-Z2-9]{12}$/);
   for (const width of [320, 390, 1280]) {
     await admin.setViewportSize({ width, height: 844 });
     await noSidewaysScroll(admin, `device code at ${width}`);
@@ -367,6 +397,17 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   await noSidewaysScroll(second, 'code entry at 320');
   await second.keyboard.press('Enter');
   await heading(second, 'خرید').waitFor();
+
+  // Removing a member, by keyboard too.
+  await admin.setViewportSize({ width: 320, height: 844 });
+  await open(admin, 'بیشتر', 'اعضا و دعوت');
+  await tabTo(admin, 'حذف <b>علی</b> از خانه');
+  await admin.keyboard.press('Enter');
+  await dialog(admin).waitFor();
+  await tabTo(admin, 'حذف از خانه');
+  await admin.keyboard.press('Enter');
+  await dialog(admin).waitFor({ state: 'detached' });
+  assert.equal(await members(admin).count(), 1);
 
   assert.deepEqual(problems, []);
 });
