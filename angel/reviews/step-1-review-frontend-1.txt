@@ -1,0 +1,12 @@
+2 found, by gemini-4-neon.
+All Step 1 tests pass and the interface meets the layout, accessibility, CSP, and setup/shell requirements, with two minor state-sync bugs in Toast focus reset and Setup-to-App home-existence propagation.
+
+1. Toast stops auto-dismissing permanently when a focused action toast is replaced or cleared (minor)
+   web/src/components/Toast.tsx:10
+   Proof: In tests/gallery built with Vite and opened in headless Helium with page.clock.install(): click 'با کنش', focus the 'برگردان' button (setting focused=true), then trigger 'ساده' via JS click() without blurring first (simulating an async replacement, e.g. Step 2 replacing an optimistic 'شیر خریده شد' + 'برگردان' toast with 'قبلاً توسط علی خریده شد'). Because unmounting the focused <button> does not fire onBlur, focused remains true; after await page.clock.runFor(60_000), page.locator('.toast').count() is still 1 with text 'پیام ساده' instead of dismissing after 5000 ms, and no subsequent non-action toast can ever dismiss.
+   Suggested: Reset focused to false when message becomes null or has no action, e.g. add useEffect(() => { if (!message?.action) setFocused(false); }, [message]); (or check toastRef.current?.contains(document.activeElement) on message change).
+
+2. App retains stale home='none' state after Setup learns the home already exists (minor)
+   web/src/App.tsx:86
+   Proof: With a fresh server (no home yet) in headless Helium: open server.url (h1 is 'این خانه هنوز راه‌اندازی نشده است.'), navigate in the same tab via location.hash = '#/setup/<validCode>' so the setup form opens, create the home from another client via POST /api/setup (HTTP 200), then submit the form in the first tab (Setup shows 'این خانه قبلاً ساخته شده است'). Calling page.goBack() returns to '/' where SignedOut still displays 'این خانه هنوز راه‌اندازی نشده است.' because App never updated session.home from 'none' to 'exists'.
+   Suggested: Pass an onHomeExists callback from App.tsx to Setup.tsx that calls change({ kind: 'out', home: 'exists', loggedOut: false }), and invoke it whenever Setup enters the 'built' phase.
