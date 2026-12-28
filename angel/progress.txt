@@ -475,3 +475,5 @@ Backend and logic:
 - نصب روی آیفون
 - Safari و Firefox
 
+Step 7 is done. End-to-end tests: npm run test:e2e
+
