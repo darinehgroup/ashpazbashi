@@ -25,7 +25,20 @@ export function NewsPart({ id, icon, title, headingRef, toggle, className = '', 
         {toggle && (
           <label className="news-toggle">
             <span aria-hidden="true">{toggle.checked ? 'روشن' : 'خاموش'}</span>
-            <input {...toggle} id={switchId} className="news-switch" type="checkbox" role="switch" aria-label={title} />
+            <input
+              {...toggle}
+              id={switchId}
+              className="news-switch"
+              type="checkbox"
+              role="switch"
+              aria-label={title}
+              // A checkbox answers to Space only; a switch to Enter as well.
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                if (!event.repeat) event.currentTarget.click();
+              }}
+            />
           </label>
         )}
       </div>

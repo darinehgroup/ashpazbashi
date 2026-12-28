@@ -4,7 +4,9 @@ import type { Notifications, TestResult } from '../../../core/api.ts';
 import { NEEDS_NET } from '../actions.tsx';
 import { call, SMS_TIMEOUT_MS } from '../api.ts';
 import {
+  checkNumber,
   CODE_LENGTH,
+  codeProblem,
   countdown,
   digitsOnly,
   pastedCode,
@@ -204,10 +206,11 @@ function showPersian(input: HTMLInputElement) {
   input.setSelectionRange(selectionStart, selectionEnd);
 }
 
-function NumberForm({ sms, input, explain }: Common & { sms: Sms; input: Ref<HTMLInputElement> }) {
+function NumberForm({ sms, input, explain }: Common & { sms: Sms; input: RefObject<HTMLInputElement | null> }) {
   const limited = sms.limit !== null && Date.now() < sms.limit.until;
-  useTicking(limited);
   const back = sms.canReturn();
+  // The way back ends with time too, and the button must say so.
+  useTicking(limited || back);
   const unknown = sms.sendError?.kind === 'unknown';
   const sending = sms.busy === 'send' || sms.busy === 'check';
 
@@ -216,7 +219,10 @@ function NumberForm({ sms, input, explain }: Common & { sms: Sms; input: Ref<HTM
     if (explain) return explain();
     // Enter must not send a second SMS while it is not known what became of the first.
     if (unknown) return sms.check();
-    if (limited && !back) return;
+    if (back) return sms.goBack();
+    if (limited) return;
+    // Here and not when the message changes: it may be the same as at the last try.
+    if ('error' in checkNumber(sms.draft)) input.current?.focus();
     sms.send();
   }
 
@@ -258,10 +264,10 @@ function NumberForm({ sms, input, explain }: Common & { sms: Sms; input: Ref<HTM
       >
         {sms.busy === 'send'
           ? 'در حال فرستادن کد…'
-          : back
-            ? 'برگشتن به کد'
-            : unknown
-              ? 'بررسی دوباره'
+          : unknown
+            ? 'بررسی دوباره'
+            : back
+              ? 'برگشتن به کد'
               : sms.sendError
                 ? 'تلاش دوباره'
                 : 'فرستادن کد'}
@@ -287,7 +293,10 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
   const canResend = now >= nextAt;
   useTicking(!ended || !canResend);
   const left = secondsLeft(pending.expiresAt, now);
-  const resending = sms.busy === 'resend';
+  // After a lost answer, looking takes the place of asking: a second request could cost a second SMS.
+  const unknown = sms.sendError?.kind === 'unknown';
+  const resending = sms.busy === 'resend' || sms.busy === 'check';
+  const resendOff = !unknown && !canResend;
 
   const [said, setSaid] = useState('');
   const fresh = useRef<HTMLButtonElement>(null);
@@ -303,10 +312,16 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
     else if (!ended && !canResend) setSaid('');
   }, [ended, canResend]);
 
-  const resend = () => (explain ? explain() : sms.resend());
+  const resend = () => (explain ? explain() : unknown ? sms.check() : sms.resend());
+
+  const failure = sms.sendError && (
+    <p className="news-error" role="alert">
+      {sms.sendError.text}
+    </p>
+  );
 
   /** Why no new code can be asked for yet. */
-  const wait = !canResend && (
+  const wait = resendOff && (
     <span className="news-small" id="sms-wait" role={limited && sms.limit!.text ? 'alert' : undefined}>
       {(limited && sms.limit!.text) || `${fa(secondsLeft(nextAt, now))} ثانیه‌ی دیگر`}
     </span>
@@ -342,17 +357,18 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
           <p className="news-error" role={pending.ended ? 'alert' : undefined}>
             {ended}
           </p>
+          {failure}
           <Button
             ref={fresh}
             variant="primary"
             className="news-main"
             busy={resending}
-            inactive={!canResend}
+            inactive={resendOff}
             offline={explain}
-            aria-describedby={canResend ? undefined : 'sms-wait'}
+            aria-describedby={resendOff ? 'sms-wait' : undefined}
             onClick={resend}
           >
-            {resending ? 'در حال فرستادن…' : 'کد تازه بگیرید'}
+            {unknown ? 'بررسی دوباره' : resending ? 'در حال فرستادن…' : 'کد تازه بگیرید'}
           </Button>
           {wait}
         </>
@@ -363,6 +379,8 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
           onSubmit={(event) => {
             event.preventDefault();
             if (explain) return explain();
+            // The field gets the focus at every try, also when the message stays the same.
+            if (codeProblem(sms.code)) input.current?.focus();
             sms.verify();
           }}
         >
@@ -385,6 +403,8 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
         </form>
       )}
 
+      {!ended && failure}
+
       <div className="sms-links">
         {!ended && (
           <div>
@@ -392,12 +412,12 @@ function CodeForm({ sms, pending, input, explain }: CodeProps) {
               variant="quiet"
               className="sms-link"
               busy={resending}
-              inactive={!canResend}
+              inactive={resendOff}
               offline={explain}
-              aria-describedby={canResend ? undefined : 'sms-wait'}
+              aria-describedby={resendOff ? 'sms-wait' : undefined}
               onClick={resend}
             >
-              {resending ? 'در حال فرستادن…' : 'فرستادن دوباره'}
+              {unknown ? 'بررسی دوباره' : resending ? 'در حال فرستادن…' : 'فرستادن دوباره'}
             </Button>
             {wait}
           </div>
@@ -541,8 +561,14 @@ function Verified({ news, settings, off, explain, onToast, onDeleted }: Verified
   const sending = useRef(false);
   const testButton = useRef<HTMLButtonElement>(null);
   const guide = useRef<HTMLHeadingElement>(null);
-  useTicking(test.step === 'limited');
-  const limited = test.step === 'limited' && Date.now() < test.until;
+  const limited = test.step === 'limited';
+
+  // The limit goes, and its message with it, when its time has passed.
+  useEffect(() => {
+    if (test.step !== 'limited') return;
+    const timer = setTimeout(() => setTest({ step: 'ready' }), test.until - Date.now());
+    return () => clearTimeout(timer);
+  }, [test]);
 
   useEffect(() => {
     if (!on) setTest({ step: 'ready' });

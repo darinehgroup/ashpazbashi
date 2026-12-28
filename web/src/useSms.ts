@@ -68,6 +68,7 @@ export function useSms(news: News, onVerified: () => void) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
   const [numberError, setNumberError] = useState<string | null>(null);
+  /** What became of the last request for a code, from either form. */
   const [sendError, setSendError] = useState<SendError | null>(null);
   const [limit, setLimit] = useState<Limit | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -122,6 +123,14 @@ export function useSms(news: News, onVerified: () => void) {
     setSent((count) => count + 1);
   }
 
+  /**
+   * A refusal because SMS has been taken out of the settings while this page was open: the settings are
+   * read again, and the part shows that. False when they could not be read, or say otherwise.
+   */
+  async function goneFromServer({ error }: Failure): Promise<boolean> {
+    return error === 'sms_not_configured' && (await news.reread())?.smsConfigured === false;
+  }
+
   /** A new code for the number; "from" is the step the request was made in. */
   const ask = (phone: string, from: 'number' | 'code') =>
     run(from === 'number' ? 'send' : 'resend', async () => {
@@ -153,12 +162,12 @@ export function useSms(news: News, onVerified: () => void) {
       }
       if (lost(failure)) {
         unanswered.current = { phone, at };
-        return from === 'number' ? setSendError({ kind: 'unknown', text: UNKNOWN }) : setCodeError(UNKNOWN);
+        return setSendError({ kind: 'unknown', text: UNKNOWN });
       }
-      if (failure.status === 400) return setNumberError(failure.message);
-      // The service was taken out of the settings while this page was open.
-      if (failure.error === 'sms_not_configured') return void (await news.reread());
-      return from === 'number' ? setSendError({ kind: 'failed', text: failure.message }) : setCodeError(failure.message);
+      // Only the form of the number has a field to put this under.
+      if (failure.status === 400 && from === 'number') return setNumberError(failure.message);
+      if (await goneFromServer(failure)) return;
+      setSendError({ kind: 'failed', text: failure.message });
     });
 
   return {
@@ -191,14 +200,19 @@ export function useSms(news: News, onVerified: () => void) {
       if (running.current) return;
       const checked = checkNumber(draft);
       if ('error' in checked) return setNumberError(checked.error);
-      // Back to a code that still works for this very number: no second SMS, no cost.
-      if (this.canReturn()) {
-        setChanging(false);
-        return setSent((count) => count + 1);
-      }
       void ask(checked.phone, 'number');
     },
 
+    /**
+     * Back to a code that still works, without any request. Apart from send(), so that a button that
+     * says "back" can never cost an SMS, however old its label is.
+     */
+    goBack() {
+      setChanging(false);
+      setSent((count) => count + 1);
+    },
+
+    /** Whether the number in the field is the one whose code still works, and no new one can be asked for. */
     canReturn(now = Date.now()) {
       const checked = checkNumber(draft);
       if (!pending || pending.ended || !('phone' in checked) || checked.phone !== pending.phone) return false;
@@ -216,7 +230,8 @@ export function useSms(news: News, onVerified: () => void) {
     change() {
       if (pending?.phone) setDraft(persianDigits(pending.phone));
       setChanging(true);
-      setSendError(null);
+      // An SMS that may be on its way can still be looked for from the other form.
+      setSendError((old) => (old?.kind === 'unknown' ? old : null));
       setNumberError(null);
       setCodeError(null);
       setResent(false);
@@ -256,10 +271,15 @@ export function useSms(news: News, onVerified: () => void) {
         if (failure.status === 410 || lost(failure)) {
           if ((await news.reread())?.phoneVerified) return onVerified();
         }
-        if (failure.status === 410) return setPending((old) => old && { ...old, ended: failure.message });
+        if (failure.status === 410) {
+          // The server has no code that works: there is none on its way to look for.
+          setSendError(null);
+          return setPending((old) => old && { ...old, ended: failure.message });
+        }
         if (lost(failure)) return setCodeError('کد بررسی نشد. اتصال اینترنت را بررسی کنید.');
+        if (await goneFromServer(failure)) return;
         setCodeError(failure.message);
-        setWrong((count) => count + 1);
+        if (failure.error === 'invalid_code') setWrong((count) => count + 1);
       });
     },
 
