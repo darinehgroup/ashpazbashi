@@ -1,0 +1,7 @@
+1 found, by gemini-4-neon.
+Step 3 backend and logic meet all playbook requirements and pass all 217 typecheck/unit/integration checks, with one minor validation gap allowing member names whose nameKey is empty.
+
+1. Member names with an empty nameKey are accepted (minor)
+   server/members.ts:15
+   Proof: POST /api/join with {"code":"<valid>","name":"\u064e"} (lone Arabic fatha) returns 200 with member {"id":2,"name":"َ","role":"member"} and stores name_key = ""; a subsequent POST /api/join with {"code":"<valid2>","name":"ـ"} (kashida) returns 409 {"error":"name_taken","message":"این نام در خانه هست؛ نام دیگری بنویسید"} because both normalize to "". POST /api/setup with memberName "ـ" likewise returns 200. Unlike isValidItemName in core/normalize.ts, addMember only checks isValidText(name, MEMBER_NAME_MAX) and never checks nameKey(name) !== "".
+   Suggested: Compute key = nameKey(name) before the validation check and reject with 400 invalid_member_name when !isValidText(name, MEMBER_NAME_MAX) || key === ''.
