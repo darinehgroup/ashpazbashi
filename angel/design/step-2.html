@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>خرید — سبد خانه</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
+
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #F6F1E7;
+      --sheet: #FFFDF8;
+      --paper-alt: #EFE9DE;
+      --ink: #2B2622;
+      --ink-secondary: #5F564D;
+      --line: #DDD5C7;
+      --border: #817667;
+      --pen: #1F4E8C;
+      --pen-pressed: #15396B;
+      --on-pen: #FFFFFF;
+      --pen-wash: #E5EDF7;
+      --stock: #2F6B3F;
+      --low: #805200;
+      --empty: #A5361F;
+      --danger: #632D27;
+      --marker: #FBE9A6;
+      --gutter: 1rem;
+      --nav-height: 4.5rem;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --paper: #1E1B18;
+        --sheet: #2A2622;
+        --paper-alt: #35302A;
+        --ink: #F0E9DD;
+        --ink-secondary: #B8AD9E;
+        --line: #494239;
+        --border: #938779;
+        --pen: #9DBDF0;
+        --pen-pressed: #B7CFF4;
+        --on-pen: #172A43;
+        --pen-wash: #283A50;
+        --stock: #8FCB9B;
+        --low: #E8B85A;
+        --empty: #F0907A;
+        --danger: #F2B6AA;
+        --marker: #594A24;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: "Vazirmatn", Tahoma, sans-serif;
+      font-size: 100%;
+      background: var(--paper);
+      color: var(--ink);
+      text-size-adjust: 100%;
+      -webkit-text-size-adjust: 100%;
+      scroll-padding-block: 11rem 7rem;
+    }
+
+    body {
+      margin: 0;
+      min-block-size: 100vh;
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.75;
+    }
+
+    h1, h2, h3, p, ul, li, form {
+      margin: 0;
+      padding: 0;
+    }
+
+    ul {
+      list-style: none;
+    }
+
+    h1, h2, h3, p, label, a, button, summary, span {
+      overflow-wrap: anywhere;
+    }
+
+    button, input, textarea, summary {
+      font: inherit;
+      color: inherit;
+    }
+
+    button, summary, a {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    button, summary {
+      cursor: pointer;
+    }
+
+    button {
+      border: 0;
+      background: none;
+      padding: 0;
+      min-block-size: 2.75rem;
+    }
+
+    a {
+      text-decoration: none;
+      color: var(--pen);
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--pen);
+      outline-offset: 3px;
+      border-radius: 0.375rem;
+    }
+
+    svg {
+      display: block;
+      flex: none;
+    }
+
+    .symbols {
+      position: absolute;
+      inline-size: 0;
+      block-size: 0;
+      overflow: hidden;
+    }
+
+    .icon {
+      inline-size: 1.5rem;
+      block-size: 1.5rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .skip {
+      position: fixed;
+      inset-block-start: 1rem;
+      inset-inline-start: 1rem;
+      z-index: 100;
+      background: var(--sheet);
+      border: 1px solid var(--border);
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      transform: translateY(-180%);
+    }
+
+    .skip:focus {
+      transform: translateY(0);
+    }
+
+    .app {
+      min-block-size: 100vh;
+      min-block-size: 100dvh;
+      padding-block-end:
+        calc(var(--nav-height) + env(safe-area-inset-bottom));
+    }
+
+    .sidebar-brand {
+      display: none;
+    }
+
+    .navigation {
+      position: fixed;
+      z-index: 20;
+      inset-block-end: 0;
+      inset-inline: 0;
+      background: var(--sheet);
+      border-block-start: 1px solid var(--line);
+      padding-block-end: env(safe-area-inset-bottom);
+    }
+
+    .nav-links {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      max-inline-size: 45rem;
+      margin-inline: auto;
+    }
+
+    .nav-link {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 0.125rem;
+      min-inline-size: 0;
+      min-block-size: var(--nav-height);
+      padding: 0.5rem 0.25rem;
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.5rem;
+      border-block-start: 3px solid transparent;
+    }
+
+    .nav-link[aria-current="page"] {
+      color: var(--pen);
+      border-block-start-color: var(--pen);
+      font-weight: 700;
+    }
+
+    .nav-link:focus-visible {
+      outline-offset: -0.375rem;
+    }
+
+    .page {
+      min-inline-size: 0;
+      max-inline-size: 45rem;
+      margin-inline: auto;
+    }
+
+    .page-header {
+      min-block-size: 4rem;
+      padding:
+        calc(0.75rem + env(safe-area-inset-top))
+        var(--gutter)
+        0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      background: var(--sheet);
+      border-block-end: 1px solid var(--line);
+    }
+
+    .page-header h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 2.5rem;
+    }
+
+    .mobile-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--pen);
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .mobile-brand .icon {
+      inline-size: 1.625rem;
+      block-size: 1.625rem;
+    }
+
+    .sheet {
+      background: var(--sheet);
+    }
+
+    .composer {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 10;
+      background: var(--sheet);
+      padding: 1.25rem var(--gutter) 0.375rem;
+      border-block-end: 1px solid var(--line);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 1rem;
+      line-height: 1.75rem;
+      font-weight: 600;
+      margin-block-end: 0.5rem;
+    }
+
+    .compose-line {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: stretch;
+      gap: 0.5rem;
+    }
+
+    input[type="text"],
+    textarea {
+      display: block;
+      min-inline-size: 0;
+      inline-size: 100%;
+      min-block-size: 3.25rem;
+      padding: 0.625rem 1rem;
+      background: var(--sheet);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      font-size: 1rem;
+      line-height: 1.75rem;
+      text-align: start;
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+      color: var(--ink-secondary);
+      opacity: 1;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    .primary,
+    .secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      padding: 0.625rem 1rem;
+      min-block-size: 3.25rem;
+      border-radius: 0.5rem;
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1.875rem;
+      text-align: center;
+      transition:
+        color 100ms,
+        background-color 100ms,
+        border-color 100ms;
+    }
+
+    .primary {
+      background: var(--pen);
+      color: var(--on-pen);
+      border: 1px solid transparent;
+    }
+
+    .primary:active {
+      background: var(--pen-pressed);
+    }
+
+    .secondary {
+      min-block-size: 3rem;
+      color: var(--pen);
+      background: var(--sheet);
+      border: 1px solid var(--border);
+    }
+
+    .secondary:active {
+      background: var(--pen-wash);
+    }
+
+    .add-button {
+      min-inline-size: 6.5rem;
+    }
+
+    summary {
+      list-style: none;
+    }
+
+    summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .details-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      min-block-size: 2.75rem;
+      color: var(--pen);
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.5rem;
+      padding-inline-end: 0.75rem;
+    }
+
+    .details-toggle .icon {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+
+    .extra[open] > .details-toggle .icon {
+      transform: rotate(180deg);
+    }
+
+    .extra-content {
+      display: grid;
+      gap: 1rem;
+      padding-block: 0.25rem 1rem;
+    }
+
+    .tracking {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      min-block-size: 3rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .switch {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-block-size: 2.75rem;
+      font-size: 0.875rem;
+      color: var(--ink-secondary);
+    }
+
+    .switch input {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      margin: 0;
+      flex: none;
+      inline-size: 3rem;
+      block-size: 1.75rem;
+      border: 1px solid var(--border);
+      border-radius: 2rem;
+      background: var(--sheet);
+      cursor: pointer;
+    }
+
+    .switch input::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0.1875rem;
+      inset-inline-end: 0.1875rem;
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
+      border-radius: 50%;
+      background: var(--ink-secondary);
+    }
+
+    .switch input:checked {
+      background: var(--pen);
+      border-color: var(--pen);
+    }
+
+    .switch input:checked::before {
+      inset-inline-end: auto;
+      inset-inline-start: 0.1875rem;
+      background: var(--on-pen);
+    }
+
+    .switch input:checked ~ .off,
+    .switch input:not(:checked) ~ .on {
+      display: none;
+    }
+
+    .tracking-note {
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      margin-block-start: -0.5rem;
+    }
+
+    .extra-content:has(input:checked) .tracking-note {
+      display: none;
+    }
+
+    .composer:has(.extra[open]) {
+      position: static;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      padding: 1.25rem var(--gutter) 0.75rem;
+    }
+
+    .section-heading h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 2.125rem;
+    }
+
+    .section-note {
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      font-weight: 500;
+    }
+
+    .items,
+    .recent-items {
+      padding-inline: var(--gutter);
+    }
+
+    .item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 6.5rem;
+      gap: 0.5rem 1rem;
+      align-items: center;
+      border-block-start: 1px solid var(--line);
+      padding-block: 1rem;
+      min-block-size: 8rem;
+    }
+
+    .item-info {
+      min-inline-size: 0;
+    }
+
+    .item-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 0.75rem;
+    }
+
+    .item h3,
+    .recent-item h3 {
+      font-weight: 700;
+      font-size: 1.125rem;
+      line-height: 2rem;
+    }
+
+    .amount {
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 1rem;
+      line-height: 1.75rem;
+    }
+
+    .note {
+      margin-block-start: 0.125rem;
+      color: var(--ink);
+      font-size: 1rem;
+      line-height: 1.75rem;
+    }
+
+    .stock-state {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+      margin-block-start: 0.25rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.5rem;
+    }
+
+    .stock-state svg {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+
+    .is-empty {
+      color: var(--empty);
+    }
+
+    .is-low {
+      color: var(--low);
+    }
+
+    .added-by,
+    .purchase-info {
+      margin-block-start: 0.25rem;
+      font-weight: 400;
+      font-size: 0.875rem;
+      line-height: 1.5rem;
+      color: var(--ink-secondary);
+    }
+
+    .item-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.125rem;
+      min-inline-size: 0;
+    }
+
+    .buy-button {
+      inline-size: 100%;
+      padding-inline: 0.625rem;
+    }
+
+    .buy-button .icon {
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
+      stroke-width: 2.2;
+    }
+
+    .row-options {
+      position: relative;
+      min-inline-size: 0;
+    }
+
+    .row-options > summary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      min-block-size: 2.75rem;
+      color: var(--pen);
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.5rem;
+      border-radius: 0.375rem;
+    }
+
+    .row-options > summary .icon {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+    }
+
+    .row-options[open] > summary {
+      background: var(--pen-wash);
+    }
+
+    .options-panel {
+      position: absolute;
+      z-index: 15;
+      inset-inline-end: 0;
+      inset-block-start: calc(100% + 0.25rem);
+      inline-size: max-content;
+      max-inline-size: min(16rem, calc(100vw - 3rem));
+      background: var(--sheet);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 0.25rem;
+    }
+
+    .options-panel button {
+      display: block;
+      inline-size: 100%;
+      min-block-size: 3rem;
+      padding: 0.625rem 1rem;
+      color: var(--danger);
+      font-size: 1rem;
+      font-weight: 600;
+      text-align: start;
+    }
+
+    .recent {
+      margin-block-start: 1rem;
+      padding-block-end: 0.5rem;
+    }
+
+    .recent .section-heading {
+      background: var(--paper-alt);
+      border-block: 1px solid var(--line);
+      padding-block: 0.75rem;
+    }
+
+    .recent-item {
+      display: grid;
+      align-items: center;
+      grid-template-columns: minmax(0, 1fr) 6.5rem;
+      gap: 0.75rem 1rem;
+      min-block-size: 5.75rem;
+      padding-block: 1rem;
+    }
+
+    .recent-item + .recent-item {
+      border-block-start: 1px solid var(--line);
+    }
+
+    .recent-item .secondary {
+      padding-inline: 0.5rem;
+      font-size: 1rem;
+    }
+
+    .purchase-info {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 0.375rem;
+    }
+
+    time {
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (hover: hover) {
+      .primary:hover {
+        background: var(--pen-pressed);
+      }
+
+      .secondary:hover,
+      .row-options > summary:hover,
+      .options-panel button:hover,
+      .nav-link:hover {
+        background: var(--pen-wash);
+      }
+
+      .details-toggle:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.25rem;
+      }
+    }
+
+    @media (min-width: 480px) {
+      :root {
+        --gutter: 1.5rem;
+      }
+
+      .compose-line {
+        gap: 0.75rem;
+      }
+
+      .add-button {
+        min-inline-size: 7.5rem;
+      }
+
+      .item,
+      .recent-item {
+        grid-template-columns: minmax(0, 1fr) 7.5rem;
+        column-gap: 1.5rem;
+      }
+
+      .item {
+        padding-block: 1.25rem;
+      }
+    }
+
+    @media (min-width: 600px) {
+      .extra-content {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      }
+
+      .tracking,
+      .tracking-note {
+        grid-column: 1 / -1;
+      }
+
+      .item-title {
+        gap: 0.25rem 1rem;
+      }
+    }
+
+    @media (min-width: 760px) and (max-width: 899px) {
+      .page {
+        padding-block: 1.5rem;
+      }
+
+      .page-header {
+        background: transparent;
+        padding-inline: 0;
+        border-block-end: 0;
+      }
+
+      .sheet {
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+      }
+
+      .composer {
+        border-start-start-radius: 0.75rem;
+        border-start-end-radius: 0.75rem;
+      }
+    }
+
+    @media (min-width: 900px) {
+      :root {
+        --gutter: 1.5rem;
+      }
+
+      .app {
+        display: grid;
+        grid-template-columns: 208px minmax(0, 720px);
+        align-items: start;
+        justify-content: center;
+        gap: 32px;
+        max-inline-size: 1056px;
+        margin-inline: auto;
+        padding: 3rem 2rem;
+      }
+
+      .navigation {
+        position: sticky;
+        inset-block-start: 3rem;
+        inset-block-end: auto;
+        padding: 0;
+        border: 0;
+        background: transparent;
+      }
+
+      .sidebar-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-block-size: 4rem;
+        padding-inline: 0.75rem;
+        margin-block-end: 1.5rem;
+        color: var(--pen);
+        font-size: 1.625rem;
+        font-weight: 700;
+        line-height: 2.625rem;
+      }
+
+      .sidebar-brand .icon {
+        inline-size: 2.25rem;
+        block-size: 2.25rem;
+        stroke-width: 1.6;
+      }
+
+      .nav-links {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+      }
+
+      .nav-link {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 0.875rem;
+        min-block-size: 3.75rem;
+        padding: 0.75rem 1rem;
+        border-block-start: 0;
+        border-inline-start: 3px solid transparent;
+        border-radius: 0.375rem;
+        font-size: 1rem;
+        line-height: 1.75rem;
+      }
+
+      .nav-link[aria-current="page"] {
+        border-inline-start-color: var(--pen);
+        background: var(--pen-wash);
+      }
+
+      .page {
+        inline-size: 100%;
+      }
+
+      .page-header {
+        padding: 0.75rem 0;
+        margin-block-end: 1.5rem;
+        border: 0;
+        background: transparent;
+      }
+
+      .mobile-brand {
+        display: none;
+      }
+
+      .sheet {
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+      }
+
+      .composer {
+        padding-block-start: 1.5rem;
+        padding-block-end: 0.5rem;
+        border-start-start-radius: 0.75rem;
+        border-start-end-radius: 0.75rem;
+      }
+
+      .section-heading {
+        padding-block-start: 1.5rem;
+        padding-block-end: 1rem;
+      }
+
+      .item {
+        min-block-size: 8.5rem;
+      }
+
+      .recent {
+        padding-block-end: 0.75rem;
+      }
+    }
+
+    @media (max-width: 22rem) {
+      .compose-line {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .add-button {
+        inline-size: 100%;
+      }
+
+      .item {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+      }
+
+      .item-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem;
+        align-items: center;
+      }
+
+      .row-options > summary {
+        padding-inline: 0.5rem;
+      }
+
+      .recent-item {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .recent-item .secondary {
+        justify-self: start;
+        min-inline-size: 7rem;
+      }
+
+      .mobile-brand {
+        font-size: 0.875rem;
+      }
+
+      .mobile-brand .icon {
+        inline-size: 1.25rem;
+        block-size: 1.25rem;
+      }
+
+      .composer {
+        position: static;
+      }
+    }
+
+    @media (max-width: 17rem) {
+      .item-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .nav-link {
+        padding-inline: 0.125rem;
+      }
+    }
+
+    @media (max-height: 550px) {
+      .composer {
+        position: static;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .primary,
+      .secondary,
+      .switch input {
+        border: 1px solid ButtonText;
+      }
+
+      .nav-link[aria-current="page"] {
+        outline: 2px solid Highlight;
+        outline-offset: -4px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <svg class="symbols"
+       xmlns="http://www.w3.org/2000/svg"
+       aria-hidden="true">
+
+    <symbol id="basket" viewBox="0 0 24 24">
+      <path d="M3 9.5h18l-2 9a2 2 0 0 1-2 1.5H7a2 2 0 0 1-2-1.5z"/>
+      <path d="M7 9.5 10.5 4M17 9.5 13.5 4"/>
+      <path d="m8.5 13 .7 3.5M12 13v3.5M15.5 13l-.7 3.5"/>
+    </symbol>
+
+    <symbol id="house" viewBox="0 0 24 24">
+      <path d="M3 10.5 12 3l9 7.5"/>
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-7h4v7h4a1 1 0 0 0 1-1V9.5"/>
+    </symbol>
+
+    <symbol id="more" viewBox="0 0 24 24">
+      <circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+      <circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>
+    </symbol>
+
+    <symbol id="check" viewBox="0 0 24 24">
+      <path d="m4.5 12.5 5 5L20 6.5"/>
+    </symbol>
+
+    <symbol id="chevron" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"/>
+    </symbol>
+
+    <symbol id="stock-empty" viewBox="0 0 18 18">
+      <circle cx="9" cy="9" r="7"
+              fill="none" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+
+    <symbol id="stock-low" viewBox="0 0 18 18">
+      <circle cx="9" cy="9" r="7"
+              fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M9 2a7 7 0 0 0 0 14Z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <a class="skip" href="#main">رفتن به محتوای صفحه</a>
+
+  <div class="app">
+    <nav class="navigation" aria-label="بخش‌های سبد خانه">
+      <div class="sidebar-brand">
+        <svg class="icon" aria-hidden="true">
+          <use href="#basket"/>
+        </svg>
+        <span>سبد خانه</span>
+      </div>
+
+      <div class="nav-links">
+        <a class="nav-link" href="#main" aria-current="page">
+          <svg class="icon" aria-hidden="true">
+            <use href="#basket"/>
+          </svg>
+          <span>خرید</span>
+        </a>
+
+        <a class="nav-link" href="#home" aria-disabled="true">
+          <svg class="icon" aria-hidden="true">
+            <use href="#house"/>
+          </svg>
+          <span>خانه</span>
+        </a>
+
+        <a class="nav-link" href="#more" aria-disabled="true">
+          <svg class="icon" aria-hidden="true">
+            <use href="#more"/>
+          </svg>
+          <span>بیشتر</span>
+        </a>
+      </div>
+    </nav>
+
+    <main class="page" id="main" tabindex="-1">
+      <header class="page-header">
+        <h1>خرید</h1>
+        <div class="mobile-brand">
+          <svg class="icon" aria-hidden="true">
+            <use href="#basket"/>
+          </svg>
+          <span>سبد خانه</span>
+        </div>
+      </header>
+
+      <div class="sheet">
+        <section class="composer" aria-labelledby="add-label">
+          <label class="field-label" id="add-label" for="item-name">
+            افزودن به فهرست
+          </label>
+
+          <div class="compose-line">
+            <input id="item-name"
+                   type="text"
+                   dir="auto"
+                   placeholder="چه چیزی لازم است؟"
+                   autocomplete="off"
+                   enterkeyhint="done">
+
+            <button class="primary add-button" type="button">
+              افزودن
+            </button>
+          </div>
+
+          <details class="extra">
+            <summary class="details-toggle">
+              <span>جزئیات</span>
+              <svg class="icon" aria-hidden="true">
+                <use href="#chevron"/>
+              </svg>
+            </summary>
+
+            <div class="extra-content">
+              <div>
+                <label class="field-label" for="amount">مقدار</label>
+                <input id="amount"
+                       type="text"
+                       dir="auto"
+                       placeholder="مثلاً ۲ بطری">
+              </div>
+
+              <div>
+                <label class="field-label" for="note">یادداشت</label>
+                <textarea id="note"
+                          dir="auto"
+                          rows="1"
+                          placeholder="مثلاً کم‌چرب باشد"></textarea>
+              </div>
+
+              <label class="tracking">
+                <span>در خانه پیگیری شود</span>
+                <span class="switch">
+                  <input type="checkbox"
+                         role="switch"
+                         checked
+                         aria-label="در خانه پیگیری شود">
+                  <span class="on" aria-hidden="true">روشن</span>
+                  <span class="off" aria-hidden="true">خاموش</span>
+                </span>
+              </label>
+
+              <p class="tracking-note">
+                این خرید موردی است و در خانه ثبت نمی‌شود.
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <section aria-labelledby="shopping-title">
+          <div class="section-heading">
+            <h2 id="shopping-title">فهرست خرید</h2>
+            <span class="section-note">۴ قلم</span>
+          </div>
+
+          <ul class="items" role="list">
+            <li class="item">
+              <div class="item-info">
+                <div class="item-title">
+                  <h3>شیر</h3>
+                  <span class="amount">۲ بطری</span>
+                </div>
+
+                <p class="note">کم‌چرب باشد</p>
+
+                <div class="stock-state is-empty">
+                  <svg aria-hidden="true" viewBox="0 0 18 18">
+                    <use href="#stock-empty"/>
+                  </svg>
+                  <span>تمام شده</span>
+                </div>
+
+                <p class="added-by"><bdi>مریم</bdi> اضافه کرد</p>
+              </div>
+
+              <div class="item-actions">
+                <button class="primary buy-button"
+                        type="button"
+                        aria-label="خریدم، شیر">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#check"/>
+                  </svg>
+                  <span>خریدم</span>
+                </button>
+
+                <details class="row-options" name="row-menu">
+                  <summary aria-label="گزینه‌های شیر">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#more"/>
+                    </svg>
+                    <span>گزینه‌ها</span>
+                  </summary>
+                  <div class="options-panel">
+                    <button type="button" aria-label="شیر را از فهرست بردار">
+                      از فهرست بردار
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </li>
+
+            <li class="item">
+              <div class="item-info">
+                <div class="item-title">
+                  <h3>نان سنگک</h3>
+                  <span class="amount">۲ عدد</span>
+                </div>
+
+                <p class="added-by"><bdi>علی</bdi> اضافه کرد</p>
+              </div>
+
+              <div class="item-actions">
+                <button class="primary buy-button"
+                        type="button"
+                        aria-label="خریدم، نان سنگک">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#check"/>
+                  </svg>
+                  <span>خریدم</span>
+                </button>
+
+                <details class="row-options" name="row-menu">
+                  <summary aria-label="گزینه‌های نان سنگک">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#more"/>
+                    </svg>
+                    <span>گزینه‌ها</span>
+                  </summary>
+                  <div class="options-panel">
+                    <button type="button"
+                            aria-label="نان سنگک را از فهرست بردار">
+                      از فهرست بردار
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </li>
+
+            <li class="item">
+              <div class="item-info">
+                <div class="item-title">
+                  <h3>رب گوجه‌فرنگی</h3>
+                  <span class="amount">۱ شیشه</span>
+                </div>
+
+                <div class="stock-state is-low">
+                  <svg aria-hidden="true" viewBox="0 0 18 18">
+                    <use href="#stock-low"/>
+                  </svg>
+                  <span>رو به اتمام</span>
+                </div>
+
+                <p class="added-by"><bdi>مریم</bdi> اضافه کرد</p>
+              </div>
+
+              <div class="item-actions">
+                <button class="primary buy-button"
+                        type="button"
+                        aria-label="خریدم، رب گوجه‌فرنگی">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#check"/>
+                  </svg>
+                  <span>خریدم</span>
+                </button>
+
+                <details class="row-options" name="row-menu">
+                  <summary aria-label="گزینه‌های رب گوجه‌فرنگی">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#more"/>
+                    </svg>
+                    <span>گزینه‌ها</span>
+                  </summary>
+                  <div class="options-panel">
+                    <button type="button"
+                            aria-label="رب گوجه‌فرنگی را از فهرست بردار">
+                      از فهرست بردار
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </li>
+
+            <li class="item">
+              <div class="item-info">
+                <div class="item-title">
+                  <h3>دستمال کاغذی</h3>
+                </div>
+
+                <p class="amount">بسته‌ی ۱۰ تایی</p>
+                <p class="added-by"><bdi>سارا</bdi> اضافه کرد</p>
+              </div>
+
+              <div class="item-actions">
+                <button class="primary buy-button"
+                        type="button"
+                        aria-label="خریدم، دستمال کاغذی">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#check"/>
+                  </svg>
+                  <span>خریدم</span>
+                </button>
+
+                <details class="row-options" name="row-menu">
+                  <summary aria-label="گزینه‌های دستمال کاغذی">
+                    <svg class="icon" aria-hidden="true">
+                      <use href="#more"/>
+                    </svg>
+                    <span>گزینه‌ها</span>
+                  </summary>
+                  <div class="options-panel">
+                    <button type="button"
+                            aria-label="دستمال کاغذی را از فهرست بردار">
+                      از فهرست بردار
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="recent" aria-labelledby="recent-title">
+          <div class="section-heading">
+            <h2 id="recent-title">خریدهای اخیر</h2>
+            <span class="section-note">۲۴ ساعت گذشته</span>
+          </div>
+
+          <ul class="recent-items" role="list">
+            <li class="recent-item">
+              <div>
+                <h3>ماست</h3>
+                <p class="purchase-info">
+                  <bdi>علی</bdi>
+                  <span aria-hidden="true">·</span>
+                  <time datetime="2026-12-28T14:25:00+03:30">
+                    امروز، <bdi dir="ltr">۱۴:۲۵</bdi>
+                  </time>
+                </p>
+              </div>
+
+              <button class="secondary"
+                      type="button"
+                      aria-label="خرید ماست را برگردان">
+                برگردان
+              </button>
+            </li>
+
+            <li class="recent-item">
+              <div>
+                <h3>تخم‌مرغ</h3>
+                <p class="purchase-info">
+                  <bdi>مریم</bdi>
+                  <span aria-hidden="true">·</span>
+                  <time datetime="2026-12-28T13:40:00+03:30">
+                    امروز، <bdi dir="ltr">۱۳:۴۰</bdi>
+                  </time>
+                </p>
+              </div>
+
+              <button class="secondary"
+                      type="button"
+                      aria-label="خرید تخم‌مرغ را برگردان">
+                برگردان
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
