@@ -1,0 +1,17 @@
+3 found, by gemini-4-neon.
+The Step 2 interface passes all 133 unit, 55 integration, and 46 E2E tests and meets the screen and accessibility requirements, with one serious race condition where undoing an in-flight already_bought purchase voids the other member's purchase, plus two minor issues around buy-retry undo and RTL row-menu horizontal clipping.
+
+1. Undoing an in-flight buy that resolves as already_bought voids the other member's purchase (serious)
+   web/src/store.ts:223
+   Proof: Reproduced end-to-end against buildApp + Helium and via createStore: Ali (member_id=2) buys 'شیر' (purchase id=1); Maryam (member_id=1) with a stale shopping list clicks 'خریدم، شیر' and immediately clicks 'برگردان' on the optimistic toast while POST /api/ops (type: 'buy') is still in flight. The server answers {status: 'already_bought', by: 'علی', purchase: {id: 1, buyerId: 2, ...}}, but line 223 maps Maryam's temporary purchase id (-1) to outcome.result.purchase.id without checking outcome.result.status === 'bought'. The queued undoBuy then sends {"type":"undoBuy","purchaseId":1}, leaving Ali's purchase voided in SQLite ({"id":1,"buyer_id":2,"voided_at":...,"voided_by":1}), putting 'شیر' back on the list ({"wanted":1,"stock":"out"}), and showing Maryam 'خرید شیر برگردانده شد' instead of 'قبلاً توسط علی خریده شد'.
+   Suggested: Only record purchaseIds and boughtStates when outcome.kind === 'done' && outcome.result.status === 'bought' && outcome.result.purchase.
+
+2. Undoing a retried buy while the retry is in flight is silently dropped (minor)
+   web/src/store.ts:115
+   Proof: Reproduced via createStore: enqueue {type: 'buy', item: milk}, reject the fetch to get a failed outcome, call outcome.retry() (which optimistically adds the temporary purchase {id: -1} to recentPurchases), and call store.send({type: 'undoBuy', purchase: shownPurchase}) before the retry finishes. When the server responds {status: 'bought', purchase: {id: 55, ...}}, retry() calls enqueue(entry) directly and bypasses the .then() wrapper in case 'buy' (lines 222-228) that populates purchaseIds, so undoBuy resolves with {"kind":"dropped"} without ever posting undoBuy to /api/ops or showing an error.
+   Suggested: Move the purchaseIds and boughtStates update into perform() (or an onDone callback on Entry) so both the initial buy attempt and any retry() map the temporary purchase id when result.status === 'bought'.
+
+3. Home row options menu clips past the right edge of the viewport when its title wraps (minor)
+   web/src/components/rows.tsx:25
+   Proof: Reproduced in Helium on the 'خانه' tab after adding 'شیر' and clicking 'گزینه‌های شیر': when .home-title wraps .row-menu onto the next line at the inline-start (right) edge in RTL, .row-menu-panel (web/src/styles.css:1383) still uses inset-inline-end: 0 and expands rightward past the viewport, where RTL cannot scroll. Measured bounding boxes: at 560px width (16px font) vw=560, panelRight=572 (also clips at 580px -> 592 and 600px -> 612); at 320px width with 24px root font size vw=320, panelRight=356 and the 'از خانه بردار' text range itself reaches right=335.
+   Suggested: In RowMenu's useLayoutEffect (web/src/components/rows.tsx) check horizontal overflow alongside the vertical check and apply a class with inset-inline-start: 0; inset-inline-end: auto when panel.getBoundingClientRect().right > window.innerWidth (or give .home-title .row-menu margin-inline-start: auto so it stays at inline-end when wrapped).
