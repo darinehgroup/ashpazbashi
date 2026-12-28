@@ -3,12 +3,12 @@ import type { Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { BrandMark } from '../components/icons.tsx';
 import { Dots } from '../components/Waiting.tsx';
-import { useOnline, useTitle } from '../hooks.ts';
+import { useCut, useTitle } from '../hooks.ts';
 
 /** Shown only while the app cannot yet tell where to go. */
 export function Loading({ failure, onRetry }: { failure: Failure | null; onRetry(): void }) {
   const [slow, setSlow] = useState(false);
-  const online = useOnline();
+  const online = useCut() !== 'device';
   useTitle();
 
   useEffect(() => {

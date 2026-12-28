@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Invite, Invites, Member, NewInvite, State } from '../../../core/api.ts';
+import { NEEDS_NET } from '../actions.tsx';
 import { call, type Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
@@ -12,7 +13,7 @@ import { Notice } from '../components/Notice.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
 import { Dots } from '../components/Waiting.tsx';
 import { createdLabel, dayLabel, leftLabel, timeLabel } from '../format.ts';
-import { useLeaveGuard } from '../hooks.ts';
+import { useCut, useLeaveGuard } from '../hooks.ts';
 import { memberCodePath } from '../route.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -76,6 +77,8 @@ function Managed(props: Props & { state: State; members: Member[] }) {
   const { state, members, onReload, onRemoved, onToast, now, wide, titleSlot, from } = props;
   const { timezone, name: homeName } = state.home;
   const invites = useInvites(state.rev);
+  const off = useCut() !== null;
+  const explain = off ? () => onToast({ text: NEEDS_NET }) : undefined;
   const [link, setLink] = useState<NewInvite | null>(null);
   /** Copied, sent or over: closing loses nothing that is still wanted. */
   const [spent, setSpent] = useState(false);
@@ -105,7 +108,6 @@ function Managed(props: Props & { state: State; members: Member[] }) {
 
   async function create() {
     if (creating) return;
-    if (!navigator.onLine) return setCreateError('برای ساختن پیوند دعوت به اینترنت وصل شوید.');
     setCreating(true);
     setCreateError('');
     const result = await call<NewInvite>('/api/invites', {});
@@ -182,7 +184,14 @@ function Managed(props: Props & { state: State; members: Member[] }) {
   }
 
   const createArea = !link && (
-    <Button variant="primary" className="invite-create" ref={createButton} busy={creating} onClick={create}>
+    <Button
+      variant="primary"
+      className="invite-create"
+      ref={createButton}
+      busy={creating}
+      offline={explain}
+      onClick={create}
+    >
       {creating ? 'در حال ساختن پیوند…' : 'ساختن پیوند دعوت'}
     </Button>
   );
@@ -214,6 +223,7 @@ function Managed(props: Props & { state: State; members: Member[] }) {
         members={members}
         me={state.me}
         from={from}
+        offline={explain}
         onRemove={(member, button) => {
           opener.current = button;
           setQuestion({ kind: 'remove', member, busy: false, error: '', uncertain: false });
@@ -224,6 +234,7 @@ function Managed(props: Props & { state: State; members: Member[] }) {
         invites={invites}
         now={now}
         timeZone={timezone}
+        offline={explain}
         onRevoke={(invite, button) => {
           opener.current = button;
           setQuestion({ kind: 'revoke', invite, busy: false, error: '' });
@@ -258,6 +269,7 @@ function Managed(props: Props & { state: State; members: Member[] }) {
           busyLabel="در حال لغو…"
           busy={question.busy}
           error={question.error}
+          offline={off}
           opener={opener}
           onSafe={() => setQuestion(null)}
           onConfirm={revoke}
@@ -285,6 +297,7 @@ function Managed(props: Props & { state: State; members: Member[] }) {
           busyLabel="در حال حذف…"
           busy={question.busy}
           error={question.error}
+          offline={off}
           opener={opener}
           onSafe={() => setQuestion(null)}
           onConfirm={remove}
@@ -300,9 +313,11 @@ type ListProps = {
   from: number | null;
   /** Given only to the admin; without it there are no actions at all. */
   onRemove?(member: Member, button: HTMLElement): void;
+  /** Set without a connection: the actions look so, and only say why. */
+  offline?: (() => void) | undefined;
 };
 
-function MemberList({ members, me, from, onRemove }: ListProps) {
+function MemberList({ members, me, from, onRemove, offline }: ListProps) {
   const fresh = useNewIds(members);
   const list = useRef<HTMLUListElement>(null);
 
@@ -327,19 +342,26 @@ function MemberList({ members, me, from, onRemove }: ListProps) {
             {onRemove && member.id !== me.id && (
               <div className="member-actions">
                 <a
-                  className="text-action"
+                  className={offline ? 'text-action is-off' : 'text-action'}
                   href={memberCodePath(member.id)}
                   data-code={member.id}
                   aria-label={`کد ورود برای دستگاه تازه برای ${member.name}`}
+                  aria-disabled={offline ? true : undefined}
+                  onClick={(event) => {
+                    if (!offline) return;
+                    event.preventDefault();
+                    offline();
+                  }}
                 >
                   کد ورود برای دستگاه تازه
                 </a>
                 <button
                   type="button"
-                  className="text-action text-danger"
+                  className={offline ? 'text-action text-danger is-off' : 'text-action text-danger'}
                   aria-label={`حذف ${member.name} از خانه`}
                   aria-haspopup="dialog"
-                  onClick={(event) => onRemove(member, event.currentTarget)}
+                  aria-disabled={offline ? true : undefined}
+                  onClick={(event) => (offline ? offline() : onRemove(member, event.currentTarget))}
                 >
                   حذف از خانه
                 </button>
@@ -413,9 +435,10 @@ type InviteListProps = {
   now(): number;
   timeZone: string;
   onRevoke(invite: Invite, button: HTMLElement): void;
+  offline?: (() => void) | undefined;
 };
 
-function InviteList({ invites, now, timeZone, onRevoke }: InviteListProps) {
+function InviteList({ invites, now, timeZone, onRevoke, offline }: InviteListProps) {
   // Redrawn now and then, so the time left stays right and an invite leaves when it is over.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -481,6 +504,7 @@ function InviteList({ invites, now, timeZone, onRevoke }: InviteListProps) {
                   data-revoke={invite.id}
                   aria-label={`لغو دعوت ساخته‌شده ${made}`}
                   aria-haspopup="dialog"
+                  offline={offline}
                   onClick={(event) => onRevoke(invite, event.currentTarget)}
                 >
                   لغو

@@ -61,19 +61,17 @@ test('a change shows at once, goes away when it fails, and is retried with the s
   await store.load();
   const shown = () => store.getSnapshot().state!;
 
-  const first = store.send({ type: 'buy', item: milk });
+  const first = store.send({ type: 'setStock', item: milk, stock: 'have' });
   assert.equal(shown().items[0]!.wanted, false);
-  assert.equal(shown().recentPurchases.length, 1);
 
   await server.fail();
   const outcome = (await first.done) as Extract<Outcome, { kind: 'failed' }>;
   assert.equal(outcome.kind, 'failed');
   assert.equal(shown().items[0]!.wanted, true);
-  assert.equal(shown().recentPurchases.length, 0);
 
   const again = outcome.retry();
   assert.equal(shown().items[0]!.wanted, false);
-  await server.answer({ status: 'bought' });
+  await server.answer({ status: 'changed' });
   await again.done;
   assert.equal(server.sent.length, 2);
   assert.deepEqual(server.sent[1], server.sent[0]);
@@ -174,19 +172,19 @@ test('a buy of the same member from another device can be undone', async (t) => 
   assert.equal(server.sent[1]?.purchaseId, 9);
 });
 
-test('a retried buy can be undone while it is on its way', async (t) => {
+test('a buy that waited for a connection can be undone while it is on its way', async (t) => {
   const server = fakeServer(t, state([milk]));
   const store = createStore(() => 1000);
   await store.load();
-  const first = store.send({ type: 'buy', item: milk });
+  const bought = store.send({ type: 'buy', item: milk });
   await server.fail();
-  const outcome = (await first.done) as Extract<Outcome, { kind: 'failed' }>;
-  const again = outcome.retry();
+  await ticks();
+  store.flush();
   const shown = store.getSnapshot().state!.recentPurchases[0]!;
   const undone = store.send({ type: 'undoBuy', purchase: shown });
   const purchase = { id: 55, itemId: 1, itemName: 'شیر', buyerId: 1, boughtAt: 1000, quantity: '' };
   await server.answer({ status: 'bought', purchase });
-  await again.done;
+  await bought.done;
   await ticks();
   assert.equal(server.sent.length, 3, 'the undo is sent');
   assert.equal(server.sent[2]!.purchaseId, 55);

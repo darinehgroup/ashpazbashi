@@ -43,7 +43,7 @@ async function startProgram(t: TestContext) {
 
 /** A new profile of the browser: nothing stored, nobody signed in. */
 async function freshBrowser(browser: Browser, problems: string[], width = 390) {
-  return newPage(await browser.newContext({ viewport: { width, height: 844 } }), problems);
+  return newPage(await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: 'block' }), problems);
 }
 
 async function newPage(context: BrowserContext, problems: string[]) {
@@ -262,7 +262,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await dialog(a).getByRole('button', { name: 'حذف از خانه' }).click();
   await a.getByText('علی حذف شد').waitFor();
   assert.equal(await members(a).count(), 2);
-  await b2.getByRole('button', { name: 'خریدم، شیر' }).click();
+  // Without a touch: the live connection is closed by the server, and the page learns why.
   await b2.getByText(ENDED).waitFor();
   assert.equal(await b2.getByText('شیر').count(), 0);
   await d.reload();

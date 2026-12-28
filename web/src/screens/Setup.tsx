@@ -8,7 +8,7 @@ import { GroceryBag } from '../components/illustrations.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { TextField } from '../components/TextField.tsx';
 import { Dots } from '../components/Waiting.tsx';
-import { useFocusOnMount, useOnline, useTitle, useWait } from '../hooks.ts';
+import { useCut, useFocusOnMount, useTitle, useWait } from '../hooks.ts';
 import { type NameField, nameError } from '../names.ts';
 
 type Phase =
@@ -164,7 +164,7 @@ function SetupForm({ code, findOut, onSignedIn, onEnd }: FormProps) {
   const [errors, setErrors] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const online = useOnline();
+  const online = useCut() !== 'device';
   const sending = useRef(false);
   const edited = useRef({ homeName: false, memberName: false });
   const inputs = {

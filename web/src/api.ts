@@ -1,5 +1,6 @@
 // The only place that talks to the server. No DOM here, so node:test can run it.
 import type { ApiError } from '../../core/api.ts';
+import { report } from './net.ts';
 
 export type Failure = ApiError & {
   /** 0 when no answer arrived. */
@@ -12,6 +13,9 @@ export type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 
 export const TIMEOUT_MS = 8000;
 
+// A proxy in front of a server that is down answers with these.
+const NO_SERVER = new Set([502, 503, 504]);
+
 const NETWORK: Failure = { status: 0, error: 'network', message: 'اتصال برقرار نشد' };
 const BROKEN = { error: 'server_error', message: 'خطایی در سرور رخ داد؛ دوباره امتحان کنید.' };
 
@@ -23,8 +27,8 @@ export function onUnauthorized(listener: () => void) {
 }
 
 /** A body makes it a POST; 'DELETE' takes a body too, because the server asks for one. */
-export async function call<T>(path: string, body?: unknown, method?: 'DELETE'): Promise<Result<T>> {
-  const result = await send<T>(path, body, method);
+export async function call<T>(path: string, body?: unknown, method?: 'DELETE', etag?: string): Promise<Result<T>> {
+  const result = await send<T>(path, body, method, etag);
   if (!result.ok && result.failure.status === 401) unauthorized();
   return result;
 }
@@ -33,23 +37,35 @@ export async function call<T>(path: string, body?: unknown, method?: 'DELETE'): 
  * GET /api/session, or any call whose caller handles the 401 itself:
  * here a 401 is the normal answer of a device that is not signed in.
  */
-export async function send<T>(path: string, body?: unknown, method?: 'DELETE'): Promise<Result<T>> {
+export async function send<T>(path: string, body?: unknown, method?: 'DELETE', etag?: string): Promise<Result<T>> {
   let response: Response;
   let text: string;
   try {
     response = await fetch(path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       credentials: 'same-origin',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(etag === undefined ? {} : { 'if-none-match': etag }),
+      },
       body: body === undefined ? null : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     text = await response.text();
   } catch {
+    report(false);
     return { ok: false, failure: NETWORK };
   }
 
+  // Only a request with an etag can be told "nothing changed"; its data is then null.
+  if (response.status === 304 && etag !== undefined) {
+    report(true);
+    return { ok: true, data: null as T };
+  }
+
   const json = parseObject(text);
+  // A page that is not ours, such as the sign-in page of a public network, is no answer either.
+  report(!NO_SERVER.has(response.status) && !(response.ok && !json));
   if (response.ok && json) return { ok: true, data: json as T };
 
   const { error, message, setupNeeded } = (json ?? {}) as Partial<ApiError>;

@@ -73,7 +73,8 @@ const busy = new WeakMap<Page, Set<unknown>>();
 function trackRequests(page: Page) {
   const open = new Set<unknown>();
   busy.set(page, open);
-  page.on('request', (request) => request.url().includes('/api/') && open.add(request));
+  // The live stream stays open for as long as the page does.
+  page.on('request', (request) => /\/api\/(?!stream)/.test(request.url()) && open.add(request));
   page.on('requestfinished', (request) => open.delete(request));
   page.on('requestfailed', (request) => open.delete(request));
 }
@@ -132,7 +133,7 @@ async function tabTo(page: Page, name: string) {
 test('step 2: the shopping list, the state of the home and the history', { timeout: 240_000 }, async (t) => {
   const program = await startProgram(t);
   const browser = await launchBrowser(t);
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   trackRequests(page);

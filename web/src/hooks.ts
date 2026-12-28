@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type Cut, cut, subscribe } from './net.ts';
 
 /**
  * The entry of the history that is on screen. Every entry is numbered in history.state, so that a move
@@ -79,17 +80,9 @@ export function replaceHash(hash: string) {
   for (const listener of hashListeners) listener();
 }
 
-function subscribeOnline(listener: () => void) {
-  window.addEventListener('online', listener);
-  window.addEventListener('offline', listener);
-  return () => {
-    window.removeEventListener('online', listener);
-    window.removeEventListener('offline', listener);
-  };
-}
-
-export function useOnline(): boolean {
-  return useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+/** Why nothing is expected from the server right now, as the screens show and act on it. */
+export function useCut(): Cut {
+  return useSyncExternalStore(subscribe, cut);
 }
 
 export function useMediaQuery(query: string): boolean {

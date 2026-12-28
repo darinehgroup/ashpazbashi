@@ -8,7 +8,7 @@ import { ChevronDownIcon, WarningIcon } from './icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** The box that adds to the shopping list, with suggestions from earlier names. */
-export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInput): void }) {
+export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInput): boolean }) {
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
@@ -26,7 +26,8 @@ export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInpu
   const summary = [quantity.trim(), note.trim(), tracked ? '' : 'خرید موردی'].filter(Boolean);
 
   function add(wanted: AddInput) {
-    onAdd(wanted);
+    // Refused: what was typed stays.
+    if (!onAdd(wanted)) return;
     setName('');
     setQuantity('');
     setNote('');

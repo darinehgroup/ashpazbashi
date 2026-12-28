@@ -14,7 +14,7 @@ async function start(t: TestContext, options: Parameters<typeof startTestServer>
   const problems: string[] = [];
   /** A new profile; with a cookie, it is signed in already. */
   const open = async (cookie?: string) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
     if (cookie) {
       const [name, value] = cookie.split('=') as [string, string];
       await context.addCookies([{ name, value, url: server.url }]);
@@ -254,8 +254,9 @@ test('the admin’s pages when others act first, and when the network fails', as
   await text(page, 'ساخت پیوند تأیید نشد. دعوت‌های باز را بررسی کنید.');
   await text(page, 'دعوت‌های باز دریافت نشدند.');
   await page.context().setOffline(true);
-  await press(page, 'ساختن پیوند دعوت');
-  await text(page, 'برای ساختن پیوند دعوت به اینترنت وصل شوید.');
+  // It looks off and says why; "force", because Playwright holds back from an aria-disabled button.
+  await page.getByRole('button', { name: 'ساختن پیوند دعوت', exact: true }).click({ force: true });
+  await text(page, 'این کار اینترنت می‌خواهد');
   assert.deepEqual(problems, []);
 });
 

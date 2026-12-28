@@ -1,0 +1,11 @@
+<!-- The icon of the app (angel/design/step-4.md, part 8), in its maskable form. tools/make-icons.ts
+     makes every PNG and the browser icon from it. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1F4E8C"/>
+  <g id="basket">
+    <path d="M172 217C172 105 340 105 340 217" fill="none" stroke="#FFFDF8" stroke-width="30" stroke-linecap="round"/>
+    <rect x="112" y="205" width="288" height="44" rx="22" fill="#FFFDF8"/>
+    <path d="M136 269H376L350 377Q346 393 330 393H182Q166 393 162 377Z" fill="#FFFDF8"/>
+    <path id="slots" d="M214 296l6 70M256 296v70M298 296l-6 70" stroke="#1F4E8C" stroke-width="18" stroke-linecap="round"/>
+  </g>
+</svg>

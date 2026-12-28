@@ -3,9 +3,19 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+// From the start: the browser offers the installation early, and only once.
+import './install.ts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+
+// Only in the built app: in development it would answer with files of yesterday.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // Without it the app works as before, only not without a network.
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

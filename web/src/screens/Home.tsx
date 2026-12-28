@@ -3,13 +3,14 @@ import type { Item, State } from '../../../core/api.ts';
 import { displayName, isValidItemName, nameKey } from '../../../core/normalize.ts';
 import type { Stock } from '../../../core/stock.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
-import type { Actions, Next } from '../actions.tsx';
+import { type Actions, NEEDS_NET, type Next } from '../actions.tsx';
 import type { Failure } from '../api.ts';
 import { BasketIcon, SearchIcon } from '../components/icons.tsx';
 import { EmptyShelf } from '../components/illustrations.tsx';
 import { Jump, LoadFailed, Placeholder, RowMenu, useFlash } from '../components/rows.tsx';
 import { StatusBadge, StockIcon } from '../components/StatusBadge.tsx';
 import { count } from '../format.ts';
+import { useCut } from '../hooks.ts';
 import { homeGroups } from '../lists.ts';
 import { STOCK_LABELS } from '../sentences.ts';
 
@@ -19,9 +20,17 @@ const BUTTONS: { stock: Stock; label: string }[] = [
   { stock: 'out', label: 'تمام شد' },
 ];
 
-type Props = { state: State | null; loadError: Failure | null; actions: Actions; onRetry(): void };
+type Props = {
+  state: State | null;
+  /** nameKey of the items that others have just changed. */
+  marked: ReadonlySet<string>;
+  loadError: Failure | null;
+  actions: Actions;
+  onRetry(): void;
+};
 
-export function Home({ state, loadError, actions, onRetry }: Props) {
+export function Home({ state, marked, loadError, actions, onRetry }: Props) {
+  const off = useCut() !== null;
   const [query, setQuery] = useState('');
   const [found, setFound] = useState('');
   const search = useRef<HTMLInputElement>(null);
@@ -131,7 +140,14 @@ export function Home({ state, loadError, actions, onRetry }: Props) {
           </h2>
           <ul className="home-items">
             {group.items.map((item) => (
-              <HomeRow key={nameKey(item.name)} item={item} actions={actions} next={() => nextAfter(item)} />
+              <HomeRow
+                key={nameKey(item.name)}
+                item={item}
+                marked={marked.has(nameKey(item.name))}
+                off={off}
+                actions={actions}
+                next={() => nextAfter(item)}
+              />
             ))}
           </ul>
         </section>
@@ -140,11 +156,13 @@ export function Home({ state, loadError, actions, onRetry }: Props) {
   );
 }
 
-function HomeRow({ item, actions, next }: { item: Item; actions: Actions; next(): Next }) {
+type RowProps = { item: Item; marked: boolean; off: boolean; actions: Actions; next(): Next };
+
+function HomeRow({ item, marked, off, actions, next }: RowProps) {
   const key = nameKey(item.name);
   const ref = useFlash<HTMLLIElement>(actions, key);
   return (
-    <li className="home-item" ref={ref}>
+    <li className="home-item" ref={ref} data-marked={marked || undefined}>
       <div className="home-info">
         <div className="home-title">
           <h3>
@@ -154,7 +172,12 @@ function HomeRow({ item, actions, next }: { item: Item; actions: Actions; next()
               <StatusBadge status={item.stock} />
             </span>
           </h3>
-          <RowMenu name={item.name} label="از خانه بردار" onPick={(keyboard) => actions.untrack(item, keyboard, next())} />
+          <RowMenu
+            name={item.name}
+            label="از خانه بردار"
+            off={off}
+            onPick={(keyboard) => actions.untrack(item, keyboard, next())}
+          />
         </div>
         {item.wanted && (
           <p className="on-list">
@@ -165,19 +188,25 @@ function HomeRow({ item, actions, next }: { item: Item; actions: Actions; next()
       </div>
       <div className="stock-buttons">
         <div role="group" aria-label={`وضعیت ${item.name} در خانه`}>
-          {BUTTONS.map(({ stock, label }) => (
-            <button
-              key={stock}
-              type="button"
-              className={`stock-button stock-${stock}`}
-              data-focus={`stock:${key}:${stock}`}
-              aria-pressed={item.stock === stock}
-              onClick={(event) => actions.setStock(item, stock, event.detail === 0)}
-            >
-              <StockIcon status={stock} />
-              <span>{label}</span>
-            </button>
-          ))}
+          {BUTTONS.map(({ stock, label }) => {
+            // The state the item has stays in full color: it still has to be seen.
+            const dimmed = off && item.stock !== stock;
+            return (
+              <button
+                key={stock}
+                type="button"
+                className={`stock-button stock-${stock}${dimmed ? ' is-off' : ''}`}
+                data-focus={`stock:${key}:${stock}`}
+                aria-pressed={item.stock === stock}
+                aria-label={dimmed ? `${label}، ${item.name}، ${NEEDS_NET}` : undefined}
+                aria-disabled={dimmed || undefined}
+                onClick={(event) => actions.setStock(item, stock, event.detail === 0)}
+              >
+                <StockIcon status={stock} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
         <Jump actions={actions} place={`home:${key}`} />
       </div>

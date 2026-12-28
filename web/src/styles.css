@@ -65,7 +65,7 @@
     --brick: #f0907a;
     --danger-ink: #f2b6aa;
     --on-danger: #3b1a16;
-    --marker: #594a24;
+    --marker: #463b1f;
     --bread-fill: #584526;
     --bread-line: #e3bd7e;
     --bread-cut: #b9935c;
@@ -100,6 +100,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* The place on the screen is kept by components/KeepPlace.tsx, the same in every browser. */
+  overflow-anchor: none;
   /* What gets the focus scrolls clear of the tab bar. */
   scroll-padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
 }
@@ -1477,11 +1479,11 @@ main {
 
 /* With something stuck to the top, what gets the focus scrolls clear of it. */
 html:has(.composer) {
-  scroll-padding-top: 11rem;
+  scroll-padding-top: calc(11rem + var(--bar-height, 0px));
 }
 
 html:has(.search) {
-  scroll-padding-top: 8rem;
+  scroll-padding-top: calc(8rem + var(--bar-height, 0px));
 }
 
 .paper h2,
@@ -1499,7 +1501,7 @@ html:has(.search) {
 .search {
   position: sticky;
   z-index: 2;
-  top: 0;
+  top: var(--bar-height, 0px);
   border-bottom: 1px solid var(--rule);
   background: var(--sheet);
 }
@@ -1930,6 +1932,262 @@ html:has(.search) {
   40% {
     background: var(--marker);
   }
+}
+
+/* ---------- Without a connection: step-4.html ---------- */
+
+/* It scrolls up with the header and then stays at the top of the view. */
+.net {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: -1px;
+  padding: 12px var(--page-pad);
+  border-block: 1px solid var(--control-border);
+  background: var(--paper-secondary);
+}
+
+.net > .icon {
+  margin-top: 2px;
+}
+
+.net-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.net-title {
+  font-weight: 600;
+}
+
+.net-title .dots {
+  margin-inline-start: 6px;
+}
+
+.net-title .dots i {
+  width: 5px;
+  height: 5px;
+}
+
+.net-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  line-height: 1.72;
+}
+
+.net-count {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.net-retry {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--pen);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@media (max-height: 30em) {
+  .net {
+    position: static;
+  }
+}
+
+/* What cannot be done now: told by the dashed border as well as by the color. */
+.button.is-off,
+.button.is-off:hover,
+.button.is-off:active,
+.stock-button.is-off,
+.stock-button.is-off:hover {
+  border: 1px dashed var(--control-border);
+  background: var(--paper-secondary);
+  color: var(--ink-secondary);
+  cursor: default;
+}
+
+.stock-button.is-off .stock-icon {
+  color: var(--ink-secondary);
+}
+
+.text-action.is-off {
+  color: var(--ink-secondary);
+  text-decoration-style: dashed;
+  cursor: default;
+}
+
+.row-menu-panel button[aria-disabled='true'],
+.row-menu-panel button[aria-disabled='true']:hover {
+  border: 1px dashed var(--control-border);
+  background: var(--paper-secondary);
+  color: var(--ink-secondary);
+  cursor: default;
+}
+
+.dialog-offline {
+  font-weight: 600;
+}
+
+.dialog-offline:not(:empty) {
+  margin-bottom: 12px;
+}
+
+/* Pencil: written, but not sent yet. */
+[data-pencil] h3 {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.wait .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.item-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+}
+
+/* What another member has just changed. */
+[data-marked] {
+  animation: marker 1500ms ease-out;
+}
+
+.rejected ul {
+  display: grid;
+  gap: 4px;
+}
+
+.rejected-title {
+  font-weight: 700;
+}
+
+.rejected > .button {
+  margin-inline-start: auto;
+}
+
+/* The lists below start right at their edge. */
+.column > .rejected {
+  margin-bottom: 16px;
+}
+
+.ended + .rejected,
+.intro .rejected {
+  text-align: start;
+}
+
+/* ---------- The install guide ---------- */
+
+.install {
+  display: grid;
+  gap: 16px;
+  padding: 24px var(--page-pad) 48px;
+}
+
+.install h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.install-done {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.install-done .icon {
+  margin-top: 2px;
+  color: var(--stock-green);
+}
+
+.install-hint,
+.install-others {
+  color: var(--ink-secondary);
+}
+
+.install-others {
+  font-weight: 600;
+}
+
+.install-sheet {
+  margin-inline: calc(-1 * var(--page-pad));
+  border-block: 1px solid var(--rule);
+  background: var(--sheet);
+}
+
+.install-sheet section {
+  display: grid;
+  gap: 12px;
+  padding: 20px var(--page-pad);
+}
+
+.install-sheet section + section {
+  border-top: 1px solid var(--rule);
+}
+
+.install-offer {
+  display: grid;
+  gap: 8px;
+}
+
+.install-offer p:empty {
+  display: none;
+}
+
+.install ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The number on the right, the button of the phone on the left. */
+.install li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 24px;
+  align-items: start;
+  gap: 12px;
+}
+
+.install li .icon {
+  margin-top: 2px;
+  color: var(--ink-secondary);
+}
+
+.step-number {
+  color: var(--pen);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.install-note {
+  padding: 12px 16px;
+  border-radius: var(--radius-small);
+  background: var(--paper-secondary);
 }
 
 /* ---------- Empty lists, loading and failures ---------- */
@@ -2611,6 +2869,22 @@ html:has(.search) {
     margin: 0 0 16px;
   }
 
+  .net {
+    margin: 0 0 16px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-small);
+  }
+
+  .install {
+    padding: 0;
+  }
+
+  .install-sheet {
+    margin-inline: 0;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sheet);
+  }
+
   .paper {
     flex: none;
     padding-bottom: 12px;
@@ -2659,6 +2933,10 @@ html:has(.search) {
 }
 
 @media (forced-colors: active) {
+  .net {
+    border: 1px solid CanvasText;
+  }
+
   .sheet,
   .field input,
   .button,
@@ -2692,7 +2970,8 @@ html:has(.search) {
 
 /* Without motion the marker stays still until the row drops it. */
 @media (prefers-reduced-motion: reduce) {
-  .flash {
+  .flash,
+  [data-marked] {
     background: var(--marker);
   }
 }

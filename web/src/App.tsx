@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionInfo } from '../../core/api.ts';
 import { type Failure, onUnauthorized, send } from './api.ts';
 import { replaceHash, useHash } from './hooks.ts';
+import { local, type Queued } from './local.ts';
 import { parseRoute, TAB_PATHS } from './route.ts';
 import { Join } from './screens/Join.tsx';
 import { Loading } from './screens/Loading.tsx';
@@ -42,6 +43,14 @@ const signedInAs = (info: SessionInfo, welcome: Welcome | null = null, usedInvit
   usedInvite,
 });
 
+/** What was still waiting to be sent when the access ended. */
+type Lost = { type: Queued['type']; name: string }[];
+
+const described = (queued: Queued) => ({
+  type: queued.type,
+  name: queued.type === 'add' ? queued.name : queued.itemName,
+});
+
 /** The access ended by itself, or there never was any. */
 const signedOut = (home: HomeState): Session => ({ kind: 'out', home, farewell: null, ended: wasSignedIn() });
 
@@ -53,13 +62,34 @@ export function App() {
   const kind = useRef<Session['kind']>('loading');
   // Counts the sign-outs: what one member left unsent is never sent as the next one.
   const epoch = useRef(0);
+  const [lost, setLost] = useState<Lost>([]);
+  /** Who is signed in, to notice when the cookie has become another member's. */
+  const member = useRef<number | null>(null);
 
   function change(next: Session) {
     version.current += 1;
     if (kind.current === 'in' && next.kind !== 'in') epoch.current += 1;
     kind.current = next.kind;
-    if (next.kind === 'in') remember(true);
+    if (next.kind === 'in') {
+      member.current = next.info.member.id;
+      remember(true);
+    }
     setSession(next);
+  }
+
+  /** A 401: what was kept of the member goes, and what was still unsent is named once. */
+  function lose(home: HomeState) {
+    const unsent = local.readOutbox().queue.map(described);
+    if (unsent.length) setLost(unsent);
+    local.clear();
+    change(signedOut(home));
+  }
+
+  /** A way in was used: nothing of whoever was here before stays. */
+  function enter(info: SessionInfo, welcome: Welcome, usedInvite: string | null = null) {
+    local.clear();
+    setLost([]);
+    change(signedInAs(info, welcome, usedInvite));
   }
 
   /** Asks the server who this device is. */
@@ -68,17 +98,38 @@ export function App() {
     const result = await send<SessionInfo>('/api/session');
     if (asked !== version.current) return;
     if (result.ok) change(signedInAs(result.data));
-    else if (result.failure.status === 401) change(signedOut(result.failure.setupNeeded ? 'none' : 'exists'));
+    else if (result.failure.status === 401) lose(result.failure.setupNeeded ? 'none' : 'exists');
     else change(onFailure(result.failure));
   }
 
+  /** Asks whether this device is still signed in; without an answer, what is shown stays. */
+  async function revalidate() {
+    const asked = version.current;
+    const result = await send<SessionInfo>('/api/session');
+    if (asked !== version.current || kind.current !== 'in') return;
+    if (result.ok) {
+      if (result.data.member.id !== member.current) {
+        local.clear();
+        return change(signedInAs(result.data));
+      }
+      setSession((old) => (old.kind === 'in' ? { ...old, info: result.data } : old));
+    } else if (result.failure.status === 401) lose(result.failure.setupNeeded ? 'none' : 'exists');
+  }
+
   function start() {
+    // What was saved shows at once, with or without a connection.
+    const saved = wasSignedIn() ? local.readState() : null;
+    if (saved) {
+      change(signedInAs({ member: saved.state.me, home: saved.state.home }));
+      return void revalidate();
+    }
     change({ kind: 'loading', failure: null });
     void load((failure) => ({ kind: 'loading', failure }));
   }
 
   function recheckHome() {
-    change(signedOut('checking'));
+    if (kind.current === 'in') lose('checking');
+    else change(signedOut('checking'));
     void load(() => signedOut('unknown'));
   }
 
@@ -88,21 +139,27 @@ export function App() {
     start();
   }, []);
 
-  // Coming back to the app: the session may have ended in the meantime, e.g. in another tab.
+  // Coming back to the app, or to a network: the session may have ended in the meantime, e.g. in another tab.
   const signedIn = session.kind === 'in';
   useEffect(() => {
     if (!signedIn) return;
-    async function revalidate() {
-      if (document.visibilityState !== 'visible') return;
-      const asked = version.current;
-      const result = await send<SessionInfo>('/api/session');
-      if (asked !== version.current) return;
-      if (result.ok) setSession((old) => (old.kind === 'in' ? { ...old, info: result.data } : old));
-      else if (result.failure.status === 401) change(signedOut(result.failure.setupNeeded ? 'none' : 'exists'));
-    }
-    document.addEventListener('visibilitychange', revalidate);
-    return () => document.removeEventListener('visibilitychange', revalidate);
+    const visible = () => document.visibilityState === 'visible' && void revalidate();
+    const storage = (event: StorageEvent) => event.key === SIGNED_IN && event.newValue === null && void revalidate();
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('storage', storage);
+    return () => {
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('storage', storage);
+    };
   }, [signedIn]);
+
+  // Without anything saved, a start that found no network is tried again when one is back.
+  const failedOffline = session.kind === 'loading' && session.failure?.status === 0;
+  useEffect(() => {
+    if (!failedOffline) return;
+    window.addEventListener('online', start);
+    return () => window.removeEventListener('online', start);
+  }, [failedOffline]);
 
   // The address follows the state, after it: changed first, it would show the wrong screen for a moment.
   // A signed-in device has nothing to do with a setup link, and unknown addresses mean the shopping tab.
@@ -120,6 +177,7 @@ export function App() {
 
   function leave(farewell: Farewell) {
     remember(false);
+    local.clear();
     change({ kind: 'out', home: 'exists', farewell, ended: false });
   }
 
@@ -130,7 +188,7 @@ export function App() {
         key={route.code}
         code={route.code}
         member={session.kind === 'in' ? session.info.member.name : null}
-        onSignedIn={(info) => change(signedInAs(info, 'joined', route.code))}
+        onSignedIn={(info) => enter(info, 'joined', route.code)}
       />
     );
   }
@@ -138,6 +196,7 @@ export function App() {
     const page = route.name === 'setup' || route.name === 'join' ? { name: 'shop' as const } : route;
     return (
       <Shell
+        key={session.info.member.id}
         route={page}
         info={session.info}
         welcome={session.welcome}
@@ -152,7 +211,11 @@ export function App() {
       <Setup
         key={route.code}
         code={route.code}
-        onSignedIn={(info, created) => change(signedInAs(info, created ? 'created' : null))}
+        onSignedIn={(info, created) => {
+          if (created) return enter(info, 'created');
+          local.clear();
+          change(signedInAs(info));
+        }}
         onHomeLearned={onHomeLearned}
       />
     );
@@ -163,7 +226,9 @@ export function App() {
       farewell={session.farewell}
       ended={session.ended}
       onRetry={recheckHome}
-      onSignedIn={(info) => change(signedInAs(info, 'connected'))}
+      lost={lost}
+      onCloseLost={() => setLost([])}
+      onSignedIn={(info) => enter(info, 'connected')}
     />
   );
 }

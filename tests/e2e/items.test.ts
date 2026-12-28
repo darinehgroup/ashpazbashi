@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { type TestContext, test } from 'node:test';
-import type { OpResult } from '../../core/api.ts';
+import type { Page } from 'playwright-core';
+import type { OpResult, State } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import {
   addMember,
@@ -15,6 +16,8 @@ import {
   startTestServer,
 } from '../helpers/server.ts';
 
+const ownCookie = async (page: Page) => (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+
 /** A signed-in page of a new home, and another member who acts through the API. */
 async function open(t: TestContext) {
   const clock = fakeClock(START);
@@ -23,7 +26,7 @@ async function open(t: TestContext) {
   const sql = openSql(t, server);
   const other = addMember(sql, 'علی');
   const browser = await launchBrowser(t);
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const [name, value] = cookie.split('=') as [string, string];
   await context.addCookies([{ name, value, url: server.url }]);
   const page = await context.newPage();
@@ -45,6 +48,9 @@ async function open(t: TestContext) {
   const row = (itemName: string) => page.locator('li.item', { has: page.locator('h3', { hasText: itemName }) });
   const buy = (itemName: string) => page.getByRole('button', { name: `خریدم، ${itemName}` });
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  /** A stream that never answers: the page keeps its list until it asks by itself. Call before goto. */
+  const noLive = () => page.route('**/api/stream', () => {});
+  const bar = page.locator('.net');
   /** Holds every operation of the page until release() is called, and keeps what was sent. */
   async function holdOps() {
     const sent: { type: string; purchaseId?: number }[] = [];
@@ -58,42 +64,61 @@ async function open(t: TestContext) {
     return { sent, release };
   }
   const purchases = () => sql.prepare('SELECT buyer_id AS buyer, voided_at IS NOT NULL AS voided FROM purchases').all();
-  return { server, clock, page, op, add, toast, row, buy, comeBack, holdOps, purchases, url: server.url };
+  return { server, clock, page, op, add, toast, row, buy, comeBack, noLive, bar, holdOps, purchases, url: server.url };
 }
 
-test('a change that cannot be sent is taken back, and trying again sends the same opId', async (t) => {
-  const { page, add, toast, row, buy, url } = await open(t);
+test('a change of stock that cannot be sent is taken back, and trying again sends the same opId', async (t) => {
+  const { page, add, toast, url } = await open(t);
+  await add('شیر');
+  await page.goto(`${url}/#/home`);
+  const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
+  const pressed = (name: string) => group.getByRole('button', { name }).getAttribute('aria-pressed');
+  await group.waitFor();
+  const sent: string[] = [];
+  page.on('request', (request) => request.url().endsWith('/api/ops') && sent.push(request.postData()!));
+  await page.route('**/api/ops', (route) => route.abort());
+
+  await group.getByRole('button', { name: 'داریم' }).click();
+  const alert = page.getByRole('alert');
+  await alert.getByText('تغییر شیر ذخیره نشد. دوباره امتحان کنید.').waitFor();
+  assert.equal(await pressed('تمام شد'), 'true');
+  assert.equal(await toast.count(), 0, 'no message about a change that did not happen');
+
+  await page.unroute('**/api/ops');
+  await alert.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await group.locator('[aria-pressed="true"]', { hasText: 'داریم' }).waitFor();
+  await alert.waitFor({ state: 'detached' });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1], sent[0]);
+});
+
+test('a purchase and an addition that get no answer wait, and are sent later with the same opId', async (t) => {
+  const { server, page, add, row, buy, comeBack, purchases, url } = await open(t);
   await add('شیر');
   await page.goto(url);
+  await buy('شیر').waitFor();
   const sent: string[] = [];
   page.on('request', (request) => request.url().endsWith('/api/ops') && sent.push(request.postData()!));
   await page.route('**/api/ops', (route) => route.abort());
 
   await buy('شیر').click();
-  const alert = page.getByRole('alert');
-  await alert.getByText('تغییر شیر ذخیره نشد. دوباره امتحان کنید.').waitFor();
-  await row('شیر').waitFor();
-  assert.equal(await toast.count(), 0, 'no message about a purchase that did not happen');
-  assert.equal(await page.locator('li.recent-item').count(), 0);
-
-  await page.unroute('**/api/ops');
-  await alert.getByRole('button', { name: 'تلاش دوباره' }).click();
   await row('شیر').waitFor({ state: 'detached' });
-  await page.locator('li.recent-item').waitFor();
-  assert.equal(await alert.count(), 0);
-  assert.equal(sent.length, 2);
-  assert.equal(sent[1], sent[0]);
-
-  // A failed addition says what was not added.
-  await page.route('**/api/ops', (route) => route.abort());
-  await page.getByRole('button', { name: 'جزئیات' }).click();
-  await page.getByLabel('مقدار').fill('۲ عدد');
+  await page.locator('li.recent-item', { hasText: 'در انتظار ارسال' }).waitFor();
   await page.getByRole('combobox').fill('نان');
   await page.getByRole('combobox').press('Enter');
-  await alert.getByText('نان به فهرست اضافه نشد.').waitFor();
-  assert.equal(await row('نان').count(), 0);
-  await alert.getByRole('button', { name: 'بستن' }).click();
-  assert.equal(await alert.count(), 0);
+  await row('نان').getByText('در انتظار ارسال').waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0, 'waiting is not an error');
+  assert.equal(purchases().length, 0);
+
+  await page.unroute('**/api/ops');
+  await comeBack();
+  await page.getByText('در انتظار ارسال').first().waitFor({ state: 'detached' });
+  await page.locator('.wait').first().waitFor({ state: 'detached' });
+  assert.equal(purchases().length, 1);
+  const state = (await (await server.request('/api/state', { cookie: await ownCookie(page) })).json()) as State;
+  assert.deepEqual(state.items.filter((item) => item.name === 'نان').length, 1);
+  // Every try of one operation is the same request.
+  assert.equal(new Set(sent).size, 2);
 });
 
 test('a newer change of an item drops the offer to try the older one again', async (t) => {
@@ -111,9 +136,10 @@ test('a newer change of an item drops the offer to try the older one again', asy
 });
 
 test('what another member did first is told', async (t) => {
-  const { page, op, add, toast, row, buy, url } = await open(t);
+  const { page, op, add, toast, row, buy, noLive, url } = await open(t);
   const milk = await add('شیر');
   const bread = await add('نان');
+  await noLive();
   await page.goto(url);
   await buy('شیر').waitFor();
   // Both happen while the page still shows the old list.
@@ -137,8 +163,10 @@ test('what another member did first is told', async (t) => {
 });
 
 test('an undo the server refuses shows why, and changes nothing', async (t) => {
-  const { page, clock, op, add, toast, row, buy, url } = await open(t);
+  const { page, clock, op, add, toast, row, buy, noLive, url } = await open(t);
   const milk = await add('شیر');
+  // A live update after the clock has moved would take the purchase away before its button is pressed.
+  await noLive();
   await page.goto(`${url}/#/home`);
   const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
   // The other member must act after the server has this change, not only after the page shows it.
@@ -166,7 +194,7 @@ test('an undo the server refuses shows why, and changes nothing', async (t) => {
 });
 
 test('coming back to the app shows what others changed; a failed load can be tried again', async (t) => {
-  const { page, add, row, comeBack, url } = await open(t);
+  const { page, add, row, comeBack, bar, url } = await open(t);
   await page.route('**/api/state', (route) => route.abort());
   await page.goto(url);
   await page.getByRole('alert').getByText('فهرست بار نشد').waitFor();
@@ -179,11 +207,22 @@ test('coming back to the app shows what others changed; a failed load can be tri
   await comeBack();
   await row('شیر').getByText('علی اضافه کرد').waitFor();
 
-  // With data already there, it stays, with a warning.
-  await page.route('**/api/state', (route) => route.abort());
+  // With data already there, it stays. A server that answers with an error is said on the page.
+  await page.route('**/api/state', (route) =>
+    route.fulfill({ status: 500, json: { error: 'internal', message: 'خطا' } }),
+  );
   await comeBack();
   await page.getByText('به‌روزرسانی نشد؛ آخرین اطلاعات دریافت‌شده را می‌بینید.').waitFor();
   assert.equal(await row('شیر').count(), 1);
+
+  // One that does not answer at all is said by the bar.
+  await page.route('**/api/state', (route) => route.abort());
+  await comeBack();
+  await bar.getByText('به سبد خانه وصل نمی‌شویم. آخرین فهرست را می‌بینید.').waitFor({ timeout: 10_000 });
+  assert.equal(await row('شیر').count(), 1);
+  await page.unroute('**/api/state');
+  await bar.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await bar.waitFor({ state: 'detached' });
 });
 
 test('the message of a change at home lasts six seconds, and longer while its undo has the focus', async (t) => {
@@ -280,8 +319,9 @@ test('the history grows by pages, with one heading for each day', async (t) => {
 });
 
 test('undoing a buy on its way leaves the purchase another member made first', async (t) => {
-  const { page, op, add, toast, row, buy, holdOps, purchases, url } = await open(t);
+  const { page, op, add, toast, row, buy, holdOps, noLive, purchases, url } = await open(t);
   const milk = await add('شیر');
+  await noLive();
   await page.goto(url);
   await buy('شیر').waitFor();
   await op({ type: 'buy', itemId: milk.id, wantId: milk.wantId! });
@@ -298,19 +338,23 @@ test('undoing a buy on its way leaves the purchase another member made first', a
   assert.equal(await page.locator('li.recent-item').count(), 1);
 });
 
-test('a buy that is being sent again can already be undone', async (t) => {
-  const { page, add, toast, row, buy, holdOps, purchases, url } = await open(t);
+test('a buy that waits offers no undo until the server has it', async (t) => {
+  const { page, add, toast, row, buy, comeBack, holdOps, purchases, url } = await open(t);
   await add('شیر');
   await page.goto(url);
   await page.route('**/api/ops', (route) => route.abort());
   await buy('شیر').click();
-  const alert = page.getByRole('alert');
-  await alert.waitFor();
+  const undo = page.getByRole('button', { name: 'خرید شیر را برگردان' });
+  await page.locator('li.recent-item', { hasText: 'در انتظار ارسال' }).waitFor();
+  assert.equal(await undo.count(), 0);
+
   await page.unroute('**/api/ops');
   const { sent, release } = await holdOps();
-  await alert.getByRole('button', { name: 'تلاش دوباره' }).click();
-  await page.getByRole('button', { name: 'خرید شیر را برگردان' }).click();
+  await comeBack();
+  // On its way again, it is still waiting.
+  assert.equal(await undo.count(), 0);
   release();
+  await undo.click();
   await toast.getByText('خرید شیر برگردانده شد').waitFor();
   await row('شیر').waitFor();
   assert.deepEqual(sent.map((body) => body.type), ['buy', 'undoBuy']);

@@ -1,7 +1,7 @@
 export type Tab = 'shop' | 'home' | 'more';
 
 /** The pages under "more". */
-export type Subpage = 'history' | 'members' | 'device';
+export type Subpage = 'history' | 'members' | 'device' | 'install';
 
 export type Route =
   | { name: Tab | Subpage }
@@ -12,6 +12,7 @@ export type Route =
 export const HISTORY_PATH = '#/more/history';
 export const MEMBERS_PATH = '#/more/members';
 export const DEVICE_PATH = '#/more/device';
+export const INSTALL_PATH = '#/more/install';
 
 /** The page where the admin gets a sign-in code for another member. */
 export const memberCodePath = (id: number) => `${MEMBERS_PATH}/${id}`;
@@ -29,6 +30,7 @@ export function parseRoute(hash: string): Route {
   if (hash === HISTORY_PATH) return { name: 'history' };
   if (hash === MEMBERS_PATH) return { name: 'members' };
   if (hash === DEVICE_PATH) return { name: 'device' };
+  if (hash === INSTALL_PATH) return { name: 'install' };
   const member = /^#\/more\/members\/(\d{1,15})$/.exec(hash);
   if (member) return { name: 'member-code', id: Number(member[1]) };
   return { name: 'shop' };

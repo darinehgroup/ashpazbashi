@@ -4,6 +4,7 @@ import { Button } from '../components/Button.tsx';
 import { DeviceCodeForm } from '../components/DeviceCodeForm.tsx';
 import { Gate } from '../components/Gate.tsx';
 import { WarningIcon } from '../components/icons.tsx';
+import { LostNotice } from '../components/RejectedNotice.tsx';
 import { GroceryBag, InviteHouse } from '../components/illustrations.tsx';
 import { Dots } from '../components/Waiting.tsx';
 import { useFocusOnMount, useTitle } from '../hooks.ts';
@@ -21,11 +22,14 @@ type Props = {
   farewell: Farewell;
   /** This device was signed in, and its access has ended without its doing. */
   ended: boolean;
+  /** What this device had not sent yet when its access ended. */
+  lost: { type: 'add' | 'buy'; name: string }[];
+  onCloseLost(): void;
   onRetry(): void;
   onSignedIn(info: SessionInfo): void;
 };
 
-export function SignedOut({ home, farewell, ended, onRetry, onSignedIn }: Props) {
+export function SignedOut({ home, farewell, ended, lost, onCloseLost, onRetry, onSignedIn }: Props) {
   useTitle();
   const heading = useFocusOnMount<HTMLHeadingElement>();
   const [goodbye, setGoodbye] = useState('');
@@ -53,6 +57,15 @@ export function SignedOut({ home, farewell, ended, onRetry, onSignedIn }: Props)
             <WarningIcon />
             <p className="notice-text">دسترسی شما به این خانه برداشته شده یا نشست تمام شده است</p>
           </div>
+        )}
+        {lost.length > 0 && (
+          <LostNotice
+            lost={lost}
+            onClose={() => {
+              onCloseLost();
+              heading.current?.focus();
+            }}
+          />
         )}
         <h1 ref={heading} tabIndex={-1}>
           {title}

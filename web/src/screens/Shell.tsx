@@ -2,15 +2,22 @@ import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, us
 import type { SessionInfo } from '../../../core/api.ts';
 import { useActions } from '../actions.tsx';
 import { Button } from '../components/Button.tsx';
+import { ConnectionBar } from '../components/ConnectionBar.tsx';
 import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon } from '../components/icons.tsx';
+import { KeepPlace } from '../components/KeepPlace.tsx';
 import { Notice } from '../components/Notice.tsx';
+import { RejectedNotice } from '../components/RejectedNotice.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { replaceHash, useFocusOnMount, useMediaQuery, useOnline, useTitle } from '../hooks.ts';
+import { replaceHash, useCut, useFocusOnMount, useMediaQuery, useTitle } from '../hooks.ts';
+import { local } from '../local.ts';
 import { MEMBERS_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
 import { createStore } from '../store.ts';
+import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
+import { useSync } from '../useSync.ts';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
 import { Home } from './Home.tsx';
+import { InstallGuide } from './InstallGuide.tsx';
 import { Members } from './Members.tsx';
 import { More } from './More.tsx';
 import { Shop } from './Shop.tsx';
@@ -31,7 +38,12 @@ const WELCOMES: Record<Welcome, string> = {
   connected: 'این دستگاه وصل شد.',
 };
 
-const SUBPAGE_TITLES = { history: 'تاریخچه', members: 'اعضا و دعوت', device: 'وصل کردن دستگاه دیگر' };
+const SUBPAGE_TITLES = {
+  history: 'تاریخچه',
+  members: 'اعضا و دعوت',
+  device: 'وصل کردن دستگاه دیگر',
+  install: 'راهنمای نصب',
+};
 
 type Props = {
   route: Exclude<Route, { name: 'setup' | 'join' }>;
@@ -47,16 +59,18 @@ type Props = {
 export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut }: Props) {
   const [store] = useState(() => {
     const mine = epoch();
-    return createStore(Date.now, () => epoch() === mine);
+    return createStore(Date.now, () => epoch() === mine, { local });
   });
-  const { state, loadError } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { state, loadError } = snapshot;
   const actions = useActions(store);
   const [announcement, setAnnouncement] = useState('');
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
   const heading = useFocusOnMount<HTMLHeadingElement>(welcome !== null);
   const previous = useRef(route);
-  const online = useOnline();
+  const cutOff = useCut();
+  const changes = useAnnouncedChanges(snapshot.remote);
   const wide = useMediaQuery('(min-width: 900px)');
   const page = route.name;
   const sub = page !== 'shop' && page !== 'home' && page !== 'more';
@@ -79,15 +93,8 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
     onWelcomeShown();
   }, []);
 
-  // At the start, and on every return to the app: others may have changed things meanwhile.
-  useEffect(() => {
-    void store.load();
-    function refresh() {
-      if (document.visibilityState === 'visible') void store.load();
-    }
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, []);
+  // At the start, on every change of others and on every return: see useSync.ts.
+  useSync(store);
 
   // Focus stays on the chosen tab; the new title is spoken instead.
   useEffect(() => setAnnouncement(title), [title]);
@@ -142,6 +149,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
         </ul>
       </nav>
 
+      <KeepPlace mark={`${snapshot.remote.seq} ${snapshot.leaving.length} ${snapshot.rejected.length} ${cutOff} ${snapshot.queued > 0}`}>
       <div className="column">
         <header className={sub ? 'topbar topbar-sub' : 'topbar'}>
           {sub && <Back toMembers={page === 'member-code'} />}
@@ -158,8 +166,26 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           )}
         </header>
 
-        {!online && <Notice tone="info">اینترنت قطع است.</Notice>}
-        {online && state && loadError && (page === 'shop' || page === 'home' || page === 'members') && (
+        <ConnectionBar
+          queued={snapshot.queued}
+          loads={snapshot.loads}
+          savedAt={snapshot.savedAt}
+          now={store.now()}
+          timeZone={state?.home.timezone}
+          onRetry={() => {
+            store.flush();
+            void store.load();
+          }}
+        />
+        <RejectedNotice
+          rejected={snapshot.rejected}
+          onClose={() => {
+            store.dismissRejected();
+            heading.current?.focus();
+          }}
+        />
+        {/* A server that answers with an error; one that does not answer has the bar. */}
+        {!cutOff && state && loadError && loadError.status !== 0 && (page === 'shop' || page === 'home' || page === 'members') && (
           <Notice
             tone="info"
             action={
@@ -173,17 +199,19 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
         )}
 
         <main id="content" ref={main} tabIndex={-1}>
-          {page === 'shop' && <Shop {...items} now={store.now()} />}
-          {page === 'home' && <Home {...items} />}
+          {page === 'shop' && <Shop {...items} sync={snapshot} now={store.now()} />}
+          {page === 'home' && <Home {...items} marked={snapshot.marked} />}
           {page === 'more' && (
             <More
               info={info}
-              from={from.name === 'history' || from.name === 'members' || from.name === 'device' ? from.name : null}
+              from={from.name in SUBPAGE_TITLES ? (from.name as keyof typeof SUBPAGE_TITLES) : null}
               unsent={store.unsent()}
+              onLeaving={store.setQuiet}
               onLoggedOut={onLoggedOut}
             />
           )}
-          {page === 'history' && <History timeZone={info.home.timezone} />}
+          {page === 'history' && <History timeZone={info.home.timezone} rev={state?.rev} />}
+          {page === 'install' && <InstallGuide wide={wide} onExplain={actions.explain} />}
           {page === 'members' && (
             <Members
               state={state}
@@ -197,9 +225,17 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
               from={from.name === 'member-code' ? from.id : null}
             />
           )}
-          {page === 'device' && <DeviceCodePage key="own" owner={null} now={store.now} onReload={retry} />}
+          {page === 'device' && (
+            <DeviceCodePage key="own" owner={null} now={store.now} onReload={retry} onExplain={actions.explain} />
+          )}
           {page === 'member-code' && !notForThem && codeFor && (
-            <DeviceCodePage key={codeFor.id} owner={codeFor} now={store.now} onReload={retry} />
+            <DeviceCodePage
+              key={codeFor.id}
+              owner={codeFor}
+              now={store.now}
+              onReload={retry}
+              onExplain={actions.explain}
+            />
           )}
           {page === 'member-code' && !codeFor && !state && loadError && (
             <div className="device">
@@ -247,7 +283,11 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
         <p className="visually-hidden" role="status">
           {actions.announcement}
         </p>
+        <p className="visually-hidden" aria-live="polite">
+          {changes}
+        </p>
       </div>
+      </KeepPlace>
     </div>
   );
 }

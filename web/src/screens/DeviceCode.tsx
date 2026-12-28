@@ -1,12 +1,13 @@
 // A code that signs another device in: the member's own, or, from the admin, another member's.
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceCode, Member, State } from '../../../core/api.ts';
+import { NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { ClockIcon, CopyIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { countdownLabel } from '../format.ts';
-import { useFocusOnMount, useWait } from '../hooks.ts';
+import { useCut, useFocusOnMount, useWait } from '../hooks.ts';
 import { MEMBERS_PATH, TAB_PATHS } from '../route.ts';
 import { useCodeStatus } from '../useCodeStatus.ts';
 
@@ -23,9 +24,13 @@ type Props = {
   owner: (Member & { removed: boolean }) | null;
   now(): number;
   onReload(): void;
+  /** Says why a button does nothing without a connection. */
+  onExplain(text: string): void;
 };
 
-export function DeviceCodePage({ owner, now, onReload }: Props) {
+export function DeviceCodePage({ owner, now, onReload, onExplain }: Props) {
+  const off = useCut() !== null;
+  const explain = off ? () => onExplain(NEEDS_NET) : undefined;
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -36,7 +41,6 @@ export function DeviceCodePage({ owner, now, onReload }: Props) {
 
   async function get() {
     if (sending.current || waiting) return;
-    if (!navigator.onLine) return setProblem({ message: 'برای گرفتن کد ورود به اینترنت وصل شوید.' });
     sending.current = true;
     setBusy(true);
     setProblem(null);
@@ -93,6 +97,7 @@ export function DeviceCodePage({ owner, now, onReload }: Props) {
           notices={notices}
           busy={busy}
           inactive={waiting}
+          offline={explain}
           onNew={get}
           onUsed={onReload}
           onInvalid={onReload}
@@ -116,6 +121,7 @@ export function DeviceCodePage({ owner, now, onReload }: Props) {
             className="button-wide"
             busy={busy}
             inactive={waiting}
+            offline={explain}
             aria-label={owner && !busy && !problem ? `گرفتن کد ورود برای ${owner.name}` : undefined}
             onClick={get}
           >
@@ -136,12 +142,13 @@ type CardProps = {
   notices: React.ReactNode;
   busy: boolean;
   inactive: boolean;
+  offline: (() => void) | undefined;
   onNew(): void;
   onUsed(): void;
   onInvalid(): void;
 };
 
-function CodeCard({ shown, owner, notices, busy, inactive, onNew, onUsed, onInvalid }: CardProps) {
+function CodeCard({ shown, owner, notices, busy, inactive, offline, onNew, onUsed, onInvalid }: CardProps) {
   const seconds = useSecondsLeft(shown);
   const { status, unreachable, askNow } = useCodeStatus('device', shown.code);
   const [copied, setCopied] = useState('');
@@ -175,7 +182,7 @@ function CodeCard({ shown, owner, notices, busy, inactive, onNew, onUsed, onInva
   }
 
   const again = (
-    <Button variant="primary" className="button-wide" busy={busy} inactive={inactive} onClick={onNew}>
+    <Button variant="primary" className="button-wide" busy={busy} inactive={inactive} offline={offline} onClick={onNew}>
       {busy ? 'در حال گرفتن کد…' : 'کد تازه'}
     </Button>
   );

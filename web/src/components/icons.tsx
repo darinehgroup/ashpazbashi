@@ -198,3 +198,77 @@ export function ClockIcon() {
     </Icon>
   );
 }
+
+/** Antenna bars with a stroke through them: no connection. */
+export function NoSignalIcon() {
+  return (
+    <Icon>
+      <path d="M5 19v-3M10 19v-6.5M15 19v-3M20 19V5M3.5 4.5l17 17" />
+    </Icon>
+  );
+}
+
+/** Not sent yet. An hourglass: a round clock would look like the circles of an item's state. */
+export function HourglassIcon() {
+  return (
+    <Icon box={18}>
+      <path d="M4 2.5h10M4 15.5h10M5.2 2.5c0 3.5 2.3 4.6 3.8 6.5 1.5-1.9 3.8-3 3.8-6.5M5.2 15.5c0-3.5 2.3-4.6 3.8-6.5 1.5 1.9 3.8 3 3.8 6.5" />
+    </Icon>
+  );
+}
+
+export function InstallIcon() {
+  return (
+    <Icon>
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M12 7v8m-3-3 3 3 3-3M10.5 18.5h3" />
+    </Icon>
+  );
+}
+
+export function TickIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8 12.5 2.8 2.8L16.5 9.5" />
+    </Icon>
+  );
+}
+
+// The buttons of the phone that the install guide names.
+
+export function ChromeIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M12 8.5h8.3M9 13.8 4.8 6.6M15 13.8 10.8 21" />
+    </Icon>
+  );
+}
+
+export function SafariIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />
+    </Icon>
+  );
+}
+
+export function MenuDotsIcon() {
+  return (
+    <Icon strokeWidth="3.2">
+      <path d="M12 5h.01M12 12h.01M12 19h.01" />
+    </Icon>
+  );
+}
+
+export function AddToScreenIcon() {
+  return (
+    <Icon>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </Icon>
+  );
+}

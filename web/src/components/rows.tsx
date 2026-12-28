@@ -1,12 +1,23 @@
 // Parts shared by the rows and lists of the items.
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Actions } from '../actions.tsx';
+import { type Actions, NEEDS_NET as NOT_NOW } from '../actions.tsx';
 import type { Failure } from '../api.ts';
 import { Button } from './Button.tsx';
-import { MoreIcon, WarningIcon } from './icons.tsx';
+import { HourglassIcon, MoreIcon, WarningIcon } from './icons.tsx';
 
 /** The small menu of a row, with its one action. */
-export function RowMenu({ name, label, onPick }: { name: string; label: string; onPick(keyboard: boolean): void }) {
+export function RowMenu({
+  name,
+  label,
+  off,
+  onPick,
+}: {
+  name: string;
+  label: string;
+  /** The action cannot be done now; pressing it says why. */
+  off?: boolean;
+  onPick(keyboard: boolean): void;
+}) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +71,8 @@ export function RowMenu({ name, label, onPick }: { name: string; label: string; 
         <div className={`row-menu-panel${up ? ' row-menu-up' : ''}`} ref={panel}>
           <button
             type="button"
-            aria-label={`${name} را ${label}`}
+            aria-label={off ? `${label}، ${name}، ${NOT_NOW}` : `${name} را ${label}`}
+            aria-disabled={off || undefined}
             onClick={(event) => {
               setOpen(false);
               onPick(event.detail === 0);
@@ -81,6 +93,16 @@ export function Jump({ actions, place }: { actions: Actions; place: string }) {
     <button type="button" className="jump" onClick={() => document.querySelector<HTMLElement>('.toast button')?.focus()}>
       رفتن به پیام اخیر
     </button>
+  );
+}
+
+/** A thing that has not been sent yet. */
+export function Waiting() {
+  return (
+    <span className="wait">
+      <HourglassIcon />
+      در انتظار ارسال
+    </span>
   );
 }
 

@@ -7,11 +7,13 @@ import {
   DevicesIcon,
   HistoryIcon,
   HouseIcon,
+  InstallIcon,
   LogoutAllIcon,
   LogoutIcon,
   PeopleIcon,
 } from '../components/icons.tsx';
-import { DEVICE_PATH, HISTORY_PATH, MEMBERS_PATH, type Subpage } from '../route.ts';
+import { useCut } from '../hooks.ts';
+import { DEVICE_PATH, HISTORY_PATH, INSTALL_PATH, MEMBERS_PATH, type Subpage } from '../route.ts';
 import type { Farewell } from './SignedOut.tsx';
 
 const ROLES = { admin: 'مدیر', member: 'عضو' };
@@ -20,6 +22,7 @@ const PAGES = [
   { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, label: 'اعضا و دعوت' },
   { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, label: 'وصل کردن دستگاه دیگر' },
   { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, label: 'تاریخچه' },
+  { page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, label: 'راهنمای نصب' },
 ] as const;
 
 type Scope = 'device' | 'all';
@@ -47,10 +50,13 @@ type Props = {
   from: Subpage | null;
   /** How many changes have no answer from the server yet. */
   unsent: number;
+  /** Before the request, and again if it fails: nothing else is asked while the session is ending. */
+  onLeaving(leaving: boolean): void;
   onLoggedOut(farewell: Farewell): void;
 };
 
-export function More({ info, from, unsent, onLoggedOut }: Props) {
+export function More({ info, from, unsent, onLeaving, onLoggedOut }: Props) {
+  const offline = useCut() !== null;
   const [asking, setAsking] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -71,10 +77,12 @@ export function More({ info, from, unsent, onLoggedOut }: Props) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
+    onLeaving(true);
     const result = await call(EXITS[scope].path, {});
     sending.current = false;
     setBusy(false);
     if (result.ok) return onLoggedOut(scope);
+    onLeaving(false);
     // A 401 has already taken the app to the signed-out screen.
     const { status, message } = result.failure;
     setError(status === 0 ? EXITS[scope].failed : message);
@@ -86,7 +94,9 @@ export function More({ info, from, unsent, onLoggedOut }: Props) {
   }
 
   const exit = asking && EXITS[asking];
-  const waiting = asking === 'all' ? unsent : 0;
+  const waiting = unsent > 0 && (
+    <strong className="unsent">{unsent.toLocaleString('fa-IR')} کار هنوز فرستاده نشده است و با خروج پاک می‌شود. </strong>
+  );
 
   return (
     <div className="more">
@@ -145,14 +155,9 @@ export function More({ info, from, unsent, onLoggedOut }: Props) {
           title={exit.title}
           text={exit.text}
           detail={
-            asking === 'all' && (
+            asking === 'all' ? (
               <>
-                {waiting > 0 && (
-                  <strong className="unsent">
-                    {waiting.toLocaleString('fa-IR')} تغییر هنوز فرستاده نشده است. اگر حالا خارج شوید، ممکن است این
-                    تغییرها به خانه نرسند.{' '}
-                  </strong>
-                )}
+                {waiting}
                 عضویت شما در خانه می‌ماند.{' '}
                 {info.member.role === 'admin' ? (
                   <>
@@ -163,13 +168,16 @@ export function More({ info, from, unsent, onLoggedOut }: Props) {
                   'برای ورود دوباره، از مدیر خانه کد ورود بگیرید.'
                 )}
               </>
+            ) : (
+              waiting
             )
           }
-          safeLabel={waiting > 0 ? 'ماندن و ارسال تغییرها' : 'می‌مانم'}
+          safeLabel={unsent > 0 ? 'ماندن و ارسال کارها' : 'می‌مانم'}
           confirmLabel={error ? 'تلاش دوباره' : exit.confirm}
           busyLabel="در حال خروج…"
           busy={busy}
           error={error}
+          offline={offline}
           opener={opener}
           onSafe={close}
           onConfirm={() => logOut(asking)}

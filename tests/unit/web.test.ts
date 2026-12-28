@@ -17,6 +17,7 @@ test('routes come from the hash', () => {
   assert.deepEqual(parseRoute('#/join/AB-CD'), { name: 'join', code: 'AB-CD' });
   assert.deepEqual(parseRoute('#/more/members'), { name: 'members' });
   assert.deepEqual(parseRoute('#/more/device'), { name: 'device' });
+  assert.deepEqual(parseRoute('#/more/install'), { name: 'install' });
   assert.deepEqual(parseRoute('#/more/members/12'), { name: 'member-code', id: 12 });
   assert.deepEqual(parseRoute('#/more/members/x'), { name: 'shop' });
 });
@@ -87,4 +88,11 @@ test('errors become {error, message}, and every 401 is reported', async (t) => {
     ok: false,
     failure: { status: 0, error: 'network', message: 'اتصال برقرار نشد' },
   });
+});
+
+test('with the etag of the state, "nothing changed" is an answer and not an error', async (t) => {
+  const fetched = answer(t, () => new Response(null, { status: 304 }));
+  assert.deepEqual(await call('/api/state', undefined, undefined, '"3"'), { ok: true, data: null });
+  const [, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
+  assert.deepEqual(init.headers, { 'if-none-match': '"3"' });
 });

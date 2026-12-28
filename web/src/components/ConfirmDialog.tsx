@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
+import { NEEDS_NET } from '../actions.tsx';
 import { Button } from './Button.tsx';
 import { Notice } from './Notice.tsx';
 
@@ -14,6 +15,8 @@ type Props = {
   busyLabel: string;
   busy: boolean;
   error: string;
+  /** The connection is lost while the question is open. */
+  offline?: boolean;
   /** Gets the focus back; some browsers do not focus a button when it is clicked. */
   opener: RefObject<HTMLElement | null>;
   onSafe(): void;
@@ -22,7 +25,7 @@ type Props = {
 
 export function ConfirmDialog(props: Props) {
   const { title, text, detail, safeLabel, confirmLabel, busyLabel, busy, error, opener, onSafe, onConfirm } = props;
-  const { confirmVariant = 'danger-solid' } = props;
+  const { confirmVariant = 'danger-solid', offline = false } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -73,12 +76,15 @@ export function ConfirmDialog(props: Props) {
         <p>{text}</p>
         {detail && <p>{detail}</p>}
       </div>
-      {error && <Notice tone="problem">{error}</Notice>}
+      {error && !offline && <Notice tone="problem">{error}</Notice>}
+      <p className="dialog-offline" role="status">
+        {offline ? NEEDS_NET : ''}
+      </p>
       <div className="dialog-actions">
         <Button variant="secondary" ref={safe} inactive={busy} onClick={onSafe}>
           <span>{safeLabel}</span>
         </Button>
-        <Button variant={confirmVariant} busy={busy} onClick={onConfirm}>
+        <Button variant={confirmVariant} busy={busy} offline={offline && !busy ? () => {} : undefined} onClick={onConfirm}>
           <span>{busy ? busyLabel : confirmLabel}</span>
         </Button>
       </div>

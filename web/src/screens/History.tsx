@@ -8,7 +8,7 @@ import { Notice } from '../components/Notice.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { StockIcon } from '../components/StatusBadge.tsx';
 import { dayLabel, timeLabel } from '../format.ts';
-import { useOnline } from '../hooks.ts';
+import { useCut } from '../hooks.ts';
 import { sentence } from '../sentences.ts';
 
 const FILTERS = [
@@ -20,7 +20,8 @@ type Filter = (typeof FILTERS)[number]['value'];
 
 type Loaded = { events: HistoryEvent[]; nextBefore: number | null };
 
-export function History({ timeZone }: { timeZone: string }) {
+/** rev: of the home as last heard of; a newer one brings the newest events. */
+export function History({ timeZone, rev }: { timeZone: string; rev: number | undefined }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -31,7 +32,7 @@ export function History({ timeZone }: { timeZone: string }) {
   // Counts the requests, so that a late answer for another filter is ignored.
   const asked = useRef(0);
   const list = useRef<HTMLDivElement>(null);
-  const online = useOnline();
+  const cutOff = useCut();
 
   async function load(wanted: Filter, before: number | null) {
     const request = ++asked.current;
@@ -58,6 +59,32 @@ export function History({ timeZone }: { timeZone: string }) {
   }
 
   useEffect(() => reload(filter), [filter]);
+
+  // Back on a connection, a list that failed is asked again.
+  useEffect(() => {
+    if (!cutOff && !loaded && failure) reload(filter);
+  }, [cutOff]);
+
+  /** Takes over what is new in the first page, and keeps the older pages that were asked for. */
+  async function refresh() {
+    const request = asked.current;
+    const result = await call<Page>(`/api/history?filter=${filter}`);
+    if (request !== asked.current || !result.ok) return;
+    const { events, nextBefore } = result.data;
+    setLoaded((old) => {
+      const oldest = events.at(-1)?.id;
+      if (!old || oldest === undefined) return old;
+      const older = old.events.filter((event) => event.id < oldest);
+      return { events: [...events, ...older], nextBefore: older.length ? old.nextBefore : nextBefore };
+    });
+  }
+
+  const seen = useRef(rev);
+  useEffect(() => {
+    if (rev === seen.current) return;
+    seen.current = rev;
+    if (loaded) void refresh();
+  }, [rev]);
 
   useEffect(() => {
     if (focusId) list.current?.querySelector<HTMLElement>(`[data-event="${focusId}"]`)?.focus();
@@ -91,7 +118,7 @@ export function History({ timeZone }: { timeZone: string }) {
         {announcement}
       </p>
 
-      {!loaded && failure && failure.status === 0 && !online && (
+      {!loaded && failure && failure.status === 0 && cutOff === 'device' && (
         <p className="history-offline">برای دریافت تاریخچه به اینترنت وصل شوید.</p>
       )}
       {!loaded && failure && <LoadFailed title="تاریخچه بار نشد" failure={failure} onRetry={() => reload(filter)} />}

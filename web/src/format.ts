@@ -33,6 +33,17 @@ export function recentLabel(at: number, now: number, timeZone: string): string {
 
 const fa = (number: number) => number.toLocaleString('fa-IR');
 
+/** "امروز ۱۴:۳۲", "دیروز ۲۱:۰۵", "شنبه ۵ دی، ۱۸:۲۰" or, from an earlier year, "۵ دی ۱۴۰۴، ۱۸:۲۰". */
+export function updatedLabel(at: number, now: number, timeZone: string): string {
+  const time = timeLabel(at, timeZone);
+  const day = dayLabel(at, timeZone);
+  if (day === dayLabel(now, timeZone)) return `امروز ${time}`;
+  if (day === dayLabel(now - DAY, timeZone)) return `دیروز ${time}`;
+  const [weekday, number, month, year] = day.split(' ');
+  if (dayLabel(now, timeZone).endsWith(` ${year}`)) return `${weekday} ${number} ${month}، ${time}`;
+  return `${number} ${month} ${year}، ${time}`;
+}
+
 /** "امروز، ساعت ۱۴:۳۰" or "یکشنبه ۶ دی، ساعت ۱۸:۱۰": when an invite was made. */
 export function createdLabel(at: number, now: number, timeZone: string): string {
   const day = dayLabel(at, timeZone);

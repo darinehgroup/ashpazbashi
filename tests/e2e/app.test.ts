@@ -8,7 +8,7 @@ import { DAY, errorOf, fakeClock, setupHome, startTestServer, type TestServer, t
 
 /** A page with its own cookies. Problems it reports are checked when the test ends. */
 async function freshPage(t: TestContext, browser: Browser, options: BrowserContextOptions = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   return page;
@@ -323,12 +323,15 @@ test('the first screen while and after the server does not answer', async (t) =>
   await page.clock.runFor(3100);
   await page.getByText('در حال آماده‌سازی…').waitFor();
   release();
-  await page.getByRole('alert').getByText('سبد خانه باز نشد. دوباره امتحان کنید.').waitFor();
+  const failed = page.getByRole('alert').getByText('سبد خانه باز نشد. دوباره امتحان کنید.');
+  await failed.waitFor();
+  await retry(page).click();
+  await failed.waitFor();
   await page.context().setOffline(true);
   await page.getByText('برای باز کردن سبد خانه به اینترنت وصل شوید.').waitFor();
-  await page.context().setOffline(false);
   await page.unroute('**/api/session');
-  await retry(page).click();
+  // Back on a network the app asks again by itself.
+  await page.context().setOffline(false);
   await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
 });
 
@@ -382,9 +385,10 @@ test('a warning stays while the internet is off', async (t) => {
   const { server, browser } = await start(t);
   const page = await signedInPage(t, browser, server);
   await page.context().setOffline(true);
-  await page.getByText('اینترنت قطع است.').waitFor();
+  const bar = page.locator('.net');
+  await bar.getByText('اینترنت قطع است. آخرین فهرست را می‌بینید.').waitFor();
   await page.context().setOffline(false);
-  await page.getByText('اینترنت قطع است.').waitFor({ state: 'detached' });
+  await bar.waitFor({ state: 'detached' });
 });
 
 test('after a restart the home stays and no new link appears', async (t) => {
