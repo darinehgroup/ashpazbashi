@@ -51,4 +51,44 @@ test('status badges and the transient message', async (t) => {
   await page.getByRole('button', { name: 'برگردان' }).press('Enter');
   assert.equal(await page.locator('output').textContent(), '1');
   assert.equal(await toast.count(), 0);
+
+  // The app replaces or removes a message whose action has the focus. A removed button sends no blur,
+  // so these presses go through the DOM, which leaves the focus where it is.
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((b: HTMLElement) => b.click());
+  const action = page.getByRole('button', { name: 'برگردان' });
+
+  // Replaced by a message without an action: that one goes after its five seconds.
+  await press('با کنش');
+  await action.focus();
+  await press('ساده');
+  await page.getByText('پیام ساده').waitFor();
+  await page.clock.runFor(5100);
+  assert.equal(await toast.count(), 0);
+
+  // Removed: the next message with an action is not held open by the focus that is gone.
+  await press('با کنش');
+  await action.focus();
+  await press('برداشتن');
+  await toast.waitFor({ state: 'detached' });
+  await press('با کنش');
+  await toast.waitFor();
+  await page.clock.runFor(10_100);
+  assert.equal(await toast.count(), 0);
+
+  // Replaced by another message with an action: the focus is still on the button, so it stays.
+  await press('با کنش');
+  await action.focus();
+  await press('با کنش');
+  await page.clock.runFor(30_000);
+  assert.equal(await toast.count(), 1);
+  await action.blur();
+  await page.clock.runFor(10_100);
+  assert.equal(await toast.count(), 0);
+
+  // What the action itself shows is not cleared together with the old message.
+  await press('زنجیره');
+  await page.getByRole('button', { name: 'ادامه' }).press('Enter');
+  await page.getByText('پیام بعدی').waitFor();
+  await page.clock.runFor(5100);
+  assert.equal(await toast.count(), 0);
 });

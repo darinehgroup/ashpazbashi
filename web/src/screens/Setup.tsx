@@ -18,16 +18,17 @@ type Phase =
 
 type Props = {
   code: string;
-  homeExists: boolean;
   /** created: this device has just made the home. */
   onSignedIn(info: SessionInfo, created: boolean): void;
+  /** What the server has told this screen about the home. */
+  onHomeLearned(home: 'none' | 'exists'): void;
 };
 
 const TOO_MANY_TITLE = 'تعداد تلاش‌ها زیاد است';
 const TOO_MANY_TEXT = 'چند دقیقه‌ی دیگر دوباره امتحان کنید.';
 
-export function Setup({ code, homeExists, onSignedIn }: Props) {
-  const [phase, setPhase] = useState<Phase>({ name: homeExists ? 'built' : 'checking' });
+export function Setup({ code, onSignedIn, onHomeLearned }: Props) {
+  const [phase, setPhase] = useState<Phase>({ name: 'checking' });
   useTitle('راه‌اندازی خانه');
 
   /** Asks whether there is a home by now, and signs in if this device already has a session. */
@@ -60,9 +61,14 @@ export function Setup({ code, homeExists, onSignedIn }: Props) {
     else setPhase({ name: 'failed', message: failure.message });
   }
 
+  // Always asked anew: what the app saw earlier may no longer be true.
+  useEffect(() => void check(), []);
+
+  // Every way into these two states rests on an answer of the server; the rest of the app must know it too.
   useEffect(() => {
-    if (!homeExists) void check();
-  }, []);
+    if (phase.name === 'built') onHomeLearned('exists');
+    if (phase.name === 'invalid') onHomeLearned('none');
+  }, [phase.name]);
 
   const waiting = useCountdown(phase.name === 'limited' ? phase : null);
 

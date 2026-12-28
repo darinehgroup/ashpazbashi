@@ -234,14 +234,44 @@ test('a lost answer is looked up before the home is made again', async (t) => {
   assert.equal(posts, 1);
 });
 
-test('a home made elsewhere in the meantime', async (t) => {
-  const { server, browser, link } = await start(t);
+// The tab has seen "not set up yet" before it learns otherwise; going back must not show that again.
+for (const when of ['before the link is opened', 'while the form is open', 'while the form is open and then offline']) {
+  test(`a home made elsewhere ${when}`, async (t) => {
+    const { server, browser } = await start(t);
+    const page = await freshPage(t, browser);
+    await page.goto(server.url);
+    await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
+    const openLink = () => page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
+
+    if (when === 'before the link is opened') {
+      await setupHome(server);
+      await openLink();
+    } else {
+      await openLink();
+      await homeName(page).waitFor();
+      await setupHome(server);
+      // The answer to the form is then the only thing that tells.
+      if (when.endsWith('offline')) await page.route('**/api/session', (route) => route.abort());
+      await fillAndCreate(page, 'خانه‌ی دیگر', 'علی');
+    }
+    await heading(page, 'این خانه قبلاً ساخته شده است').waitFor();
+    await page.goBack();
+    await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  });
+}
+
+test('what the tab learned earlier does not override a valid link', async (t) => {
+  const { server, browser } = await start(t);
   const page = await freshPage(t, browser);
-  await page.goto(link);
+  // The tab has seen a home; since then the data of the server was cleared.
+  await page.route('**/api/session', (route) =>
+    route.fulfill({ status: 401, json: { error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false } }),
+  );
+  await page.goto(server.url);
+  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  await page.unroute('**/api/session');
+  await page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
   await homeName(page).waitFor();
-  await setupHome(server);
-  await fillAndCreate(page, 'خانه‌ی دیگر', 'علی');
-  await heading(page, 'این خانه قبلاً ساخته شده است').waitFor();
 });
 
 test('too many tries block the button until the server allows again', async (t) => {

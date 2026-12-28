@@ -79,13 +79,24 @@ export function App() {
     if (loggedOut) replaceHash(TAB_PATHS.shop);
   }, [loggedOut]);
 
+  function onHomeLearned(home: HomeState) {
+    setSession((old) => (old.kind === 'out' && old.home !== home ? { ...old, home } : old));
+  }
+
   if (session.kind === 'loading') return <Loading failure={session.failure} onRetry={start} />;
   if (session.kind === 'in') {
     const tab = route.name === 'setup' ? 'shop' : route.name;
     return <Shell tab={tab} info={session.info} created={session.created} onLoggedOut={() => change({ kind: 'out', home: 'exists', loggedOut: true })} />;
   }
   if (route.name === 'setup') {
-    return <Setup key={route.code} code={route.code} homeExists={session.home === 'exists'} onSignedIn={(info, created) => change({ kind: 'in', info, created })} />;
+    return (
+      <Setup
+        key={route.code}
+        code={route.code}
+        onSignedIn={(info, created) => change({ kind: 'in', info, created })}
+        onHomeLearned={onHomeLearned}
+      />
+    );
   }
   return <SignedOut home={session.home} loggedOut={session.loggedOut} onRetry={recheckHome} />;
 }

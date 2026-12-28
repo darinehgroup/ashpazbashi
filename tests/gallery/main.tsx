@@ -22,6 +22,15 @@ function Gallery() {
       >
         با کنش
       </button>
+      <button type="button" onClick={() => setMessage(null)}>
+        برداشتن
+      </button>
+      <button
+        type="button"
+        onClick={() => setMessage({ text: 'پیام اول', action: { label: 'ادامه', run: () => setMessage({ text: 'پیام بعدی' }) } })}
+      >
+        زنجیره
+      </button>
       <output>{undone}</output>
       <Toast message={message} onDone={() => setMessage(null)} />
     </main>
