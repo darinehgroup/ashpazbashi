@@ -1,0 +1,7 @@
+1 found, by gemini-4-neon.
+All five previous findings are verified fixed and all typecheck, unit, integration, and step-4 browser tests pass in Helium (Safari, Firefox, and real phone testing not run), with one minor multi-tab sync bug in the newly added `entry.of` handling.
+
+1. sync() leaves a restored undoBuy (entry.of) orphaned in another tab after the first tab finishes sending it (minor)
+   web/src/store.ts:213
+   Proof: Create two stores (`tab1`, `tab2`) sharing `memoryLocal()`. Have `tab1` send `buy` and `undoBuy` while the `buy` fails with `TypeError('offline')`, then call `tab2.sync()` (`tab1.queued: 2, tab2.queued: 2`). Reconnect and call `tab1.flush()` so `tab1` sends both and clears the outbox (`{"queue":[],"rejected":[]}`, `tab1.queued: 0`). Then call `tab2.sync()` (as happens on the `storage` event). Output: `After tab2.sync() -> tab2.queued: 1 tab2.unsent(): 1`. Because line 213 skips entries with `!entry.queued`, `tab2` removes the finished `buy` but keeps its `restoredUndo` (`entry.of`) in `pending`, leaving `queued` and `unsent()` at 1 even though the outbox is empty.
+   Suggested: In `sync()`, check `waits(entry)` instead of `entry.queued` and look up `stored.get(entry.of ?? entry.opId)` (calling `Object.assign` only when `entry.queued` is set) so an `entry.of` undo is dropped once its owning `buy` is removed from `localStorage`.
