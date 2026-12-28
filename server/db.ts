@@ -1,7 +1,23 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { HistoryEvent, Home, Invite, Item, Member, OpRequest, OpResult, Purchase, Role } from '../core/api.ts';
+import type {
+  Channel,
+  FailureReason,
+  HistoryEvent,
+  Home,
+  Invite,
+  Item,
+  ItemEvent,
+  Member,
+  Notifications,
+  NotificationSettings,
+  OpRequest,
+  OpResult,
+  Purchase,
+  PushMessage,
+  Role,
+} from '../core/api.ts';
 import { nameKey } from '../core/normalize.ts';
 import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
 
@@ -42,6 +58,21 @@ export type Operation = {
   createdAt: number;
 };
 
+export type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
+
+/** Who gets news on a channel, and the last event they have been told about. */
+export type Recipient = Omit<NotificationSettings, 'notifyPush'> & { id: number; cursor: number };
+
+export type Delivery = {
+  id: number;
+  memberId: number;
+  channel: Channel;
+  kind: 'news' | 'test';
+  payload: PushMessage;
+  /** The ones that failed. */
+  attempts: number;
+};
+
 export type Db = ReturnType<typeof openDb>;
 
 type Row = Record<string, unknown>;
@@ -58,6 +89,14 @@ const SELECT_ITEMS = `
 const SELECT_PURCHASES = `
   SELECT p.id, p.item_id AS itemId, i.name AS itemName, p.buyer_id AS buyerId, p.bought_at AS boughtAt, p.quantity
   FROM purchases p JOIN items i ON i.id = p.item_id`;
+
+const CURSOR: Record<Channel, string> = { push: 'push_cursor', sms: 'sms_cursor' };
+
+/** When a member m gets news on the channel. */
+const CHANNEL_ON: Record<Channel, string> = {
+  push: 'm.notify_push = 1 AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.member_id = m.id)',
+  sms: 'm.notify_sms = 1 AND m.phone_verified_at IS NOT NULL',
+};
 
 /** SQLite has no booleans. */
 function withBooleans<T>(row: Row): T {
@@ -196,6 +235,40 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
     // The name of a removed member is free again.
     sql.exec('CREATE UNIQUE INDEX members_active_name ON members(name_key) WHERE removed_at IS NULL');
   },
+  (sql) =>
+    sql.exec(`
+      CREATE TABLE push_subscriptions (
+        id INTEGER PRIMARY KEY,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX push_subscriptions_member ON push_subscriptions(member_id);
+
+      CREATE TABLE deliveries (
+        -- Never used twice: a row may be deleted while it is being sent.
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        channel TEXT NOT NULL CHECK (channel IN ('push', 'sms')),
+        kind TEXT NOT NULL CHECK (kind IN ('news', 'test')),
+        -- Both are null for a test.
+        from_event_id INTEGER REFERENCES events(id),
+        to_event_id INTEGER REFERENCES events(id),
+        payload TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed', 'capped')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        -- Null when the scheduler has nothing to do with it (any more).
+        next_attempt_at INTEGER,
+        created_at INTEGER NOT NULL,
+        sent_at INTEGER,
+        failed_at INTEGER,
+        UNIQUE (member_id, channel, from_event_id, to_event_id)
+      ) STRICT;
+      CREATE INDEX deliveries_pending ON deliveries(next_attempt_at) WHERE status = 'pending';
+    `),
 ];
 
 /** Where the database is inside the data folder. */
@@ -268,6 +341,13 @@ export function openDb(dataDir: string) {
       sql.prepare(`UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'rev'`).run();
     },
 
+    getSetting(key: string): string | undefined {
+      return sql.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value as string | undefined;
+    },
+    addSetting(key: string, value: string) {
+      sql.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, value);
+    },
+
     getHome(): Home | undefined {
       return sql.prepare('SELECT name, timezone FROM home').get() as Home | undefined;
     },
@@ -307,6 +387,8 @@ export function openDb(dataDir: string) {
         .run(now, id);
       sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(id);
       sql.prepare('DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL').run(id);
+      sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(id);
+      sql.prepare(`DELETE FROM deliveries WHERE member_id = ? AND status = 'pending'`).run(id);
     },
     /** Also the removed ones. */
     getMembers(): (Member & { removed: boolean })[] {
@@ -421,6 +503,158 @@ export function openDb(dataDir: string) {
         if (event.type === 'item_bought') Object.assign(detail, { voided: voidedAt !== null, voidedByName, voidedAt });
         return { ...event, itemId, itemName: detail.itemName, detail } as HistoryEvent;
       });
+    },
+
+    /** 0 when there is none. */
+    getLastEventId(): number {
+      return sql.prepare('SELECT coalesce(max(id), 0) AS id FROM events').get()!.id as number;
+    },
+    /** The events after this one that put an item on the list or took it off, oldest first. */
+    getListEvents(after: number): ItemEvent[] {
+      const rows = sql
+        .prepare(
+          `SELECT e.id, e.type, e.member_id AS memberId, m.name AS memberName, e.item_id AS itemId,
+             e.created_at AS at, e.detail
+           FROM events e JOIN members m ON m.id = e.member_id
+           WHERE e.id > ? AND e.item_id IS NOT NULL AND e.detail ->> 'wantedBefore' <> e.detail ->> 'wantedAfter'
+           ORDER BY e.id`,
+        )
+        .all(after);
+      return rows.map((event) => {
+        const detail = JSON.parse(event.detail as string);
+        return { ...event, itemName: detail.itemName, detail } as ItemEvent;
+      });
+    },
+
+    getNotificationSettings(memberId: number): NotificationSettings {
+      const row = sql
+        .prepare(
+          `SELECT notify_push AS notifyPush, quiet_enabled AS quietEnabled, quiet_start AS quietStart,
+             quiet_end AS quietEnd
+           FROM members WHERE id = ?`,
+        )
+        .get(memberId)!;
+      return { ...row, notifyPush: row.notifyPush === 1, quietEnabled: row.quietEnabled === 1 } as NotificationSettings;
+    },
+    setNotificationSettings(memberId: number, settings: NotificationSettings) {
+      const { notifyPush, quietEnabled, quietStart, quietEnd } = settings;
+      sql
+        .prepare('UPDATE members SET notify_push = ?, quiet_enabled = ?, quiet_start = ?, quiet_end = ? WHERE id = ?')
+        .run(Number(notifyPush), Number(quietEnabled), quietStart, quietEnd, memberId);
+    },
+    /** The active members who have the channel on. */
+    getRecipients(channel: Channel): Recipient[] {
+      const rows = sql
+        .prepare(
+          `SELECT m.id, m.quiet_enabled AS quietEnabled, m.quiet_start AS quietStart, m.quiet_end AS quietEnd,
+             m.${CURSOR[channel]} AS cursor
+           FROM members m WHERE m.removed_at IS NULL AND ${CHANNEL_ON[channel]} ORDER BY m.id`,
+        )
+        .all();
+      return rows.map((row) => ({ ...row, quietEnabled: row.quietEnabled === 1 }) as Recipient);
+    },
+    /** The member has been told about everything up to this event. */
+    setCursor(memberId: number, channel: Channel, eventId: number) {
+      sql.prepare(`UPDATE members SET ${CURSOR[channel]} = ? WHERE id = ?`).run(eventId, memberId);
+    },
+
+    /** An address belongs to the member who registered it last. */
+    saveSubscription(memberId: number, { endpoint, p256dh, auth }: SubscriptionRow, now: number) {
+      sql
+        .prepare(
+          `INSERT INTO push_subscriptions (member_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (endpoint) DO UPDATE SET member_id = excluded.member_id, p256dh = excluded.p256dh,
+             auth = excluded.auth, created_at = excluded.created_at`,
+        )
+        .run(memberId, endpoint, p256dh, auth, now);
+    },
+    /** The newest first. */
+    getSubscriptions(memberId: number): SubscriptionRow[] {
+      return sql
+        .prepare(
+          `SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_id = ?
+           ORDER BY created_at DESC, id DESC`,
+        )
+        .all(memberId) as SubscriptionRow[];
+    },
+    deleteSubscription(memberId: number, endpoint: string) {
+      sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ? AND endpoint = ?').run(memberId, endpoint);
+    },
+    deleteSubscriptionsOf(memberId: number) {
+      sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(memberId);
+    },
+
+    /** Without events it is a test, which the caller sends at once; the scheduler leaves it alone. */
+    createDelivery(
+      delivery: Pick<Delivery, 'memberId' | 'channel' | 'payload'> & { events?: { from: number; to: number } },
+      now: number,
+    ): Delivery {
+      const { memberId, channel, payload, events } = delivery;
+      const kind = events ? 'news' : 'test';
+      const { lastInsertRowid } = sql
+        .prepare(
+          `INSERT INTO deliveries
+             (member_id, channel, kind, from_event_id, to_event_id, payload, status, next_attempt_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        )
+        .run(
+          memberId,
+          channel,
+          kind,
+          events?.from ?? null,
+          events?.to ?? null,
+          JSON.stringify(payload),
+          events ? now : null,
+          now,
+        );
+      return { id: Number(lastInsertRowid), memberId, channel, kind, payload, attempts: 0 };
+    },
+    getDueDeliveries(now: number): Delivery[] {
+      const rows = sql
+        .prepare(
+          `SELECT id, member_id AS memberId, channel, kind, payload, attempts FROM deliveries
+           WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY id`,
+        )
+        .all(now);
+      return rows.map((row) => ({ ...row, payload: JSON.parse(row.payload as string) }) as Delivery);
+    },
+    deliverySent(id: number, now: number) {
+      sql.prepare(`UPDATE deliveries SET status = 'sent', sent_at = ?, next_attempt_at = NULL WHERE id = ?`).run(now, id);
+    },
+    /** Without a next attempt the delivery has failed for good. */
+    deliveryFailed(id: number, reason: FailureReason, nextAttemptAt: number | null, now: number) {
+      const failed = nextAttemptAt === null;
+      sql
+        .prepare(
+          `UPDATE deliveries SET attempts = attempts + 1, last_error = ?, status = ?, next_attempt_at = ?, failed_at = ?
+           WHERE id = ?`,
+        )
+        .run(reason, failed ? 'failed' : 'pending', nextAttemptAt, failed ? now : null, id);
+    },
+    deletePendingNews(memberId: number, channel: Channel) {
+      sql
+        .prepare(`DELETE FROM deliveries WHERE member_id = ? AND channel = ? AND kind = 'news' AND status = 'pending'`)
+        .run(memberId, channel);
+    },
+    countTests(memberId: number, since: number): number {
+      return sql
+        .prepare(`SELECT count(*) AS n FROM deliveries WHERE member_id = ? AND kind = 'test' AND created_at > ?`)
+        .get(memberId, since)!.n as number;
+    },
+    /** The latest failure on a channel where nothing got through afterwards. */
+    getLastFailure(memberId: number, since: number): Notifications['lastFailure'] {
+      const row = sql
+        .prepare(
+          `SELECT f.channel, f.failed_at AS at, f.last_error AS reason FROM deliveries f
+           WHERE f.member_id = ? AND f.status = 'failed' AND f.failed_at >= ? AND NOT EXISTS (
+             SELECT 1 FROM deliveries s
+             WHERE s.member_id = f.member_id AND s.channel = f.channel AND s.status = 'sent'
+               AND (s.sent_at, s.id) > (f.failed_at, f.id)
+           )
+           ORDER BY f.failed_at DESC, f.id DESC LIMIT 1`,
+        )
+        .get(memberId, since);
+      return (row as Notifications['lastFailure'] | undefined) ?? null;
     },
 
     /** Items that are tracked, on the list, or were bought at least once. */

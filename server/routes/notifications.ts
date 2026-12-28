@@ -1,0 +1,88 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { Notifications, NotificationSettings, SubscriptionRequest, TestResult } from '../../core/api.ts';
+import type { AppContext } from '../app.ts';
+import { HttpError, parseBody } from '../errors.ts';
+import { isPushEndpoint } from '../senders/webpush.ts';
+
+const MAX_SUBSCRIPTIONS = 5;
+const MAX_TESTS = 3;
+const TESTS_MS = 10 * 60 * 1000;
+const FAILURE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const settingsBody = z.strictObject({
+  notifyPush: z.boolean().optional(),
+  quietEnabled: z.boolean().optional(),
+  quietStart: time.optional(),
+  quietEnd: time.optional(),
+});
+
+const endpoint = z.string().max(1000);
+const subscriptionBody = z.strictObject({
+  endpoint: endpoint.refine(isPushEndpoint),
+  // base64url: a point on the P-256 curve in 65 bytes, of which the first is 4; and 16 bytes.
+  keys: z.strictObject({ p256dh: z.string().regex(/^B[\w-]{86}$/), auth: z.string().regex(/^[\w-]{22}$/) }),
+}) satisfies z.ZodType<SubscriptionRequest>;
+const unsubscribeBody = z.strictObject({ endpoint });
+
+const testBody = z.strictObject({ channel: z.literal('push') });
+
+/** The news settings and the devices of the member who asks; nobody can see or change those of another. */
+export function notificationRoutes(api: FastifyInstance, ctx: AppContext) {
+  const { db, clock, notifier, pushKey } = ctx;
+
+  function describe(memberId: number): Notifications {
+    return {
+      ...db.getNotificationSettings(memberId),
+      pushKey,
+      subscriptionCount: db.getSubscriptions(memberId).length,
+      lastFailure: db.getLastFailure(memberId, clock.now() - FAILURE_MS),
+    };
+  }
+
+  api.get('/me/notifications', (request): Notifications => describe(request.session!.member.id));
+
+  api.patch('/me/notifications', (request): Notifications => {
+    const changes = parseBody(settingsBody, request.body);
+    const { id } = request.session!.member;
+    db.tx(() => {
+      const before = db.getNotificationSettings(id);
+      const after: NotificationSettings = { ...before, ...changes };
+      db.setNotificationSettings(id, after);
+      // News starts now; what happened while it was off is old.
+      if (after.notifyPush && !before.notifyPush) db.setCursor(id, 'push', db.getLastEventId());
+      if (!after.notifyPush) db.deletePendingNews(id, 'push');
+    });
+    return describe(id);
+  });
+
+  api.post('/push/subscriptions', (request) => {
+    const { endpoint, keys } = parseBody(subscriptionBody, request.body);
+    const { id } = request.session!.member;
+    db.tx(() => {
+      db.saveSubscription(id, { endpoint, ...keys }, clock.now());
+      const others = db.getSubscriptions(id).filter((other) => other.endpoint !== endpoint);
+      for (const old of others.slice(MAX_SUBSCRIPTIONS - 1)) db.deleteSubscription(id, old.endpoint);
+    });
+    return { ok: true };
+  });
+
+  api.delete('/push/subscriptions', (request) => {
+    const { endpoint } = parseBody(unsubscribeBody, request.body);
+    // The same answer when there is no such subscription, or it belongs to another member.
+    db.deleteSubscription(request.session!.member.id, endpoint);
+    return { ok: true };
+  });
+
+  // Not async: the check and the new row must not be parted by another request.
+  api.post('/notify/test', (request): Promise<TestResult> => {
+    parseBody(testBody, request.body);
+    const { id } = request.session!.member;
+    const now = clock.now();
+    if (db.countTests(id, now - TESTS_MS) >= MAX_TESTS) {
+      throw new HttpError(429, 'too_many_tests', 'سه خبر آزمایشی فرستاده‌اید؛ چند دقیقه‌ی دیگر دوباره امتحان کنید.');
+    }
+    return notifier.sendTest(id, now);
+  });
+}

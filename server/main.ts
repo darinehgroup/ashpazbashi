@@ -1,9 +1,14 @@
 import { buildApp } from './app.ts';
 import { baseUrl, readConfig } from './config.ts';
+import { createWebPushSender } from './senders/webpush.ts';
 
 const config = readConfig();
 let setupLink: string | undefined;
-const app = buildApp({ config, onSetupLink: (link) => (setupLink = link) });
+const app = buildApp({
+  config,
+  senders: (vapidKeys) => ({ push: createWebPushSender(config.vapidSubject, vapidKeys) }),
+  onSetupLink: (link) => (setupLink = link),
+});
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => void app.close());

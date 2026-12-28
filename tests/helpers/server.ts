@@ -1,13 +1,16 @@
+import { createECDH, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { TestContext } from 'node:test';
-import type { ApiError, OpRequest } from '../../core/api.ts';
+import type { ApiError, OpRequest, SubscriptionRequest } from '../../core/api.ts';
 import { nameKey } from '../../core/normalize.ts';
 import { type AppOptions, buildApp } from '../../server/app.ts';
 import { hashToken, newToken } from '../../server/auth.ts';
+import type { SubscriptionRow } from '../../server/db.ts';
+import { createFakeSender } from '../../server/senders/fake.ts';
 
 export const START = Date.UTC(2026, 11, 28);
 export const DAY = 24 * 60 * 60 * 1000;
@@ -47,10 +50,12 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
   const { publicUrl = null, trustProxy = false, dataDir = join(tempDir(t), 'data'), ...rest } = options;
   let setupLink: string | undefined;
   let log = '';
+  const push = createFakeSender<SubscriptionRow>();
   const app = buildApp({
     logStream: { write: (line) => (log += line) },
+    senders: () => ({ push }),
     ...rest,
-    config: { port: 0, host: '127.0.0.1', dataDir, publicUrl, trustProxy },
+    config: { port: 0, host: '127.0.0.1', dataDir, publicUrl, trustProxy, vapidSubject: 'mailto:admin@example.com' },
     onSetupLink: (link) => (setupLink = link),
   });
   // Fastify adds the plugins later, so this hook still sees every route.
@@ -76,6 +81,10 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
 
   return {
     app,
+    /** Stands in for the push services: remembers what was sent, and can be told to fail. */
+    push,
+    /** What the server does every few seconds, now. */
+    tick: (now: number) => app.notifier.tick(now),
     url,
     dataDir,
     /** Such as 'GET /api/state'. */
@@ -129,6 +138,13 @@ export function addMember(sql: DatabaseSync, name: string): string {
     .prepare('INSERT INTO sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
     .run(hashToken(token), lastInsertRowid, START, START + 90 * DAY);
   return `sabad_sid=${token}`;
+}
+
+/** What a browser registers with the server. The keys are real, so the messages can be encrypted. */
+export function newSubscription(host = 'fcm.googleapis.com'): SubscriptionRequest {
+  const p256dh = createECDH('prime256v1').generateKeys('base64url');
+  const auth = randomBytes(16).toString('base64url');
+  return { endpoint: `https://${host}/fcm/send/${randomUUID()}`, keys: { p256dh, auth } };
 }
 
 /** An operation without its opId. */

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { type TestContext, test } from 'node:test';
 import { buildApp } from '../../server/app.ts';
+import { loadConfig } from '../../server/config.ts';
+import { createFakeSender } from '../../server/senders/fake.ts';
 import { errorOf, setupHome, startTestServer, type TestServer } from '../helpers/server.ts';
 
 const names = { homeName: 'خانه‌ی ما', memberName: 'مریم' };
@@ -129,7 +131,8 @@ test('a second server that cannot listen leaves the code of the running one vali
   const running = await startTestServer(t);
   let link: string | undefined;
   const second = buildApp({
-    config: { port: 0, host: '127.0.0.1', dataDir: running.dataDir, publicUrl: null, trustProxy: false },
+    config: { ...loadConfig({}), dataDir: running.dataDir },
+    senders: () => ({ push: createFakeSender() }),
     logStream: { write: () => {} },
     onSetupLink: (value) => (link = value),
   });

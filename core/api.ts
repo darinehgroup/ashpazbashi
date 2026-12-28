@@ -124,3 +124,41 @@ export type HistoryEvent = ItemEvent | MemberEvent;
 
 /** GET /api/history, newest first. nextBefore is the before of the next page, null on the last one. */
 export type History = { events: HistoryEvent[]; nextBefore: number | null };
+
+export type Channel = 'push' | 'sms';
+
+/**
+ * Why nothing arrived. unreachable: no answer from the service, or it is in trouble; gone: no device of the
+ * member is connected any more; rejected: the service refused the message.
+ */
+export type FailureReason = 'unreachable' | 'gone' | 'rejected';
+
+export type NotificationSettings = {
+  notifyPush: boolean;
+  quietEnabled: boolean;
+  /** Local time of the home as HH:MM. The span may pass midnight; when both are equal it is empty. */
+  quietStart: string;
+  quietEnd: string;
+};
+
+/** GET /api/me/notifications, and the answer of PATCH, which takes any of the NotificationSettings */
+export type Notifications = NotificationSettings & {
+  /** The applicationServerKey for pushManager.subscribe(). */
+  pushKey: string;
+  /** Devices of this member that are connected. */
+  subscriptionCount: number;
+  /** The latest failure of the last 7 days, unless something got through on the same channel since. */
+  lastFailure: { channel: Channel; at: number; reason: FailureReason } | null;
+};
+
+/**
+ * POST /api/push/subscriptions, also to send the same one again. Exactly these fields: the toJSON() of the
+ * browser has one more. DELETE takes only the endpoint. Both answer {ok: true}.
+ */
+export type SubscriptionRequest = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** POST /api/notify/test with {channel: 'push'} */
+export type TestResult = { ok: true } | { ok: false; reason: FailureReason };
+
+/** The JSON that the push event of the service worker gets. */
+export type PushMessage = { title: string; body: string; tag: string; url: string };

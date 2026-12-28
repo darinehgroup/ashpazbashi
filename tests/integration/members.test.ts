@@ -462,6 +462,11 @@ test('every route is open to exactly the right people', async (t) => {
     'POST /api/logout': [{ x: 1 }, 401, 400, 400],
     'POST /api/logout-all': [{ x: 1 }, 401, 400, 400],
     'POST /api/me/device-code': [{ x: 1 }, 401, 400, 400],
+    'GET /api/me/notifications': [undefined, 401, 200, 200],
+    'PATCH /api/me/notifications': [{ x: 1 }, 401, 400, 400],
+    'POST /api/push/subscriptions': [{}, 401, 400, 400],
+    'DELETE /api/push/subscriptions': [{}, 401, 400, 400],
+    'POST /api/notify/test': [{}, 401, 400, 400],
     'GET /api/invites': [undefined, 401, 403, 200],
     'POST /api/invites': [{ x: 1 }, 401, 403, 400],
     'DELETE /api/invites/:id': [{}, 401, 403, 404],
@@ -494,6 +499,7 @@ test('an older database gets the new name keys', async (t) => {
   await first.close();
   const sql = openSql(t, first);
   // As step 2 left it: the key was the name itself.
+  sql.exec('DROP TABLE push_subscriptions; DROP TABLE deliveries');
   sql.exec(`DROP INDEX members_active_name; UPDATE members SET name = 'عل\u064a رضا', name_key = 'عل\u064a رضا'; PRAGMA user_version = 2`);
   const second = await startTestServer(t, { dataDir: first.dataDir });
   assert.equal(sql.prepare('SELECT name_key FROM members').get()!.name_key, 'علیرضا');

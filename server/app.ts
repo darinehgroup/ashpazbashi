@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import type { VapidKeys } from 'web-push';
 import type { ApiError } from '../core/api.ts';
 import { issueSetupCode, readSession, type Session } from './auth.ts';
 import { type Clock, systemClock } from './clock.ts';
@@ -9,14 +10,18 @@ import { baseUrl, type Config } from './config.ts';
 import { type Db, openDb } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createLimiter, type Limit, type Limiter } from './limiter.ts';
+import { createNotifier, DEFAULT_TIMING, type Notifier, type Timing } from './notifier.ts';
 import { trustOneProxy } from './proxy.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { joinRoutes } from './routes/join.ts';
+import { notificationRoutes } from './routes/notifications.ts';
 import { opsRoutes } from './routes/ops.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
 import { stateRoutes } from './routes/state.ts';
 import { streamRoutes } from './routes/stream.ts';
+import type { Senders } from './senders/sender.ts';
+import { loadVapidKeys } from './senders/webpush.ts';
 import { createStreams, type Streams } from './streams.ts';
 
 declare module 'fastify' {
@@ -24,14 +29,20 @@ declare module 'fastify' {
     /** Set on every /api route that is not in PUBLIC_ROUTES. */
     session: Session | null;
   }
+  interface FastifyInstance {
+    notifier: Notifier;
+  }
 }
 
 export type AppOptions = {
   config: Config;
+  /** Gets the keys of this server, which are in its database. */
+  senders: (vapidKeys: VapidKeys) => Senders;
   clock?: Clock;
   /** Gets the setup link as soon as the server listens, only when there is no home yet. */
   onSetupLink?: (link: string) => void;
   limits?: { attempts?: Limit };
+  timing?: Partial<Timing>;
   /** Folder of the built interface. */
   webDir?: string;
   /** Where the log goes; stderr by default. */
@@ -44,6 +55,9 @@ export type AppContext = {
   clock: Clock;
   limiter: Limiter;
   streams: Streams;
+  notifier: Notifier;
+  /** The public one of the VAPID keys. */
+  pushKey: string;
   publicUrl: string;
   https: boolean;
 };
@@ -84,7 +98,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const db = openDb(config.dataDir);
   const limiter = createLimiter(options.limits?.attempts ?? ATTEMPTS, () => clock.now());
   const streams = createStreams(db, clock);
-  const ctx: AppContext = { db, clock, limiter, streams, publicUrl, https };
+  const vapidKeys = loadVapidKeys(db);
+  const timing = { ...DEFAULT_TIMING, ...options.timing };
 
   const app = Fastify({
     // false ignores X-Forwarded-For.
@@ -109,6 +124,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
     },
   });
 
+  const notifier = createNotifier({ db, senders: options.senders(vapidKeys), timing, log: app.log });
+  const ctx: AppContext = { db, clock, limiter, streams, notifier, pushKey: vapidKeys.publicKey, publicUrl, https };
+  app.decorate('notifier', notifier);
+
   function setSecurityHeaders(reply: FastifyReply) {
     reply.header('content-security-policy', CSP);
     reply.header('x-content-type-options', 'nosniff');
@@ -122,6 +141,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.addHook('preClose', async () => streams.closeAll());
   app.addHook('onClose', async () => {
     clearInterval(cleaning);
+    clearInterval(ticking);
+    await notifier.idle();
     db.close();
   });
   app.setErrorHandler<FastifyError | HttpError>(sendError);
@@ -147,6 +168,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       streamRoutes(api, ctx);
       opsRoutes(api, ctx);
       joinRoutes(api, ctx);
+      notificationRoutes(api, ctx);
       // A scope of its own, because its hook refuses everyone but the admin.
       api.register(async (admin) => adminRoutes(admin, ctx));
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.
@@ -183,6 +205,13 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.addHook('onListen', () => {
     deleteOldOperations();
     cleaning = setInterval(deleteOldOperations, DAY).unref();
+  });
+
+  let ticking: NodeJS.Timeout | undefined;
+  app.addHook('onListen', () => {
+    // An error must not stop the server; the next tick tries again.
+    const tick = () => void notifier.tick(clock.now()).catch((error) => app.log.error(error));
+    ticking = setInterval(tick, timing.tickMs).unref();
   });
 
   // Only once we listen: a new code ends the old one, and a start that fails because the port is
