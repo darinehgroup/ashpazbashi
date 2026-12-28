@@ -26,8 +26,8 @@ export function onUnauthorized(listener: () => void) {
   unauthorized = listener;
 }
 
-/** A body makes it a POST; 'DELETE' takes a body too, because the server asks for one. */
-export async function call<T>(path: string, body?: unknown, method?: 'DELETE', etag?: string): Promise<Result<T>> {
+/** A body makes it a POST; 'PATCH' and 'DELETE' take a body too, because the server asks for one. */
+export async function call<T>(path: string, body?: unknown, method?: 'PATCH' | 'DELETE', etag?: string): Promise<Result<T>> {
   const result = await send<T>(path, body, method, etag);
   if (!result.ok && result.failure.status === 401) unauthorized();
   return result;
@@ -37,7 +37,7 @@ export async function call<T>(path: string, body?: unknown, method?: 'DELETE', e
  * GET /api/session, or any call whose caller handles the 401 itself:
  * here a 401 is the normal answer of a device that is not signed in.
  */
-export async function send<T>(path: string, body?: unknown, method?: 'DELETE', etag?: string): Promise<Result<T>> {
+export async function send<T>(path: string, body?: unknown, method?: 'PATCH' | 'DELETE', etag?: string): Promise<Result<T>> {
   let response: Response;
   let text: string;
   try {

@@ -2975,3 +2975,509 @@ html:has(.search) {
     background: var(--marker);
   }
 }
+
+/* ---------- News: step-5.html ---------- */
+
+.row-news {
+  gap: 12px;
+}
+
+.row-lines {
+  display: grid;
+  min-width: 0;
+}
+
+.row-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.row-warning {
+  color: var(--warning);
+}
+
+.row-sub .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* The way back and the title stand side by side, at every width. */
+.topbar-news {
+  justify-content: flex-start;
+}
+
+.topbar-news .back {
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid var(--rule);
+  border-radius: 0;
+}
+
+.topbar-news .back-short {
+  display: inline;
+}
+
+.topbar-news .back-long {
+  display: none;
+}
+
+.news {
+  padding: 20px var(--page-pad) 96px;
+}
+
+.news h2 {
+  font-size: 1.125rem;
+  line-height: 2rem;
+}
+
+.news .button-secondary:not(.is-off, [aria-disabled='true']) {
+  border-color: var(--pen);
+}
+
+.news-intro,
+.news > .waiting {
+  margin-bottom: 24px;
+}
+
+.news-failed {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.news-small {
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-small:empty {
+  display: none;
+}
+
+.news-error {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+/* The one sheet with its parts. */
+.news-sheet {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sheet);
+  background: var(--sheet);
+}
+
+.news-part {
+  padding: 16px var(--page-pad) 20px;
+}
+
+.news-part + .news-part {
+  border-top: 1px solid var(--rule);
+}
+
+.news-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.news-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.news-label {
+  min-width: 0;
+}
+
+.news-label b {
+  display: block;
+  font-weight: 600;
+}
+
+.news-switch {
+  position: relative;
+  flex: none;
+  /* In pixels: larger text must not take the room of its own label. */
+  width: 56px;
+  height: 32px;
+  margin: 0;
+  border: 2px solid var(--control-border);
+  border-radius: 16px;
+  background: var(--paper-secondary);
+  cursor: pointer;
+  appearance: none;
+}
+
+.news-switch::before {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--control-border);
+  content: '';
+}
+
+/* On: the knob is on the left, with a tick in it. */
+.news-switch:checked {
+  border-color: var(--pen);
+  background: var(--pen);
+}
+
+.news-switch:checked::before {
+  inset-inline: auto 4px;
+  background: var(--on-pen);
+}
+
+.news-switch:checked::after {
+  position: absolute;
+  top: 7px;
+  left: 11px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--pen);
+  border-width: 0 3px 3px 0;
+  content: '';
+  transform: rotate(45deg);
+}
+
+/* Without a connection: no transparency, which would break the contrast. */
+.news-row:has(.news-switch[aria-disabled='true']) {
+  color: var(--ink-secondary);
+  cursor: default;
+}
+
+.news-switch[aria-disabled='true'] {
+  border: 2px dashed var(--control-border);
+  background: var(--paper-secondary);
+  cursor: default;
+}
+
+.news-switch[aria-disabled='true']::before {
+  background: var(--ink-secondary);
+}
+
+.news-switch[aria-disabled='true']:checked::after {
+  border-color: var(--paper-secondary);
+}
+
+/* Off: the sample comes first, then the one thing to do. */
+.news-sample {
+  margin: 4px 0;
+}
+
+.news-sample figcaption {
+  margin-bottom: 6px;
+}
+
+.news-example {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--paper-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-example .brand-mark {
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  color: var(--pen);
+}
+
+.news-main {
+  width: 100%;
+  min-height: 56px;
+}
+
+.news-after {
+  margin-top: -4px;
+}
+
+.news-blocked {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.news-blocked a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pen);
+  font-weight: 600;
+}
+
+/* The test, under the switch or inside the warning. */
+.news-test {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.news-question {
+  font-weight: 600;
+}
+
+.news-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.news-pair .button {
+  flex: 1 1 7rem;
+  background: var(--sheet);
+}
+
+.news-good {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.news-good .icon {
+  margin-top: 2px;
+  color: var(--stock-green);
+}
+
+.news-question:focus:not(:focus-visible),
+.news-not h3:focus:not(:focus-visible),
+.news-good:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.news-not h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.news-not ul {
+  margin: 8px 0 12px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.news-not li {
+  padding-block: 4px;
+}
+
+.news-not li::marker {
+  color: var(--warning);
+}
+
+.news-not .button {
+  margin-top: 14px;
+}
+
+/* The warning that the last news did not arrive. */
+.news-alert {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-small);
+  background: var(--warning-wash);
+}
+
+.news-alert-done {
+  border-color: var(--rule);
+  background: var(--sheet);
+}
+
+.news-alert-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.news-alert-title .icon {
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.news .news-alert-title h2 {
+  font-size: 1rem;
+  line-height: 1.75rem;
+}
+
+.news-alert-body {
+  margin-inline-start: 32px;
+}
+
+.news-alert-body .news-small {
+  color: var(--ink);
+}
+
+.news-reason {
+  margin: 4px 0 14px;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-alert .news-test .button {
+  background: transparent;
+}
+
+/* The quiet hours: the night is one piece on a ruler from noon to noon. */
+.news-ruler {
+  margin-top: 8px;
+}
+
+.news-ruler-line {
+  position: relative;
+  height: 1.25rem;
+  border-bottom: 2px solid var(--control-border);
+  background: repeating-linear-gradient(to left, var(--control-border) 0 1px, transparent 1px 12.5%) bottom / 100% 0.375rem
+    no-repeat;
+}
+
+.news-ruler-line i {
+  position: absolute;
+  bottom: 0;
+  height: 0.875rem;
+  border-radius: 3px 3px 0 0;
+  background: var(--pen);
+}
+
+.news-marks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.news-times label {
+  flex: 1 1 6.5rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.news-select {
+  position: relative;
+  display: block;
+  margin-top: 4px;
+}
+
+.news-select::after {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 18px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--ink-secondary);
+  border-width: 0 2px 2px 0;
+  pointer-events: none;
+  content: '';
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.news-select select {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 8px 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 2rem;
+  cursor: pointer;
+  appearance: none;
+}
+
+.news-select select:disabled {
+  border-style: dashed;
+  background: var(--paper-secondary);
+  color: var(--ink-secondary);
+  opacity: 1;
+  cursor: default;
+}
+
+.news-now {
+  font-weight: 600;
+}
+
+.news-saved {
+  color: var(--stock-green);
+  font-weight: 600;
+}
+
+.news-unsaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+@media (min-width: 900px) {
+  .topbar-news {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .news {
+    padding: 0 0 48px;
+  }
+
+  .news-part {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    column-gap: 24px;
+    padding: 20px 24px 24px;
+  }
+
+  .news-part h2 {
+    padding-top: 12px;
+  }
+
+  .news-main {
+    width: auto;
+    min-width: 16rem;
+    justify-self: start;
+  }
+
+  .news-pair .button {
+    flex: 0 1 11rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .news-switch {
+    border-color: ButtonText;
+  }
+
+  .news-switch::before {
+    background: ButtonText;
+  }
+
+  .news-switch:checked {
+    background: Highlight;
+  }
+
+  .news-ruler-line i {
+    background: CanvasText;
+  }
+}

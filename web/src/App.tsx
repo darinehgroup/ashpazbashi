@@ -3,6 +3,7 @@ import type { SessionInfo } from '../../core/api.ts';
 import { type Failure, onUnauthorized, send } from './api.ts';
 import { replaceHash, useHash } from './hooks.ts';
 import { local, type Queued } from './local.ts';
+import { dropSubscription } from './push.ts';
 import { parseRoute, TAB_PATHS } from './route.ts';
 import { Join } from './screens/Join.tsx';
 import { Loading } from './screens/Loading.tsx';
@@ -82,12 +83,15 @@ export function App() {
     const unsent = local.readOutbox().queue.map(described);
     if (unsent.length) setLost(unsent);
     local.clear();
+    void dropSubscription();
     change(signedOut(home));
   }
 
   /** A way in was used: nothing of whoever was here before stays. */
   function enter(info: SessionInfo, welcome: Welcome, usedInvite: string | null = null) {
     local.clear();
+    // What the browser holds belongs to whoever was here before; the new member's own follows.
+    void dropSubscription();
     setLost([]);
     change(signedInAs(info, welcome, usedInvite));
   }

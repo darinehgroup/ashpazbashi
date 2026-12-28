@@ -3,6 +3,7 @@ import type { SessionInfo } from '../../../core/api.ts';
 import { call } from '../api.ts';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import {
+  BellIcon,
   ChevronForwardIcon,
   DevicesIcon,
   HistoryIcon,
@@ -11,9 +12,19 @@ import {
   LogoutAllIcon,
   LogoutIcon,
   PeopleIcon,
+  WarningIcon,
 } from '../components/icons.tsx';
 import { useCut } from '../hooks.ts';
-import { DEVICE_PATH, HISTORY_PATH, INSTALL_PATH, MEMBERS_PATH, type Subpage } from '../route.ts';
+import type { RowStatus } from '../news.ts';
+import { dropSubscription, forgetDevice } from '../push.ts';
+import {
+  DEVICE_PATH,
+  HISTORY_PATH,
+  INSTALL_PATH,
+  MEMBERS_PATH,
+  NOTIFICATIONS_PATH,
+  type Subpage,
+} from '../route.ts';
 import type { Farewell } from './SignedOut.tsx';
 
 const ROLES = { admin: 'مدیر', member: 'عضو' };
@@ -50,12 +61,14 @@ type Props = {
   from: Subpage | null;
   /** How many changes have no answer from the server yet. */
   unsent: number;
+  /** The second line of the row of the news. */
+  news: RowStatus | null;
   /** Before the request, and again if it fails: nothing else is asked while the session is ending. */
   onLeaving(leaving: boolean): void;
   onLoggedOut(farewell: Farewell): void;
 };
 
-export function More({ info, from, unsent, onLeaving, onLoggedOut }: Props) {
+export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props) {
   const offline = useCut() !== null;
   const [asking, setAsking] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,10 +91,15 @@ export function More({ info, from, unsent, onLeaving, onLoggedOut }: Props) {
     sending.current = true;
     setBusy(true);
     onLeaving(true);
+    // While still signed in: a device that has left must not go on getting the news.
+    if (scope === 'device') await forgetDevice();
     const result = await call(EXITS[scope].path, {});
     sending.current = false;
     setBusy(false);
-    if (result.ok) return onLoggedOut(scope);
+    if (result.ok) {
+      void dropSubscription();
+      return onLoggedOut(scope);
+    }
     onLeaving(false);
     // A 401 has already taken the app to the signed-out screen.
     const { status, message } = result.failure;
@@ -112,6 +130,28 @@ export function More({ info, from, unsent, onLeaving, onLoggedOut }: Props) {
       </div>
 
       <ul className="rows" ref={rows}>
+        <li>
+          <a
+            className="row row-news"
+            href={NOTIFICATIONS_PATH}
+            data-row="notifications"
+            aria-label={news ? `خبرها، ${news.text}` : 'خبرها'}
+          >
+            <BellIcon />
+            <span className="row-lines">
+              <span>خبرها</span>
+              {news && (
+                <span className={news.warning ? 'row-sub row-warning' : 'row-sub'}>
+                  {news.warning && <WarningIcon />}
+                  {news.text}
+                </span>
+              )}
+            </span>
+            <span className="row-end">
+              <ChevronForwardIcon />
+            </span>
+          </a>
+        </li>
         {PAGES.map((row) => (
           <li key={row.page}>
             <a className="row" href={row.href} data-row={row.page}>

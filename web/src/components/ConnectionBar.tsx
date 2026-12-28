@@ -11,9 +11,11 @@ import { Dots } from './Waiting.tsx';
 const SENDING_MS = 600;
 
 const TITLES: Record<Exclude<Cut, null>, string> = {
-  device: 'اینترنت قطع است. آخرین فهرست را می‌بینید.',
-  server: 'به سبد خانه وصل نمی‌شویم. آخرین فهرست را می‌بینید.',
+  device: 'اینترنت قطع است.',
+  server: 'به سبد خانه وصل نمی‌شویم.',
 };
+
+const ABOUT_THE_LIST = 'آخرین فهرست را می‌بینید.';
 
 type Props = {
   /** How many actions wait to be sent. */
@@ -28,13 +30,19 @@ type Props = {
   savedAt: number | null;
   now: number;
   timeZone: string | undefined;
+  /** What the lost connection means on this page; without it, the text of the lists. */
+  about?: string | undefined;
   onRetry(): void;
 };
 
-export function ConnectionBar({ queued, stuck, loads, loadError, savedAt, now, timeZone, onRetry }: Props) {
+export function ConnectionBar(props: Props) {
+  const { queued, stuck, loads, loadError, savedAt, now, timeZone, about, onRetry } = props;
   const cut = useCut();
+  const title = (of: Exclude<Cut, null>) => `${TITLES[of]} ${about ?? ABOUT_THE_LIST}`;
+  // How old the list is says nothing about a page without it.
+  const age = about === undefined ? savedAt : null;
   const [shown, setShown] = useState(cut !== null);
-  const [announcement, setAnnouncement] = useState(cut ? TITLES[cut] : '');
+  const [announcement, setAnnouncement] = useState(cut ? title(cut) : '');
   const last = useRef<Exclude<Cut, null>>(cut ?? 'device');
   const loadsWhenCut = useRef(loads);
   const errorWhenCut = useRef(loadError);
@@ -57,7 +65,7 @@ export function ConnectionBar({ queued, stuck, loads, loadError, savedAt, now, t
   useEffect(() => {
     if (cut) {
       setShown(true);
-      return setAnnouncement(TITLES[cut]);
+      return setAnnouncement(title(cut));
     }
     if (!shown) return;
     if (stuck) {
@@ -127,11 +135,11 @@ export function ConnectionBar({ queued, stuck, loads, loadError, savedAt, now, t
               </p>
             ) : (
               <>
-                <p className="net-title">{TITLES[last.current]}</p>
-                {(count || savedAt !== null || last.current === 'server') && (
+                <p className="net-title">{title(last.current)}</p>
+                {(count || age !== null || last.current === 'server') && (
                   <div className="net-more">
                     {count}
-                    {savedAt !== null && timeZone && <span>آخرین به‌روزرسانی: {updatedLabel(savedAt, now, timeZone)}</span>}
+                    {age !== null && timeZone && <span>آخرین به‌روزرسانی: {updatedLabel(age, now, timeZone)}</span>}
                     {last.current === 'server' && (
                       <button type="button" className="net-retry" onClick={onRetry}>
                         تلاش دوباره

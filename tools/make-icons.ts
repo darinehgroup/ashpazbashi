@@ -22,6 +22,14 @@ const PNGS = [
   { file: 'icons/apple-touch-icon.png', size: 180, svg: source },
 ];
 
+/** The small icon of the status bar of a phone, which only reads the shape: the basket alone, in white. */
+const badge = source
+  .replace(/\n\s*<rect width="512" height="512"[^>]*\/>/, '')
+  .replace(/\n\s*<path id="slots"[^>]*\/>/, '')
+  .replaceAll('#FFFDF8', '#FFFFFF')
+  .replace('<g id="basket">', '<g id="basket" transform="translate(256 256) scale(1.55) translate(-256 -256)">');
+PNGS.push({ file: 'icons/badge-96.png', size: 96, svg: badge });
+
 // The icon of the browser tab is too small for the slots.
 writeFileSync(join(PUBLIC, 'icon.svg'), plain.replace(/\n\s*<path id="slots"[^>]*\/>/, ''));
 

@@ -10,9 +10,11 @@ import { RejectedNotice } from '../components/RejectedNotice.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { replaceHash, useCut, useFocusOnMount, useMediaQuery, useTitle } from '../hooks.ts';
 import { local } from '../local.ts';
+import { rowStatus } from '../news.ts';
 import { MEMBERS_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
 import { createStore } from '../store.ts';
 import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
+import { useNews } from '../useNews.ts';
 import { useSync } from '../useSync.ts';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
@@ -20,6 +22,7 @@ import { Home } from './Home.tsx';
 import { InstallGuide } from './InstallGuide.tsx';
 import { Members } from './Members.tsx';
 import { More } from './More.tsx';
+import { NotificationsPage } from './Notifications.tsx';
 import { Shop } from './Shop.tsx';
 import type { Farewell } from './SignedOut.tsx';
 
@@ -38,11 +41,14 @@ const WELCOMES: Record<Welcome, string> = {
   connected: 'این دستگاه وصل شد.',
 };
 
+const NEWS_WHEN_BACK = 'تنظیم خبرها با وصل شدن دوباره باز می‌شود.';
+
 const SUBPAGE_TITLES = {
   history: 'تاریخچه',
   members: 'اعضا و دعوت',
   device: 'وصل کردن دستگاه دیگر',
   install: 'راهنمای نصب',
+  notifications: 'خبرها',
 };
 
 type Props = {
@@ -64,6 +70,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const { state, loadError } = snapshot;
   const actions = useActions(store);
+  const news = useNews();
   const [announcement, setAnnouncement] = useState('');
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -95,6 +102,27 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 
   // At the start, on every change of others and on every return: see useSync.ts.
   useSync(store);
+  // What happened to the news meanwhile shows on the row under "more"; no change of the home tells it.
+  useEffect(() => {
+    if (page === 'more') void news.refresh();
+  }, [page]);
+
+  // A tap on a notification brings the window here: to the shopping tab (see sw.js).
+  const [tapped, setTapped] = useState(0);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    function open(event: MessageEvent) {
+      if (event.data?.type !== 'sabad:open') return;
+      location.hash = TAB_PATHS.shop;
+      setTapped((count) => count + 1);
+    }
+    navigator.serviceWorker.addEventListener('message', open);
+    navigator.serviceWorker.startMessages();
+    return () => navigator.serviceWorker.removeEventListener('message', open);
+  }, []);
+  useEffect(() => {
+    if (tapped && page === 'shop') heading.current?.focus();
+  }, [tapped, page]);
 
   // Focus stays on the chosen tab; the new title is spoken instead.
   useEffect(() => setAnnouncement(title), [title]);
@@ -151,8 +179,8 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 
       <KeepPlace mark={`${snapshot.remote.seq} ${snapshot.leaving.length} ${snapshot.rejected.length} ${cutOff} ${snapshot.queued > 0}`}>
       <div className="column">
-        <header className={sub ? 'topbar topbar-sub' : 'topbar'}>
-          {sub && <Back toMembers={page === 'member-code'} />}
+        <header className={page === 'notifications' ? 'topbar topbar-news' : sub ? 'topbar topbar-sub' : 'topbar'}>
+          {sub && <Back toMembers={page === 'member-code'} short={page === 'notifications' ? 'بیشتر' : 'بازگشت'} />}
           <h1 ref={heading} tabIndex={-1}>
             {title}
           </h1>
@@ -174,6 +202,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           savedAt={snapshot.savedAt}
           now={store.now()}
           timeZone={state?.home.timezone}
+          about={page === 'notifications' ? NEWS_WHEN_BACK : undefined}
           onRetry={() => {
             store.flush();
             void store.load();
@@ -208,12 +237,25 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
               info={info}
               from={from.name in SUBPAGE_TITLES ? (from.name as keyof typeof SUBPAGE_TITLES) : null}
               unsent={store.unsent()}
-              onLeaving={store.setQuiet}
+              news={rowStatus(news.settings, news.device)}
+              onLeaving={(leaving) => {
+                store.setQuiet(leaving);
+                news.setLeaving(leaving);
+              }}
               onLoggedOut={onLoggedOut}
             />
           )}
           {page === 'history' && <History timeZone={info.home.timezone} rev={state?.rev} />}
           {page === 'install' && <InstallGuide wide={wide} onExplain={actions.explain} />}
+          {page === 'notifications' && (
+            <NotificationsPage
+              news={news}
+              now={store.now}
+              timeZone={info.home.timezone}
+              onToast={actions.setToast}
+              onExplain={actions.explain}
+            />
+          )}
           {page === 'members' && (
             <Members
               state={state}
@@ -295,12 +337,12 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 }
 
 /** The way back from a page under "more"; with room, it says where to. */
-function Back({ toMembers }: { toMembers: boolean }) {
+function Back({ toMembers, short }: { toMembers: boolean; short: string }) {
   const label = toMembers ? 'بازگشت به اعضا و دعوت' : 'بازگشت به بیشتر';
   return (
     <a className="back" href={toMembers ? MEMBERS_PATH : TAB_PATHS.more} aria-label={label}>
       <BackIcon />
-      <span className="back-short">بازگشت</span>
+      <span className="back-short">{short}</span>
       <span className="back-long">{label}</span>
     </a>
   );
