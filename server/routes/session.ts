@@ -7,7 +7,8 @@ import { emptyBody, parseBody } from '../errors.ts';
 export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
   const { db, clock, streams } = ctx;
 
-  api.get('/health', () => ({ ok: true }));
+  // Asked every 30 seconds by Docker, which would fill the log.
+  api.get('/health', { logLevel: 'warn' }, () => ({ ok: true }));
 
   api.get('/session', (request, reply): SessionInfo | ApiError => {
     const session = readSession(ctx, request, reply);

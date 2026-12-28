@@ -287,6 +287,66 @@ export function dbFile(dataDir: string): string {
   return join(dataDir, 'sabad.db');
 }
 
+/**
+ * Writes a consistent copy of the database into the target, an empty file, also while a server is using it.
+ * It does not migrate: a backup before an update must not change the database under the old server.
+ */
+export function copyDb(dataDir: string, target: string) {
+  const sql = new DatabaseSync(dbFile(dataDir), { readOnly: true, timeout: 5000 });
+  try {
+    sql.prepare('VACUUM INTO ?').run(target);
+  } finally {
+    sql.close();
+  }
+}
+
+/** Why a file cannot take the place of the database. */
+export type BackupProblem = 'damaged' | 'foreign' | 'newer';
+
+/** Checks this copy of a backup and makes it ready to take the place of the database. */
+export function prepareBackup(file: string, now: number): BackupProblem | null {
+  const sql = new DatabaseSync(file);
+  try {
+    const rows = sql.prepare('PRAGMA integrity_check').all();
+    if (rows.length !== 1 || rows[0]!.integrity_check !== 'ok') return 'damaged';
+    const { user_version: version } = sql.prepare('PRAGMA user_version').get() as { user_version: number };
+    const hasHome = sql.prepare(`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'home'`).get();
+    if (!hasHome || version < 1) return 'foreign';
+    if (version > migrations.length) return 'newer';
+    // A device may already know the next revs, with other content. The seconds since 1970 are ahead of any
+    // rev that was reached by counting changes, and of the one an earlier restore has set.
+    sql
+      .prepare(`UPDATE settings SET value = max(CAST(value AS INTEGER), ?) WHERE key = 'rev'`)
+      .run(Math.floor(now / 1000));
+    return null;
+  } catch {
+    return 'damaged';
+  } finally {
+    sql.close();
+  }
+}
+
+/** In the lowest byte of an error code; the rest says more precisely what is busy. */
+const SQLITE_BUSY = 5;
+
+/**
+ * Moves the changes that are still in the -wal file into the database file itself. Says 'in use' when
+ * another process has the database open, also one in another container, whose process id means nothing here.
+ */
+export function settleDb(dataDir: string): 'settled' | 'in use' | 'damaged' {
+  const sql = new DatabaseSync(dbFile(dataDir), { timeout: 1000 });
+  try {
+    // Leaving WAL needs the database for ourselves.
+    const mode = sql.prepare('PRAGMA journal_mode = DELETE').get()?.journal_mode;
+    return mode === 'delete' ? 'settled' : 'in use';
+  } catch (error) {
+    const code = (error as { errcode?: number }).errcode ?? 0;
+    return code % 256 === SQLITE_BUSY ? 'in use' : 'damaged';
+  } finally {
+    sql.close();
+  }
+}
+
 export function openDb(dataDir: string) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   chmodSync(dataDir, 0o700);

@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+.git
+angel
+data
+dist
+node_modules
+tests

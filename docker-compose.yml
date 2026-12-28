@@ -1,0 +1,44 @@
+# The volumes are named after this, so that the data stays when the folder gets another name.
+name: sabad-khaneh
+
+services:
+  app:
+    build: .
+    env_file: .env
+    # These win over env_file: whatever .env says, the app listens for Caddy and the database is on the volume.
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: "/data"
+      TRUST_PROXY: "1"
+    volumes:
+      - app-data:/data
+    # No ports: only Caddy reaches the app.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The app may need 10 seconds to finish what it is sending.
+    stop_grace_period: 20s
+    # Unlike the default, this one deletes old lines.
+    logging:
+      driver: local
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.9
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,13 @@
+# For docker-compose.yml. With https:// in PUBLIC_URL, Caddy gets and renews the certificate by itself.
+{$PUBLIC_URL} {
+	# The live stream: every message goes out at once, and nothing compresses it.
+	handle /api/stream {
+		reverse_proxy app:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy app:3000
+	}
+}

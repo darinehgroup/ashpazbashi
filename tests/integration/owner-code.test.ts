@@ -1,31 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { copyFileSync, existsSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
+import { test } from 'node:test';
 import type { SessionInfo, State } from '../../core/api.ts';
-import { cookieOf, setupHome, startTestServer, tempDir } from '../helpers/server.ts';
+import { installation, npmRun } from '../helpers/install.ts';
+import { cookieOf, setupHome, startTestServer } from '../helpers/server.ts';
 
-const root = join(import.meta.dirname, '../..');
-
-/** A folder with the program in it, as someone who installed it has, and with this .env. */
-function installation(t: TestContext, env: string): string {
-  const dir = tempDir(t);
-  copyFileSync(join(root, 'package.json'), join(dir, 'package.json'));
-  symlinkSync(join(root, 'server'), join(dir, 'server'));
-  writeFileSync(join(dir, '.env'), env);
-  return dir;
-}
-
-/** Runs the real npm script; only .env may say where the data is. */
-function ownerCode(cwd: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const { DATA_DIR: _, ...env } = process.env;
-  return new Promise((resolve) => {
-    execFile('npm', ['run', '--silent', 'owner-code'], { cwd, env }, (error, stdout, stderr) =>
-      resolve({ exitCode: Number(error?.code ?? 0), stdout, stderr }),
-    );
-  });
-}
+const ownerCode = (cwd: string) => npmRun(cwd, 'owner-code');
 
 test('owner-code lets the admin back in while the server runs, with the DATA_DIR of .env', async (t) => {
   const server = await startTestServer(t);

@@ -37,6 +37,9 @@ const SMSIR_API_KEY_MESSAGE = 'SMSIR_API_KEY نویسه‌ی نادرست دار
 const SMSIR_BASE_URL_MESSAGE =
   'SMSIR_BASE_URL باید با https:// شروع شود و مسیر نداشته باشد؛ http:// فقط برای همین دستگاه پذیرفته است.';
 
+const NO_HTTPS_WARNING =
+  'PUBLIC_URL با http:// شروع می‌شود؛ نوتیفیکیشن و نصب روی گوشی بدون HTTPS کار نمی‌کنند.';
+
 /** A whole number from min to max. */
 function integer(name: string, min: number, max: number) {
   const message = `${name} باید عددی از ${min} تا ${max} باشد.`;
@@ -104,6 +107,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
   const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, SMS_PARAM_MAX, SMS_DAILY_CAP } = result.data;
   const { account, warnings } = readSmsAccount(result.data);
+  if (PUBLIC_URL && !isPrivateTransport(PUBLIC_URL)) warnings.push(NO_HTTPS_WARNING);
   return {
     port: PORT,
     host: HOST,

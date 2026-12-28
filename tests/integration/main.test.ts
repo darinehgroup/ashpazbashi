@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import { isServerRunning } from '../../server/pid.ts';
 import { tempDir } from '../helpers/server.ts';
 
 const main = join(import.meta.dirname, '../../server/main.ts');
@@ -93,4 +95,45 @@ test('main starts with a warning when SMS is only half set up, and never shows t
   await stop(child, 'SIGTERM');
   assert.match(output.stderr, /هشدار: پیامک خاموش است.+SMSIR_TEMPLATE_NEWS\n/);
   assert.ok(!(output.stdout + output.stderr).includes('secret-key'));
+});
+
+test('server.pid names the running server, and a killed one does not count as running', { timeout: 30_000 }, async (t) => {
+  const port = await freePort();
+  const dataDir = join(tempDir(t), 'data');
+  const env = { PORT: String(port), DATA_DIR: dataDir };
+  const pidFile = join(dataDir, 'server.pid');
+  const start = async () => {
+    const { child } = run(t, env);
+    await untilReady(child, `http://127.0.0.1:${port}`);
+    // Written right after the server listens.
+    for (let i = 0; i < 100 && !isServerRunning(dataDir); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(readFileSync(pidFile, 'utf8'), `${child.pid}\n`);
+    return child;
+  };
+
+  const first = await start();
+  // One that cannot start, because the port is taken, leaves the file of the running one alone.
+  const { child: second } = run(t, env);
+  assert.notEqual((await once(second, 'exit'))[0], 0);
+  assert.equal(isServerRunning(dataDir), true);
+  await stop(first, 'SIGTERM');
+  assert.equal(existsSync(pidFile), false);
+  assert.equal(isServerRunning(dataDir), false);
+
+  const third = await start();
+  const killed = once(third, 'exit');
+  third.kill('SIGKILL');
+  await killed;
+  assert.equal(existsSync(pidFile), true);
+  assert.equal(isServerRunning(dataDir), false);
+  await stop(await start(), 'SIGTERM');
+});
+
+test('main warns about a public address without HTTPS, and still starts', { timeout: 30_000 }, async (t) => {
+  const port = await freePort();
+  const env = { PORT: String(port), DATA_DIR: join(tempDir(t), 'data'), PUBLIC_URL: 'http://sabad.example.com' };
+  const { child, output } = run(t, env);
+  await untilReady(child, `http://127.0.0.1:${port}`);
+  await stop(child, 'SIGTERM');
+  assert.match(output.stderr, /هشدار: .+نوتیفیکیشن و نصب .+HTTPS/);
 });

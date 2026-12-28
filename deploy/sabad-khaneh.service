@@ -1,0 +1,36 @@
+# For running without Docker: copy it to /etc/systemd/system/. The program is in /opt/sabad-khaneh, and
+# its .env says DATA_DIR=/var/lib/sabad-khaneh, the only folder this service may write to.
+[Unit]
+Description=Sabad Khaneh
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=sabad
+Group=sabad
+WorkingDirectory=/opt/sabad-khaneh
+EnvironmentFile=/opt/sabad-khaneh/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server/main.ts
+Restart=on-failure
+RestartSec=5
+# The app may need 10 seconds to finish what it is sending.
+TimeoutStopSec=20
+
+StateDirectory=sabad-khaneh
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

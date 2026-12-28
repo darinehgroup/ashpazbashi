@@ -16,6 +16,10 @@ test('loadConfig has defaults, also for empty values', () => {
   };
   assert.deepEqual(loadConfig({}), expected);
   assert.deepEqual(loadConfig({ PORT: '', HOST: ' ', DATA_DIR: '', PUBLIC_URL: '', TRUST_PROXY: '' }), expected);
+  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP'];
+  for (const empty of ['', '  ']) {
+    assert.deepEqual(loadConfig(Object.fromEntries(optional.map((name) => [name, empty]))), expected);
+  }
   assert.equal(baseUrl(loadConfig({ PORT: '8080' })), 'http://localhost:8080');
 });
 
@@ -54,6 +58,17 @@ test('with only some of them SMS stays off, and a warning names the missing ones
     assert.equal(warnings.length, 1);
     assert.ok(warnings[0]!.includes(missing));
     assert.ok(!warnings[0]!.includes('key-1'));
+  }
+});
+
+test('a public address without HTTPS gives a warning, except on this device', () => {
+  for (const url of ['http://sabad.example.com', 'http://192.168.1.10:3000', 'http://localhost.example.com']) {
+    const { warnings } = loadConfig({ PUBLIC_URL: url });
+    assert.equal(warnings.length, 1, url);
+    assert.match(warnings[0]!, /HTTPS/);
+  }
+  for (const url of ['https://sabad.example.com', 'http://localhost', 'http://localhost:3000', 'http://127.0.0.1:3000']) {
+    assert.deepEqual(loadConfig({ PUBLIC_URL: url }).warnings, [], url);
   }
 });
 

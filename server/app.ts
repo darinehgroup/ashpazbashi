@@ -5,6 +5,7 @@ import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, ty
 import type { VapidKeys } from 'web-push';
 import type { ApiError } from '../core/api.ts';
 import { issueSetupCode, newPhoneCode, readSession, type Session } from './auth.ts';
+import { dailyBackup } from './backup.ts';
 import { type Clock, systemClock } from './clock.ts';
 import { baseUrl, type Config } from './config.ts';
 import { type Db, openDb } from './db.ts';
@@ -44,6 +45,8 @@ export type AppOptions = {
   onSetupLink?: (link: string) => void;
   limits?: { attempts?: Limit };
   timing?: Partial<Timing>;
+  /** How often the server looks whether the backup of the day is due. */
+  backupCheckMs?: number;
   /** Makes the codes that verify a phone number; random ones by default. */
   newPhoneCode?: () => string;
   /** Folder of the built interface. */
@@ -70,7 +73,8 @@ export type AppContext = {
 };
 
 const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const KEEP_OPERATIONS_MS = 30 * DAY;
 const WEB_DIR = join(import.meta.dirname, '../dist/web');
 
@@ -162,6 +166,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.addHook('onClose', async () => {
     clearInterval(cleaning);
     clearInterval(ticking);
+    clearInterval(backingUp);
     await notifier.idle();
     db.close();
   });
@@ -233,6 +238,22 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // An error must not stop the server; the next tick tries again.
     const tick = () => void notifier.tick(clock.now()).catch((error) => app.log.error(error));
     ticking = setInterval(tick, timing.tickMs).unref();
+  });
+
+  function backUp() {
+    try {
+      const home = db.getHome();
+      const file = home && dailyBackup(config.dataDir, home.timezone, clock.now());
+      if (file) app.log.info({ file }, 'backup made');
+    } catch (error) {
+      // The next round tries again; a full disk, for example, must not stop the server.
+      app.log.error(error, 'backup failed');
+    }
+  }
+  let backingUp: NodeJS.Timeout | undefined;
+  app.addHook('onListen', () => {
+    backUp();
+    backingUp = setInterval(backUp, options.backupCheckMs ?? HOUR).unref();
   });
 
   // Only once we listen: a new code ends the old one, and a start that fails because the port is
