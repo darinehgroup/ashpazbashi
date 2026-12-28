@@ -1,0 +1,2 @@
+Nothing found, by gemini-4-neon.
+The empty-nameKey member name finding is properly fixed in core, server, and tests, and all typecheck, unit, and integration checks pass.
