@@ -1,0 +1,2 @@
+Nothing found, by gemini-4-neon.
+Both findings are fixed and verified by passing unit, integration, typecheck, and browser tests, with no regressions introduced by the changes.
