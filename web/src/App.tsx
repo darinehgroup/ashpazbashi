@@ -85,8 +85,8 @@ export function App() {
 
   if (session.kind === 'loading') return <Loading failure={session.failure} onRetry={start} />;
   if (session.kind === 'in') {
-    const tab = route.name === 'setup' ? 'shop' : route.name;
-    return <Shell tab={tab} info={session.info} created={session.created} onLoggedOut={() => change({ kind: 'out', home: 'exists', loggedOut: true })} />;
+    const page = route.name === 'setup' ? 'shop' : route.name;
+    return <Shell page={page} info={session.info} created={session.created} onLoggedOut={() => change({ kind: 'out', home: 'exists', loggedOut: true })} />;
   }
   if (route.name === 'setup') {
     return (

@@ -1,17 +1,30 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionInfo } from '../../../core/api.ts';
 import { call } from '../api.ts';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { HouseIcon, LogoutIcon } from '../components/icons.tsx';
+import { ChevronForwardIcon, HistoryIcon, HouseIcon, LogoutIcon } from '../components/icons.tsx';
+import { HISTORY_PATH } from '../route.ts';
 
 const ROLES = { admin: 'مدیر', member: 'عضو' };
 
-export function More({ info, onLoggedOut }: { info: SessionInfo; onLoggedOut(): void }) {
+type Props = {
+  info: SessionInfo;
+  /** The member has just come back from the history, so the focus goes to its row. */
+  fromHistory: boolean;
+  onLoggedOut(): void;
+};
+
+export function More({ info, fromHistory, onLoggedOut }: Props) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const opener = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
+  const historyRow = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    if (fromHistory) historyRow.current?.focus();
+  }, []);
 
   async function logOut() {
     if (sending.current) return;
@@ -45,6 +58,15 @@ export function More({ info, onLoggedOut }: { info: SessionInfo; onLoggedOut(): 
       </div>
 
       <ul className="rows">
+        <li>
+          <a className="row" href={HISTORY_PATH} ref={historyRow}>
+            <HistoryIcon />
+            <span>تاریخچه</span>
+            <span className="row-end">
+              <ChevronForwardIcon />
+            </span>
+          </a>
+        </li>
         <li>
           <button
             type="button"

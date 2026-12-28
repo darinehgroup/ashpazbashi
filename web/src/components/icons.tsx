@@ -81,3 +81,63 @@ export function ForwardIcon() {
     </Icon>
   );
 }
+
+export function CheckIcon() {
+  return (
+    <Icon strokeWidth="2.2">
+      <path d="m4.5 12.5 5 5L20 6.5" />
+    </Icon>
+  );
+}
+
+export function ChevronDownIcon() {
+  return (
+    <Icon>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  );
+}
+
+export function ChevronForwardIcon() {
+  return (
+    <Icon>
+      <path d="m15 6-6 6 6 6" />
+    </Icon>
+  );
+}
+
+/** Points to the right, which is back in a right-to-left page. */
+export function BackIcon() {
+  return (
+    <Icon>
+      <path d="M4 12h16" />
+      <path d="m14 6 6 6-6 6" />
+    </Icon>
+  );
+}
+
+export function PlusIcon() {
+  return (
+    <Icon>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+export function SearchIcon() {
+  return (
+    <Icon>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </Icon>
+  );
+}
+
+export function HistoryIcon() {
+  return (
+    <Icon>
+      <path d="M4.5 9A8 8 0 1 1 4 12.5" />
+      <path d="M4 4.5V9h4.5M12 8v4.5l3 2" />
+    </Icon>
+  );
+}

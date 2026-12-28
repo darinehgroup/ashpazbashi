@@ -1,0 +1,266 @@
+// The items in the installed Chromium where things go wrong or others act too. Needs `npm run build`.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { type TestContext, test } from 'node:test';
+import type { OpResult } from '../../core/api.ts';
+import { launchBrowser } from '../helpers/browser.ts';
+import {
+  addMember,
+  DAY,
+  fakeClock,
+  type OpInput,
+  openSql,
+  setupHome,
+  START,
+  startTestServer,
+} from '../helpers/server.ts';
+
+/** A signed-in page of a new home, and another member who acts through the API. */
+async function open(t: TestContext) {
+  const clock = fakeClock(START);
+  const server = await startTestServer(t, { clock });
+  const cookie = await setupHome(server);
+  const other = addMember(openSql(t, server), 'علی');
+  const browser = await launchBrowser(t);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const [name, value] = cookie.split('=') as [string, string];
+  await context.addCookies([{ name, value, url: server.url }]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+
+  /** An operation of the other member, or with mine of the signed-in one. */
+  async function op(input: OpInput, mine = false): Promise<OpResult> {
+    const response = await server.post('/api/ops', { opId: randomUUID(), ...input }, { cookie: mine ? cookie : other });
+    assert.equal(response.status, 200);
+    return (await response.json()) as OpResult;
+  }
+  const add = async (name: string, mine = false) =>
+    (await op({ type: 'add', name, quantity: '', note: '', tracked: true }, mine)).item!;
+
+  const toast = page.locator('.toast');
+  const row = (itemName: string) => page.locator('li.item', { has: page.locator('h3', { hasText: itemName }) });
+  const buy = (itemName: string) => page.getByRole('button', { name: `خریدم، ${itemName}` });
+  const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  return { server, clock, page, op, add, toast, row, buy, comeBack, url: server.url };
+}
+
+test('a change that cannot be sent is taken back, and trying again sends the same opId', async (t) => {
+  const { page, add, toast, row, buy, url } = await open(t);
+  await add('شیر');
+  await page.goto(url);
+  const sent: string[] = [];
+  page.on('request', (request) => request.url().endsWith('/api/ops') && sent.push(request.postData()!));
+  await page.route('**/api/ops', (route) => route.abort());
+
+  await buy('شیر').click();
+  const alert = page.getByRole('alert');
+  await alert.getByText('تغییر شیر ذخیره نشد. دوباره امتحان کنید.').waitFor();
+  await row('شیر').waitFor();
+  assert.equal(await toast.count(), 0, 'no message about a purchase that did not happen');
+  assert.equal(await page.locator('li.recent-item').count(), 0);
+
+  await page.unroute('**/api/ops');
+  await alert.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await row('شیر').waitFor({ state: 'detached' });
+  await page.locator('li.recent-item').waitFor();
+  assert.equal(await alert.count(), 0);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1], sent[0]);
+
+  // A failed addition says what was not added.
+  await page.route('**/api/ops', (route) => route.abort());
+  await page.getByRole('button', { name: 'جزئیات' }).click();
+  await page.getByLabel('مقدار').fill('۲ عدد');
+  await page.getByRole('combobox').fill('نان');
+  await page.getByRole('combobox').press('Enter');
+  await alert.getByText('نان به فهرست اضافه نشد.').waitFor();
+  assert.equal(await row('نان').count(), 0);
+  await alert.getByRole('button', { name: 'بستن' }).click();
+  assert.equal(await alert.count(), 0);
+});
+
+test('a newer change of an item drops the offer to try the older one again', async (t) => {
+  const { page, add, url } = await open(t);
+  await add('شیر');
+  await page.goto(`${url}/#/home`);
+  const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
+  await page.route('**/api/ops', (route) => route.abort());
+  await group.getByRole('button', { name: 'رو به اتمام' }).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await group.getByRole('button', { name: 'تمام شد' }).getAttribute('aria-pressed'), 'true');
+  await page.unroute('**/api/ops');
+  await group.getByRole('button', { name: 'داریم' }).click();
+  assert.equal(await page.getByRole('alert').count(), 0);
+});
+
+test('what another member did first is told', async (t) => {
+  const { page, op, add, toast, row, buy, url } = await open(t);
+  const milk = await add('شیر');
+  const bread = await add('نان');
+  await page.goto(url);
+  await buy('شیر').waitFor();
+  // Both happen while the page still shows the old list.
+  await op({ type: 'buy', itemId: milk.id, wantId: milk.wantId! });
+  await op({ type: 'remove', itemId: bread.id });
+
+  await buy('شیر').click();
+  await toast.getByText('قبلاً توسط علی خریده شد').waitFor();
+  assert.equal(await toast.getByRole('button').count(), 0);
+  // The answer is followed by a new GET /api/state, which shows both.
+  await row('نان').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('li.recent-item').count(), 1);
+
+  const rice = await add('برنج');
+  await page.reload();
+  await buy('برنج').waitFor();
+  await op({ type: 'remove', itemId: rice.id });
+  await buy('برنج').click();
+  await toast.getByText('این قلم دیگر در فهرست نبود').waitFor();
+  assert.equal(await page.locator('li.recent-item').count(), 1);
+});
+
+test('an undo the server refuses shows why, and changes nothing', async (t) => {
+  const { page, clock, op, add, toast, row, buy, url } = await open(t);
+  const milk = await add('شیر');
+  await page.goto(`${url}/#/home`);
+  const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
+  // The other member must act after the server has this change, not only after the page shows it.
+  const saved = page.waitForResponse('**/api/ops');
+  await group.getByRole('button', { name: 'داریم' }).click();
+  await toast.getByText('شیر: داریم، از فهرست برداشته شد').waitFor();
+  await saved;
+  await op({ type: 'setStock', itemId: milk.id, stock: 'low' });
+  await toast.getByRole('button', { name: 'برگردان' }).click();
+  await toast.getByText('دیگر نمی‌شود برگرداند، چون این قلم بعد از آن عوض شده است').waitFor();
+  await page.locator('.home-item [aria-pressed="true"]', { hasText: 'رو به اتمام' }).waitFor();
+
+  // More than a day after the purchase.
+  await page.goto(url);
+  await buy('شیر').waitFor();
+  const refreshed = page.waitForResponse('**/api/state');
+  await buy('شیر').click();
+  await (await refreshed).finished();
+  await page.locator('li.recent-item').waitFor();
+  clock.time += DAY + 1000;
+  await page.getByRole('button', { name: 'خرید شیر را برگردان' }).click();
+  await toast.getByText('بیش از ۲۴ ساعت از این خرید گذشته است').waitFor();
+  await page.locator('li.recent-item').waitFor({ state: 'detached' });
+  assert.equal(await row('شیر').count(), 0);
+});
+
+test('coming back to the app shows what others changed; a failed load can be tried again', async (t) => {
+  const { page, add, row, comeBack, url } = await open(t);
+  await page.route('**/api/state', (route) => route.abort());
+  await page.goto(url);
+  await page.getByRole('alert').getByText('فهرست بار نشد').waitFor();
+  assert.equal(await page.locator('.starters').count(), 0, 'no starters while the list is unknown');
+  await page.unroute('**/api/state');
+  await page.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await page.getByText('فهرست خرید خالی است').waitFor();
+
+  await add('شیر');
+  await comeBack();
+  await row('شیر').getByText('علی اضافه کرد').waitFor();
+
+  // With data already there, it stays, with a warning.
+  await page.route('**/api/state', (route) => route.abort());
+  await comeBack();
+  await page.getByText('به‌روزرسانی نشد؛ آخرین اطلاعات دریافت‌شده را می‌بینید.').waitFor();
+  assert.equal(await row('شیر').count(), 1);
+});
+
+test('the message of a change at home lasts six seconds, and longer while its undo has the focus', async (t) => {
+  const { page, add, toast, url } = await open(t);
+  await add('شیر');
+  await page.clock.install();
+  await page.goto(`${url}/#/home`);
+  const group = page.getByRole('group', { name: 'وضعیت شیر در خانه' });
+  await group.getByRole('button', { name: 'داریم' }).waitFor();
+  // From here on only the test moves the clock of the page, and only once the server has answered:
+  // a jump would time out a request that is still on its way.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  let refreshed = page.waitForResponse('**/api/state');
+  await group.getByRole('button', { name: 'داریم' }).click();
+  await (await refreshed).finished();
+  // The keyboard did not do it, so nothing moves the focus or offers a jump.
+  await toast.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'رفتن به پیام اخیر' }).count(), 0);
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(5900);
+  assert.equal(await toast.count(), 1);
+  await page.clock.runFor(200);
+  assert.equal(await toast.count(), 0);
+
+  refreshed = page.waitForResponse('**/api/state');
+  await group.getByRole('button', { name: 'تمام شد' }).press('Enter');
+  await (await refreshed).finished();
+  await toast.getByRole('button', { name: 'برگردان' }).focus();
+  await page.clock.runFor(30_000);
+  await toast.getByRole('button', { name: 'برگردان' }).press('Enter');
+  await toast.getByText('تغییر وضعیت شیر برگردانده شد').waitFor();
+  assert.equal(await group.getByRole('button', { name: 'داریم' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-pressed')), 'true');
+});
+
+test('the row menu and «از خانه بردار» work with the keyboard', async (t) => {
+  const { page, add, toast, url } = await open(t);
+  await add('شیر');
+  await add('نان');
+  await page.goto(`${url}/#/home`);
+  const toggle = page.getByRole('button', { name: 'گزینه‌های شیر' });
+  const action = page.getByRole('button', { name: 'شیر را از خانه بردار' });
+  await toggle.press('Enter');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Tab');
+  assert.ok(await action.evaluate((button) => button === document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.equal(await action.count(), 0);
+  assert.ok(await toggle.evaluate((button) => button === document.activeElement));
+
+  // A press elsewhere closes it too.
+  await toggle.click();
+  await page.getByRole('heading', { level: 1 }).click();
+  assert.equal(await action.count(), 0);
+
+  await toggle.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await toast.getByText('شیر از خانه و فهرست خرید برداشته شد').waitFor();
+  assert.equal(await page.locator('li.home-item').count(), 1);
+  await toast.getByRole('button', { name: 'برگردان' }).click();
+  await toast.getByText('شیر به خانه برگشت').waitFor();
+  assert.equal(await page.locator('li.home-item').count(), 2);
+});
+
+test('the history grows by pages, with one heading for each day', async (t) => {
+  const { page, clock, add, url } = await open(t);
+  for (let i = 0; i < 55; i++) {
+    if (i === 3) clock.time += DAY;
+    await add(`قلم ${i}`);
+  }
+  await page.goto(`${url}/#/more/history`);
+  await page.locator('li.event').nth(49).waitFor();
+  assert.equal(await page.locator('li.event').count(), 50);
+  assert.equal(await page.locator('h2.day').count(), 1);
+
+  const more = page.getByRole('button', { name: 'نمایش بیشتر' });
+  await page.route('**/api/history*', (route) => route.abort());
+  await more.click();
+  await page.getByText('ادامه‌ی تاریخچه بار نشد.').waitFor();
+  assert.equal(await page.locator('li.event').count(), 50);
+  await page.unroute('**/api/history*');
+  await page.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await page.locator('li.event').nth(54).waitFor();
+  assert.equal(await page.locator('h2.day').count(), 2);
+  assert.equal(await more.count(), 0);
+  // The focus is on the first of the new events.
+  assert.match((await page.evaluate(() => document.activeElement?.textContent))!, /قلم 4 را/);
+
+  // Arrow keys move between the two filters.
+  await page.getByRole('radio', { name: 'همه' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.getByText('هنوز خریدی ثبت نشده است').waitFor();
+});

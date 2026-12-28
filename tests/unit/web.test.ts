@@ -10,6 +10,7 @@ test('routes come from the hash', () => {
   assert.deepEqual(parseRoute('#/'), { name: 'shop' });
   assert.deepEqual(parseRoute('#/home'), { name: 'home' });
   assert.deepEqual(parseRoute('#/more'), { name: 'more' });
+  assert.deepEqual(parseRoute('#/more/history'), { name: 'history' });
   assert.deepEqual(parseRoute('#/setup/AB-CD'), { name: 'setup', code: 'AB-CD' });
   assert.deepEqual(parseRoute('#/setup/'), { name: 'setup', code: '' });
   assert.deepEqual(parseRoute('#/nothing'), { name: 'shop' });

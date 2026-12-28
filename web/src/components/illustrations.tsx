@@ -94,3 +94,15 @@ export function EmptyShelf() {
     </Drawing>
   );
 }
+
+/** A sheet of notes with a clock in its corner. */
+export function EmptyNote() {
+  return (
+    <Drawing viewBox="0 0 136 112" className="empty-art">
+      <path d="M30 12h62a5 5 0 0 1 5 5v82a5 5 0 0 1-5 5H30a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5Z" fill="var(--sheet)" stroke="var(--pen)" strokeWidth="2.4" />
+      <path d="M38 32h46M38 46h46M38 60h30M38 74h24" stroke="var(--rule)" strokeWidth="2.4" />
+      <circle cx="96" cy="82" r="20" fill="var(--bag-fill)" stroke="var(--pen)" strokeWidth="2.4" />
+      <path d="M96 71v11l8 5" stroke="var(--pen)" strokeWidth="2.2" />
+    </Drawing>
+  );
+}

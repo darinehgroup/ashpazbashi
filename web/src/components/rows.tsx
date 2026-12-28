@@ -1,0 +1,134 @@
+// Parts shared by the rows and lists of the items.
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Actions } from '../actions.tsx';
+import type { Failure } from '../api.ts';
+import { Button } from './Button.tsx';
+import { MoreIcon, WarningIcon } from './icons.tsx';
+
+/** The small menu of a row, with its one action. */
+export function RowMenu({ name, label, onPick }: { name: string; label: string; onPick(keyboard: boolean): void }) {
+  const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function outside(event: PointerEvent) {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  // Near the end of the screen it opens upwards.
+  useLayoutEffect(() => {
+    if (!open) return setUp(false);
+    const tabs = document.querySelector('.tabs');
+    const bottomBar = tabs && tabs.clientWidth > window.innerWidth / 2 ? tabs.clientHeight : 0;
+    setUp(panel.current!.getBoundingClientRect().bottom > window.innerHeight - bottomBar);
+  }, [open]);
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !open) return;
+    event.preventDefault();
+    setOpen(false);
+    toggle.current?.focus();
+  }
+
+  return (
+    <div
+      className="row-menu"
+      ref={box}
+      onKeyDown={onKeyDown}
+      // Some browsers do not focus a clicked button; then there is no new focus to judge by.
+      onBlur={(event) => event.relatedTarget && !box.current?.contains(event.relatedTarget) && setOpen(false)}
+    >
+      <button
+        type="button"
+        className="row-menu-toggle"
+        ref={toggle}
+        aria-expanded={open}
+        aria-label={`گزینه‌های ${name}`}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreIcon />
+        <span>گزینه‌ها</span>
+      </button>
+      {open && (
+        <div className={`row-menu-panel${up ? ' row-menu-up' : ''}`} ref={panel}>
+          <button
+            type="button"
+            aria-label={`${name} را ${label}`}
+            onClick={(event) => {
+              setOpen(false);
+              onPick(event.detail === 0);
+            }}
+          >
+            {label}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Hidden until the keyboard reaches it; a short way to the action of the message. */
+export function Jump({ actions, place }: { actions: Actions; place: string }) {
+  if (actions.jumpAt !== place) return null;
+  return (
+    <button type="button" className="jump" onClick={() => document.querySelector<HTMLElement>('.toast button')?.focus()}>
+      رفتن به پیام اخیر
+    </button>
+  );
+}
+
+/** A row that lights up for a moment. */
+export function useFlash<T extends HTMLElement>(actions: Actions, key: string) {
+  const ref = useRef<T>(null);
+  const flash = actions.flash?.key === key ? actions.flash : null;
+  useEffect(() => {
+    if (!flash) return;
+    if (flash.scroll) ref.current?.scrollIntoView({ block: 'nearest' });
+    // The class goes and comes again, so the next flash starts anew.
+    ref.current?.classList.add('flash');
+    const timer = setTimeout(actions.endFlash, 1500);
+    return () => {
+      clearTimeout(timer);
+      ref.current?.classList.remove('flash');
+    };
+  }, [flash]);
+  return ref;
+}
+
+/** Stand-ins while the first answer is on its way. */
+export function Placeholder({ text, shape }: { text: string; shape: 'shop' | 'home' | 'history' }) {
+  return (
+    <div className="placeholder">
+      <p role="status">{text}</p>
+      <div aria-hidden="true">
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className={`placeholder-row placeholder-${shape}`}>
+            <i />
+            <i />
+            <i />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LoadFailed({ title, failure, onRetry }: { title: string; failure: Failure; onRetry(): void }) {
+  return (
+    <div className="load-failed" role="alert">
+      <WarningIcon />
+      <p className="load-failed-title">{title}</p>
+      {failure.status !== 0 && <p>{failure.message}</p>}
+      <Button variant="secondary" onClick={onRetry}>
+        تلاش دوباره
+      </Button>
+    </div>
+  );
+}
