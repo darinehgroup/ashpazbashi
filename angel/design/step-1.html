@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F6F1E7"
+        media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1E1B18"
+        media="(prefers-color-scheme: dark)">
+  <title>راه‌اندازی خانه | سبد خانه</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
+
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --paper: #F6F1E7;
+      --sheet: #FFFDF8;
+      --paper-secondary: #EFE9DE;
+
+      --ink: #2B2622;
+      --ink-secondary: #5F564D;
+      --rule: #DDD5C7;
+      --control-border: #817667;
+
+      --pen: #1F4E8C;
+      --pen-hover: #193F75;
+      --pen-pressed: #15396B;
+      --on-pen: #FFFFFF;
+      --pen-wash: #E5EDF7;
+
+      --warning: #805200;
+
+      --bread-fill: #F3DBA9;
+      --bread-line: #825C2B;
+      --bread-cut: #FFF1D3;
+
+      --leaf-fill: #D1E1C6;
+      --leaf-line: #446B43;
+
+      --bag-fill: #E5EDF7;
+      --bag-fold: #CBDCF0;
+      --bottle-fill: #F4E9D4;
+      --bottle-cap: #B6CBE5;
+
+      --radius-sheet: 12px;
+      --radius-control: 8px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #1E1B18;
+        --sheet: #2A2622;
+        --paper-secondary: #35302A;
+
+        --ink: #F0E9DD;
+        --ink-secondary: #B8AD9E;
+        --rule: #494239;
+        --control-border: #938779;
+
+        --pen: #9DBDF0;
+        --pen-hover: #ADCAF5;
+        --pen-pressed: #B7CFF4;
+        --on-pen: #172A43;
+        --pen-wash: #283A50;
+
+        --warning: #E8B85A;
+
+        --bread-fill: #584526;
+        --bread-line: #E3BD7E;
+        --bread-cut: #B9935C;
+
+        --leaf-fill: #304A32;
+        --leaf-line: #9FC99A;
+
+        --bag-fill: #283A50;
+        --bag-fold: #344F70;
+        --bottle-fill: #4D402E;
+        --bottle-cap: #486589;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      min-block-size: 100%;
+      font-size: 100%;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      min-block-size: 100vh;
+      min-block-size: 100svh;
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Vazirmatn", Tahoma, sans-serif;
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.75;
+      text-align: start;
+      direction: rtl;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--pen);
+      outline-offset: 3px;
+    }
+
+    .page {
+      display: grid;
+      justify-items: center;
+      align-items: center;
+      min-block-size: 100vh;
+      min-block-size: 100svh;
+      padding-block-start: max(40px, env(safe-area-inset-top));
+      padding-block-end: max(40px, env(safe-area-inset-bottom));
+      padding-inline: 24px;
+    }
+
+    .sheet {
+      inline-size: min(100%, 35rem);
+      min-inline-size: 0;
+      padding: 36px 40px 42px;
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sheet);
+    }
+
+    .masthead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-block-end: 22px;
+      border-block-end: 1px solid var(--rule);
+    }
+
+    .brand {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-inline-size: 0;
+      color: var(--pen);
+      font-weight: 800;
+      font-size: 1.625rem;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .brand-mark {
+      display: block;
+      flex: 0 0 auto;
+      inline-size: 33px;
+      block-size: 33px;
+      color: var(--pen);
+    }
+
+    .illustration {
+      display: block;
+      flex: 0 0 auto;
+      inline-size: 164px;
+      max-inline-size: 47%;
+      block-size: auto;
+      overflow: visible;
+    }
+
+    .intro {
+      padding-block-start: 29px;
+      padding-block-end: 28px;
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--ink);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+    }
+
+    .intro p {
+      margin-block: 6px 0;
+      color: var(--ink-secondary);
+      font-size: 1rem;
+      line-height: 1.8;
+    }
+
+    .setup-form {
+      display: grid;
+      gap: 23px;
+      min-inline-size: 0;
+      margin: 0;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+      min-inline-size: 0;
+    }
+
+    .field label {
+      display: block;
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.75;
+    }
+
+    .field input {
+      display: block;
+      inline-size: 100%;
+      min-inline-size: 0;
+      min-block-size: 54px;
+      padding-block: 11px;
+      padding-inline: 16px;
+      border: 1px solid var(--control-border);
+      border-radius: var(--radius-control);
+      background: var(--sheet);
+      color: var(--ink);
+      caret-color: var(--pen);
+      font-size: 1rem;
+      line-height: 1.8;
+      text-align: start;
+      direction: rtl;
+      appearance: none;
+      transition:
+        border-color 100ms ease,
+        background-color 100ms ease;
+      scroll-margin-block: 20px;
+    }
+
+    .field input::placeholder {
+      color: var(--ink-secondary);
+      opacity: 1;
+    }
+
+    .field input:focus {
+      border-color: var(--pen);
+      outline: 3px solid var(--pen);
+      outline-offset: 3px;
+    }
+
+    .field input[aria-invalid="true"] {
+      border-color: var(--warning);
+    }
+
+    .field-error {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      margin: 0;
+      color: var(--warning);
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.75;
+    }
+
+    .primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      inline-size: 100%;
+      min-inline-size: 0;
+      min-block-size: 56px;
+      margin-block-start: 9px;
+      padding-block: 12px;
+      padding-inline: 20px;
+      border: 1px solid var(--pen);
+      border-radius: var(--radius-control);
+      background: var(--pen);
+      color: var(--on-pen);
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1.8;
+      text-align: center;
+      cursor: pointer;
+      transition:
+        background-color 100ms ease,
+        border-color 100ms ease;
+    }
+
+    .primary span {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .primary svg {
+      flex: 0 0 auto;
+      inline-size: 23px;
+      block-size: 23px;
+    }
+
+    @media (hover: hover) {
+      .primary:hover {
+        background: var(--pen-hover);
+        border-color: var(--pen-hover);
+      }
+
+      .field input:hover:not(:focus) {
+        border-color: var(--ink-secondary);
+      }
+    }
+
+    .primary:active {
+      background: var(--pen-pressed);
+      border-color: var(--pen-pressed);
+    }
+
+    .primary:disabled {
+      background: var(--paper-secondary);
+      border-color: var(--control-border);
+      color: var(--ink-secondary);
+      cursor: default;
+    }
+
+    ::selection {
+      background: var(--pen-wash);
+      color: var(--ink);
+    }
+
+    @media (max-width: 600px) {
+      body {
+        background: var(--sheet);
+      }
+
+      .page {
+        align-items: start;
+        padding: 0;
+      }
+
+      .sheet {
+        inline-size: 100%;
+        max-inline-size: 35rem;
+        padding-block-start:
+          max(30px, calc(env(safe-area-inset-top) + 20px));
+        padding-block-end:
+          max(36px, calc(env(safe-area-inset-bottom) + 24px));
+        padding-inline: 24px;
+        border: 0;
+        border-radius: 0;
+      }
+
+      .masthead {
+        padding-block-end: 19px;
+      }
+
+      .brand {
+        gap: 8px;
+        font-size: 1.5rem;
+      }
+
+      .brand-mark {
+        inline-size: 30px;
+        block-size: 30px;
+      }
+
+      .illustration {
+        inline-size: 144px;
+      }
+
+      .intro {
+        padding-block-start: 27px;
+        padding-block-end: 26px;
+      }
+    }
+
+    @media (max-width: 359px) {
+      .sheet {
+        padding-inline: 16px;
+        padding-block-start:
+          max(20px, calc(env(safe-area-inset-top) + 12px));
+      }
+
+      .masthead {
+        gap: 8px;
+        padding-block-end: 16px;
+      }
+
+      .brand {
+        gap: 6px;
+        font-size: 1.375rem;
+      }
+
+      .brand-mark {
+        inline-size: 26px;
+        block-size: 26px;
+      }
+
+      .illustration {
+        inline-size: 115px;
+        max-inline-size: 42%;
+      }
+
+      .intro {
+        padding-block-start: 22px;
+        padding-block-end: 22px;
+      }
+
+      h1 {
+        font-size: 1.375rem;
+      }
+
+      .setup-form {
+        gap: 20px;
+      }
+
+      .primary {
+        margin-block-start: 4px;
+      }
+    }
+
+    @media (max-height: 600px) and (min-width: 601px) {
+      .page {
+        align-items: start;
+        padding-block: 24px;
+      }
+
+      .sheet {
+        padding-block: 24px 32px;
+      }
+
+      .illustration {
+        inline-size: 126px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .sheet,
+      .masthead,
+      .field input,
+      .primary {
+        border-color: CanvasText;
+      }
+
+      .primary {
+        background: ButtonFace;
+        color: ButtonText;
+      }
+
+      .illustration {
+        forced-color-adjust: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="page">
+    <section class="sheet" aria-labelledby="welcome-title">
+
+      <header class="masthead">
+        <p class="brand">
+          <svg class="brand-mark"
+               viewBox="0 0 36 36"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="2.15"
+               stroke-linecap="round"
+               stroke-linejoin="round"
+               aria-hidden="true"
+               focusable="false">
+            <path d="M4 15.5h28l-3.3 13.1a2.5 2.5 0 0 1-2.4 1.9H9.7a2.5 2.5 0 0 1-2.4-1.9L4 15.5Z"/>
+            <path d="M9 15.5 15.2 6M27 15.5 20.8 6"/>
+            <path d="M12 20.5 13 26M18 20.5V26M24 20.5 23 26"/>
+          </svg>
+          <span>سبد خانه</span>
+        </p>
+
+        <svg class="illustration"
+             viewBox="0 0 194 140"
+             fill="none"
+             xmlns="http://www.w3.org/2000/svg"
+             aria-hidden="true"
+             focusable="false">
+          <g stroke-linecap="round" stroke-linejoin="round">
+
+            <!-- خط کوتاه روی کاغذ -->
+            <path d="M15 127.5h13m7 0h126m6 0h10"
+                  stroke="var(--rule)"
+                  stroke-width="1.8"/>
+
+            <!-- نان -->
+            <g transform="rotate(-19 64 60)">
+              <path d="M50 91V29C50 16 55 8 64 8s15 8 15 21v62Z"
+                    fill="var(--bread-fill)"
+                    stroke="var(--bread-line)"
+                    stroke-width="2.1"/>
+              <path d="M55 28c5-6 11-8 17-8"
+                    stroke="var(--bread-cut)"
+                    stroke-width="5.5"/>
+              <path d="M55 43c5-6 11-8 18-8"
+                    stroke="var(--bread-cut)"
+                    stroke-width="5.5"/>
+              <path d="M55 58c5-6 11-8 18-8"
+                    stroke="var(--bread-cut)"
+                    stroke-width="5.5"/>
+              <path d="M55 27c5-5 11-7 16-7M55 42c5-5 11-7 17-7M55 57c5-5 11-7 17-7"
+                    stroke="var(--bread-line)"
+                    stroke-width="1.5"/>
+            </g>
+
+            <!-- بطری شیر -->
+            <path d="M86 30h18v11c0 4 8 7 8 15v31H78V56c0-8 8-11 8-15Z"
+                  fill="var(--bottle-fill)"
+                  stroke="var(--pen)"
+                  stroke-width="2"/>
+            <path d="M86 28h18M87 38h16"
+                  stroke="var(--pen)"
+                  stroke-width="1.8"/>
+            <rect x="84" y="21" width="22" height="10" rx="2.5"
+                  fill="var(--bottle-cap)"
+                  stroke="var(--pen)"
+                  stroke-width="2"/>
+            <path d="M89 24v4m5-4v4m5-4v4"
+                  stroke="var(--pen)"
+                  stroke-width="1.25"/>
+            <path d="M84 56c0-4 3-6 5-8"
+                  stroke="var(--bread-line)"
+                  stroke-width="1.4"/>
+
+            <!-- برگ‌های سبزی -->
+            <path d="M125 78c-5-13-6-23-4-35"
+                  stroke="var(--leaf-line)"
+                  stroke-width="2.2"/>
+            <path d="M123 60c-11-1-19-9-18-21 11 1 20 9 18 21Z"
+                  fill="var(--leaf-fill)"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.9"/>
+            <path d="M121 57c-4-7-8-10-11-13"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.4"/>
+
+            <path d="M126 72c2-20 9-35 21-49"
+                  stroke="var(--leaf-line)"
+                  stroke-width="2.2"/>
+            <path d="M136 40c-4-11 2-22 16-27 3 12-4 23-16 27Z"
+                  fill="var(--leaf-fill)"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.9"/>
+            <path d="M138 36c3-6 6-11 10-16"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.4"/>
+
+            <path d="M126 53c-8-9-8-21 1-30 8 8 9 20-1 30Z"
+                  fill="var(--leaf-fill)"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.9"/>
+            <path d="M126 49V30"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.4"/>
+
+            <path d="M134 70c7-18 17-27 30-33"
+                  stroke="var(--leaf-line)"
+                  stroke-width="2.1"/>
+            <path d="M143 54c1-12 11-20 26-19-2 13-11 21-26 19Z"
+                  fill="var(--leaf-fill)"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.9"/>
+            <path d="M146 52c6-5 11-8 17-12"
+                  stroke="var(--leaf-line)"
+                  stroke-width="1.4"/>
+
+            <!-- دسته‌ی پشتی سبد -->
+            <path d="M62 74V57a29 29 0 0 1 58 0v17"
+                  stroke="var(--pen)"
+                  stroke-width="2.1"/>
+
+            <!-- تاخوردگی کناری سبد -->
+            <path d="m36 67 11-7h108l-8 10-7 49H48Z"
+                  fill="var(--bag-fold)"
+                  stroke="var(--pen)"
+                  stroke-width="2.1"/>
+
+            <!-- سطح پارچه‌ای سبد -->
+            <path d="M36 68h111l-6 49a8 8 0 0 1-8 7H52a8 8 0 0 1-8-7Z"
+                  fill="var(--bag-fill)"
+                  stroke="var(--pen)"
+                  stroke-width="2.2"/>
+
+            <!-- لبه‌ی سبد -->
+            <path d="M36 68h111l-1 9H37Z"
+                  fill="var(--sheet)"
+                  stroke="var(--pen)"
+                  stroke-width="2"/>
+            <path d="M47 72.5h6m6 0h6m6 0h6m6 0h6m6 0h6m6 0h6m6 0h6m6 0h6"
+                  stroke="var(--pen)"
+                  stroke-width="1.1"/>
+
+            <!-- دسته‌ی جلویی و دوخت -->
+            <path d="M61 83c0 17 11 27 30 27s31-10 31-27"
+                  stroke="var(--pen)"
+                  stroke-width="2.4"/>
+            <path d="M57 81h8v7h-8zM118 81h8v7h-8z"
+                  fill="var(--sheet)"
+                  stroke="var(--pen)"
+                  stroke-width="1.6"/>
+
+            <path d="m48 87 3 25m84-25-3 25"
+                  stroke="var(--pen)"
+                  stroke-width="1.2"
+                  stroke-dasharray="3 4"/>
+
+            <!-- چین پایین پارچه -->
+            <path d="m45 113 12 10m83-10-11 10"
+                  stroke="var(--pen)"
+                  stroke-width="1.5"/>
+
+          </g>
+        </svg>
+      </header>
+
+      <div class="intro">
+        <h1 id="welcome-title">به سبد خانه خوش آمدید</h1>
+        <p id="setup-description">شما مدیر این خانه می‌شوید.</p>
+      </div>
+
+      <form class="setup-form"
+            aria-labelledby="welcome-title"
+            aria-describedby="setup-description">
+
+        <div class="field">
+          <label for="house-name">نام خانه</label>
+          <input id="house-name"
+                 name="house-name"
+                 type="text"
+                 placeholder="مثلاً خانه‌ی ما"
+                 autocomplete="off"
+                 enterkeyhint="next"
+                 required>
+        </div>
+
+        <div class="field">
+          <label for="member-name">نام شما</label>
+          <input id="member-name"
+                 name="member-name"
+                 type="text"
+                 placeholder="مثلاً مریم"
+                 autocomplete="given-name"
+                 enterkeyhint="done"
+                 required>
+        </div>
+
+        <button class="primary" type="button">
+          <span>ساختن خانه</span>
+
+          <svg viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="1.9"
+               stroke-linecap="round"
+               stroke-linejoin="round"
+               aria-hidden="true"
+               focusable="false">
+            <path d="M20 12H4"/>
+            <path d="m10 6-6 6 6 6"/>
+          </svg>
+        </button>
+
+      </form>
+    </section>
+  </main>
+</body>
+</html>
