@@ -17,18 +17,20 @@ function assertSecurityHeaders(response: Response) {
   assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
 }
 
-/** Sends one request exactly as written; fetch would normalise the address. */
-function rawRequest(server: TestServer, path: string): Promise<string> {
+/** Sends one request exactly as written; fetch would normalise the address and add a Host. */
+function rawRequest(server: TestServer, request: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const { hostname, port } = new URL(server.url);
-    const socket = connect(Number(port), hostname, () =>
-      socket.write(`GET ${path} HTTP/1.1\r\nHost: ${hostname}\r\nConnection: close\r\n\r\n`),
-    );
+    const socket = connect(Number(port), hostname, () => socket.write(request));
     let data = '';
     socket.on('data', (chunk) => (data += chunk));
     socket.on('end', () => resolve(data));
     socket.on('error', reject);
   });
+}
+
+function rawGet(server: TestServer, path: string) {
+  return rawRequest(server, `GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`);
 }
 
 test('every /api route is closed by default', async (t) => {
@@ -44,7 +46,7 @@ test('every /api route is closed by default', async (t) => {
     assert.equal((await server.post(path)).status, 401, path);
   }
   for (const path of ['/%61pi/unknown', '/api%2Funknown', '/api/../api/unknown', '/api//health']) {
-    assert.doesNotMatch(await rawRequest(server, path), /^HTTP\/1.1 200/, path);
+    assert.doesNotMatch(await rawGet(server, path), /^HTTP\/1.1 200/, path);
   }
 
   const cookie = await setupHome(server);
@@ -61,6 +63,19 @@ test('a change without our own Origin is refused', async (t) => {
     assert.equal((await errorOf(response)).error, 'bad_origin');
   }
   assert.equal((await server.request('/api/health', { method: 'DELETE', headers: { origin: undefined } })).status, 403);
+});
+
+test('a change without a Host has no origin of ours to match', async (t) => {
+  const server = await startTestServer(t);
+  const body = JSON.stringify(wrongCode);
+  for (const [host, origin] of [['', 'http://undefined'], ['', 'http://'], ['Host:\r\n', 'http://']]) {
+    const answer = await rawRequest(
+      server,
+      `POST /api/codes/check HTTP/1.0\r\n${host}Origin: ${origin}\r\n` +
+        `Content-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n${body}`,
+    );
+    assert.match(answer, /^HTTP\/1\.1 403 [^]*bad_origin/, `${host}${origin}`);
+  }
 });
 
 test('with PUBLIC_URL only its origin is accepted', async (t) => {
@@ -168,6 +183,6 @@ test('static files are served with their cache rules', async (t) => {
   assert.equal((await server.request('/assets/missing.js')).status, 404);
   assert.equal((await server.request('/api/unknown')).status, 401);
   for (const path of ['/../package.json', '/%2e%2e/%2e%2e/etc/passwd', '/assets/..%2f..%2f..%2fetc/passwd']) {
-    assert.doesNotMatch(await rawRequest(server, path), /^HTTP\/1.1 200/, path);
+    assert.doesNotMatch(await rawGet(server, path), /^HTTP\/1.1 200/, path);
   }
 });

@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { type TestContext, test } from 'node:test';
+import { buildApp } from '../../server/app.ts';
 import { errorOf, setupHome, startTestServer, type TestServer } from '../helpers/server.ts';
 
 const names = { homeName: 'خانه‌ی ما', memberName: 'مریم' };
@@ -121,6 +122,21 @@ test('a restart without a home gives a new code and ends the old one', async (t)
   assert.notEqual(second.setupCode, first.setupCode);
   assert.deepEqual(await check(second, first.setupCode), { status: 'invalid' });
   assert.deepEqual(await check(second, second.setupCode), { status: 'valid' });
+});
+
+test('a second server that cannot listen leaves the code of the running one valid', async (t) => {
+  const running = await startTestServer(t);
+  let link: string | undefined;
+  const second = buildApp({
+    config: { port: 0, host: '127.0.0.1', dataDir: running.dataDir, publicUrl: null, trustProxy: false },
+    logStream: { write: () => {} },
+    onSetupLink: (value) => (link = value),
+  });
+  t.after(() => second.close());
+  const port = Number(new URL(running.url).port);
+  await assert.rejects(second.listen({ port, host: '127.0.0.1' }), { code: 'EADDRINUSE' });
+  assert.equal(link, undefined);
+  assert.deepEqual(await check(running, running.setupCode), { status: 'valid' });
 });
 
 test('a restart with a home gives no link and keeps the session', async (t) => {

@@ -24,7 +24,7 @@ export type Clock = { now(): number };
 export type AppOptions = {
   config: Config;
   clock?: Clock;
-  /** Gets the setup link at start, only when there is no home yet. */
+  /** Gets the setup link as soon as the server listens, only when there is no home yet. */
   onSetupLink?: (link: string) => void;
   limits?: { attempts?: Limit };
   /** Folder of the built interface. */
@@ -134,8 +134,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
     );
   }
 
-  const code = issueSetupCode(ctx);
-  if (code) options.onSetupLink?.(`${publicUrl}/#/setup/${code}`);
+  // Only once we listen: a new code ends the old one, and a start that fails because the port is
+  // taken must not end the code of the server that is running there.
+  app.addHook('onListen', () => {
+    const code = issueSetupCode(ctx);
+    if (code) options.onSetupLink?.(`${publicUrl}/#/setup/${code}`);
+  });
 
   return app;
 }
@@ -143,7 +147,9 @@ export function buildApp(options: AppOptions): FastifyInstance {
 /** Refuses changes that do not come from our own pages. */
 function assertSafeRequest(request: FastifyRequest, publicUrl: string | null) {
   const { origin, host } = request.headers;
-  if (origin === undefined || origin !== (publicUrl ?? `http://${host}`)) {
+  // HTTP/1.0 allows a request without a Host; then there is no origin to compare with.
+  const expected = publicUrl ?? (host ? `http://${host}` : undefined);
+  if (expected === undefined || origin !== expected) {
     throw new HttpError(403, 'bad_origin', 'این درخواست از نشانی خود برنامه نیامده است.');
   }
   const type = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
