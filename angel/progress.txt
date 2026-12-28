@@ -137,3 +137,53 @@ PORT=3100 npm start
 - یک فرایند `node server/main.ts` (شماره‌ی ۷۵۵۶۸) از پیش از کار من روشن مانده است. من به آن دست نزدم.
 Step 2 is done. End-to-end tests: npm run test:e2e
 
+Step 3: عضویت با دعوت و وصل کردن دستگاه دیگر
+Backend and logic:
+بک‌اند و منطق گام ۳ کامل ساخته شد. بررسی نوع‌ها و همه‌ی آزمون‌ها سبزند: ۱۳۶ واحد، ۸۱ یکپارچه و ۶۵ آزمون مرورگر گام‌های قبل با Helium. Safari و Firefox آزموده نشده‌اند.
+
+## چه ساخته شد
+- **`server/routes/join.ts`**: پیوستن با دعوت و ورود با کد دستگاه.
+- **`server/routes/admin.ts`**: دعوت‌ها، حذف عضو و کد دستگاه برای دیگران. یک hook همه‌ی مسیرهای این فایل را فقط برای مدیر باز می‌گذارد.
+- **`server/routes/session.ts`**: خروج از همه‌ی دستگاه‌ها و کد دستگاه برای خود عضو.
+- **`server/members.ts` و مهاجرت ۳ در `db.ts`**: نام یکتا میان اعضای فعال و سقف ۲۰ عضو. یکتایی نام در خود پایگاه داده هم بسته شده است.
+- **`server/cli/owner-code.ts`**: کد ورود برای مدیری که هیچ دستگاه واردشده‌ای ندارد.
+
+## اجرا و آزمون
+- **اجرا:** `npm ci`، `npm run build`، `npm start`
+- **کد ورود مدیر:** `npm run owner-code`، حتی وقتی سرور روشن است
+- **آزمون:** `npm test` و `npm run test:e2e` (حدود ۴ دقیقه)
+
+## رابط چه صدا بزند
+نوع‌ها در `core/api.ts` هستند. هر POST و DELETE بدنه‌ی JSON می‌خواهد، دست‌کم `{}`. تابع `call` در `web/src/api.ts` هنوز DELETE نمی‌فرستد و باید این را یاد بگیرد.
+
+| مسیر | بدنه | پاسخ |
+|---|---|---|
+| `POST /api/codes/check` | `{kind: 'invite' یا 'device', code}` | `{status}` |
+| `POST /api/join` | `{code, name}` | `{member, home}` و کوکی |
+| `POST /api/auth/device` | `{code}` | `{member, home}` و کوکی |
+| `POST /api/me/device-code` | `{}` | `{code, expiresAt}` |
+| `POST /api/logout-all` | `{}` | `{ok: true}` |
+| `GET /api/invites` (مدیر) | – | `{invites: [{id, createdAt, expiresAt}]}` |
+| `POST /api/invites` (مدیر) | `{}` | `{id, code, link, expiresAt}` |
+| `DELETE /api/invites/:id` (مدیر) | `{}` | `{ok: true}` |
+| `POST /api/members/:id/device-code` (مدیر) | `{}` | `{code, expiresAt}` |
+| `DELETE /api/members/:id` (مدیر) | `{}` | `{ok: true}` |
+
+- **خطاها:** `message` را همان‌طور نشان دهید.
+  - 400: ‏`invalid_code` و `invalid_member_name` (زیر کادر نام)
+  - 403: ‏`admin_only`
+  - 404: ‏`invite_not_found` و `member_not_found`
+  - 409: ‏`name_taken` (زیر کادر نام)، `home_full`، `too_many_invites` و `not_yourself`
+  - 410: ‏`code_used`، `code_expired` و `code_revoked`
+  - 429: ‏`too_many_attempts`
+- **شمارش معکوس:** اختلاف ساعت را از `serverTime` در `GET /api/state` بگیرید.
+- **تاریخچه:** `member_joined` و `member_removed` قلم ندارند. نام عضو حذف‌شده در `detail.removedName` است.
+- **جای خالی:** `sentence()` در `web/src/sentences.ts` برای این دو رویداد فعلاً `[]` برمی‌گرداند. تا نوشته شدن دو جمله، ردیفشان در تاریخچه فقط ساعت دارد.
+
+## تصمیم‌هایی که در متن گام نبود
+- خروج از همه‌ی دستگاه‌ها کد دستگاه باز همان عضو را هم باطل می‌کند؛ وگرنه کسی با آن کد دوباره وارد می‌شد.
+- نشست پس از رسیدن بدنه‌ی درخواست دوباره بررسی می‌شود، تا درخواست نیمه‌کاره‌ی عضو حذف‌شده هم 401 بگیرد.
+- مثل گام ۱، فقط کد ناشناخته تلاش ناموفق شمرده می‌شود، نه کد مصرف‌شده، منقضی یا لغوشده.
+- لغو دعوتی که دیگر باز نیست 404 می‌گیرد.
+- `owner-code` اگر پایگاه داده‌ای نباشد، پوشه یا فایلی نمی‌سازد.
+
