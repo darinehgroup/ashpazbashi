@@ -16,6 +16,8 @@ import { opsRoutes } from './routes/ops.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
 import { stateRoutes } from './routes/state.ts';
+import { streamRoutes } from './routes/stream.ts';
+import { createStreams, type Streams } from './streams.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -37,7 +39,14 @@ export type AppOptions = {
 };
 
 /** What the routes work with. */
-export type AppContext = { db: Db; clock: Clock; limiter: Limiter; publicUrl: string; https: boolean };
+export type AppContext = {
+  db: Db;
+  clock: Clock;
+  limiter: Limiter;
+  streams: Streams;
+  publicUrl: string;
+  https: boolean;
+};
 
 const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,7 +83,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const https = publicUrl.startsWith('https:');
   const db = openDb(config.dataDir);
   const limiter = createLimiter(options.limits?.attempts ?? ATTEMPTS, () => clock.now());
-  const ctx: AppContext = { db, clock, limiter, publicUrl, https };
+  const streams = createStreams(db, clock);
+  const ctx: AppContext = { db, clock, limiter, streams, publicUrl, https };
 
   const app = Fastify({
     // false ignores X-Forwarded-For.
@@ -108,6 +118,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
   app.decorateRequest('session', null);
   app.addHook('onRequest', async (_request, reply) => setSecurityHeaders(reply));
+  // Before the server waits for its open connections.
+  app.addHook('preClose', async () => streams.closeAll());
   app.addHook('onClose', async () => {
     clearInterval(cleaning);
     db.close();
@@ -132,6 +144,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       sessionRoutes(api, ctx);
       setupRoutes(api, ctx);
       stateRoutes(api, ctx);
+      streamRoutes(api, ctx);
       opsRoutes(api, ctx);
       joinRoutes(api, ctx);
       // A scope of its own, because its hook refuses everyone but the admin.

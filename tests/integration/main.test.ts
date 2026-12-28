@@ -62,7 +62,13 @@ test('main prints the setup link until there is a home, and stops cleanly', { ti
     body: JSON.stringify({ code, homeName: 'خانه', memberName: 'مریم' }),
   });
   assert.equal(response.status, 200);
+  // An open stream must not hold up the stop.
+  const cookie = response.headers.getSetCookie()[0]!.split(';')[0]!;
+  const stream = await fetch(`http://127.0.0.1:${port}/api/stream`, { headers: { cookie } });
+  assert.equal(stream.status, 200);
+  const stopping = performance.now();
   await stop(first.child, 'SIGTERM');
+  assert.ok(performance.now() - stopping < 2000);
   assert.ok(!first.output.stderr.includes(code));
 
   const second = run(t, env);

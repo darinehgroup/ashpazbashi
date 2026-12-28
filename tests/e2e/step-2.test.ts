@@ -276,7 +276,10 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
     await open(page, 'بیشتر');
     await page.getByRole('link', { name: 'تاریخچه' }).click();
     await page.getByRole('heading', { level: 1, name: 'تاریخچه' }).waitFor();
+    // Until this answer the list of the other filter may still be there.
+    const filtered = page.waitForResponse((response) => response.url().includes('filter=purchases'));
     await page.getByText('خریدها', { exact: true }).click();
+    await filtered;
 
     const inTehran = (options: Intl.DateTimeFormatOptions, at: number) =>
       new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', ...options }).format(at);

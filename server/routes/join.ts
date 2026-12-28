@@ -11,7 +11,7 @@ const deviceBody = z.strictObject({ code: z.string() });
 
 /** The two ways in with a code from inside the home; both work without a session. */
 export function joinRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db, clock } = ctx;
+  const { db, clock, streams } = ctx;
 
   api.post('/join', (request, reply): SessionInfo => {
     assertAllowed(ctx, request, reply);
@@ -25,6 +25,7 @@ export function joinRoutes(api: FastifyInstance, ctx: AppContext) {
       db.bumpRev();
       return { token: createSession(ctx, member.id), member };
     });
+    streams.publish();
     setSessionCookie(ctx, reply, token);
     return { member, home: db.getHome()! };
   });

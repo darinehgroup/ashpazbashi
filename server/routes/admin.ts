@@ -12,7 +12,7 @@ const idParams = z.strictObject({ id: digits });
 
 /** Everything that only the admin may do. The hook covers every route of this scope. */
 export function adminRoutes(admin: FastifyInstance, ctx: AppContext) {
-  const { db, clock, publicUrl } = ctx;
+  const { db, clock, streams, publicUrl } = ctx;
 
   admin.addHook('onRequest', async (request) => {
     if (request.session?.member.role !== 'admin') {
@@ -56,14 +56,17 @@ export function adminRoutes(admin: FastifyInstance, ctx: AppContext) {
 
   admin.delete('/members/:id', (request) => {
     parseBody(emptyBody, request.body);
-    db.tx(() => {
+    const removed = db.tx(() => {
       const member = otherMember(request, 'مدیر نمی‌تواند خودش را از خانه حذف کند.');
       const now = clock.now();
       db.removeMember(member.id, now);
       const detail = { removedId: member.id, removedName: member.name };
       db.addEvent({ memberId: request.session!.member.id, type: 'member_removed', detail }, now);
       db.bumpRev();
+      return member;
     });
+    streams.closeMember(removed.id);
+    streams.publish();
     return { ok: true };
   });
 

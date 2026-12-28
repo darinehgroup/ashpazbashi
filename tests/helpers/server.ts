@@ -133,3 +133,55 @@ export function addMember(sql: DatabaseSync, name: string): string {
 
 /** An operation without its opId. */
 export type OpInput = OpRequest extends infer Op ? (Op extends OpRequest ? Omit<Op, 'opId'> : never) : never;
+
+export type TestStream = Awaited<ReturnType<typeof openStream>>;
+
+/** Opens GET /api/stream and collects what it sends. It is left alone when the test ends: the server closes it. */
+export async function openStream(server: TestServer, cookie: string) {
+  const abort = new AbortController();
+  const response = await fetch(`${server.url}/api/stream`, { headers: { cookie }, signal: abort.signal });
+  if (response.status !== 200) throw new Error(`no stream: ${await response.text()}`);
+  let text = '';
+  let ended = false;
+  let changed = () => {};
+
+  void (async () => {
+    try {
+      for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
+        text += chunk;
+        changed();
+      }
+    } catch {
+      // Cut off instead of ended; both are over.
+    }
+    ended = true;
+    changed();
+  })();
+
+  async function until(what: string, isTrue: () => boolean) {
+    const timeout = AbortSignal.timeout(1000);
+    while (!isTrue()) {
+      if (timeout.aborted) throw new Error(`Not within a second: ${what}. The stream sent ${JSON.stringify(text)}`);
+      await new Promise<void>((resolve) => {
+        changed = resolve;
+        timeout.addEventListener('abort', () => resolve(), { once: true });
+      });
+    }
+  }
+
+  return {
+    response,
+    text: () => text,
+    isOpen: () => !ended,
+    abort: () => abort.abort(),
+    /** Waits, at most a second, until the stream has sent exactly this. */
+    sent: (expected: string) => until(JSON.stringify(expected), () => text === expected),
+    /** Waits, at most a second, until the server has closed the stream. */
+    closed: () => until('the end', () => ended),
+  };
+}
+
+/** What the stream sends for these revs. */
+export function changedEvents(...revs: number[]): string {
+  return revs.map((rev) => `event: changed\ndata: {"rev":${rev}}\n\n`).join('');
+}

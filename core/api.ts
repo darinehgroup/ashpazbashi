@@ -48,7 +48,10 @@ export type Purchase = {
   quantity: string;
 };
 
-/** GET /api/state */
+/**
+ * GET /api/state. Its ETag is the rev in quotes; sent back as If-None-Match it gives an empty 304
+ * while nothing changed. Send it only for a state that was read with the same session.
+ */
 export type State = {
   /** Grows with every change in the home. */
   rev: number;
@@ -62,6 +65,12 @@ export type State = {
   /** Purchases of the last 24 hours that were not undone, newest first, 30 at most. */
   recentPurchases: Purchase[];
 };
+
+/**
+ * GET /api/stream (server-sent events): the data of every event 'changed'. The first one comes at once
+ * and tells the current rev, the next ones come whenever it has grown.
+ */
+export type Changed = { rev: number };
 
 /** POST /api/ops. opId is a new UUID for each action, and the same one when it is sent again. */
 export type OpRequest = { opId: string } & (

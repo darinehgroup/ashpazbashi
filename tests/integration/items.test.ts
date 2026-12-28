@@ -255,6 +255,77 @@ test('the same opId acts once and gets the same answer; that of another member i
   assert.deepEqual(await home.state(), before);
 });
 
+test('a queue sent twice and out of order acts once for each operation', async (t) => {
+  const home = await startHome(t);
+  const { item: bread } = await home.add('نان');
+  const before = await home.state();
+  const events = (await home.history()).events.length;
+  const cheese = { opId: randomUUID(), type: 'add', name: 'پنیر' };
+  const butter = { opId: randomUUID(), type: 'add', name: 'کره' };
+  const buy = { opId: randomUUID(), type: 'buy', itemId: bread.id, wantId: bread.wantId };
+
+  const answers = new Map<string, string>();
+  async function sendAll(queue: { opId: string }[]) {
+    const responses = await Promise.all(queue.map((op) => home.send(op, home.ali)));
+    for (const [index, response] of responses.entries()) {
+      const text = await response.text();
+      assert.equal(response.status, 200, text);
+      const { opId } = queue[index]!;
+      assert.equal(text, answers.get(opId) ?? text);
+      answers.set(opId, text);
+    }
+  }
+  await sendAll([cheese, butter, buy]);
+  await sendAll([buy, cheese, butter]);
+  await sendAll([butter, buy, cheese, buy, butter, cheese]);
+
+  const after = await home.state();
+  assert.equal(after.rev, before.rev + 3);
+  assert.deepEqual(after.items.map(({ name, wanted }) => [name, wanted]).sort(), [['نان', false], ['پنیر', true], ['کره', true]].sort());
+  assert.equal(after.recentPurchases.length, 1);
+  assert.equal(home.count('purchases'), 1);
+  assert.equal((await home.history()).events.length, events + 3);
+});
+
+test('a queued buy does not take an item off the list that has come back meanwhile', async (t) => {
+  const home = await startHome(t);
+  const { item: seen } = await home.add('پنیر');
+  await home.op({ type: 'setStock', itemId: seen.id, stock: 'have' });
+  const { item: newer } = await home.op({ type: 'setStock', itemId: seen.id, stock: 'out' });
+  assert.notEqual(newer.wantId, seen.wantId);
+
+  const late = await home.buy(seen, home.ali);
+  assert.deepEqual([late.status, late.purchase, late.by], ['not_wanted', undefined, undefined]);
+  assert.deepEqual((await home.state()).items, [newer]);
+  assert.equal(home.count('purchases'), 0);
+});
+
+test('the state answers 304 while its rev is still the one the device has', async (t) => {
+  const home = await startHome(t);
+  await home.add('شیر');
+  const ask = (tag?: string) =>
+    home.server.request('/api/state', { cookie: home.maryam, headers: { 'if-none-match': tag } });
+  const first = await ask();
+  const tag = first.headers.get('etag')!;
+  assert.equal(tag, `"${((await first.json()) as State).rev}"`);
+
+  for (const same of [tag, `W/${tag}`, tag.replaceAll('"', ''), `"0", ${tag}`]) {
+    const response = await ask(same);
+    assert.equal(response.status, 304, same);
+    assert.equal(await response.text(), '');
+    assert.equal(response.headers.get('etag'), tag);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  for (const other of ['"0"', '', '"', `${tag}0`]) assert.equal((await ask(other)).status, 200, other);
+
+  await home.add('نان');
+  const next = await ask(tag);
+  assert.equal(next.status, 200);
+  assert.notEqual(next.headers.get('etag'), tag);
+  const anonymous = await home.server.request('/api/state', { headers: { 'if-none-match': next.headers.get('etag')! } });
+  assert.equal(anonymous.status, 401);
+});
+
 test('any member can undo a purchase for 24 hours, once', async (t) => {
   const home = await startHome(t);
   const { item } = await home.add('شیر', { quantity: '۲', note: 'کم‌چرب' });

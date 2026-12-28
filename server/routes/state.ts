@@ -16,11 +16,17 @@ const historyQuery = z.strictObject({
 export function stateRoutes(api: FastifyInstance, ctx: AppContext) {
   const { db, clock } = ctx;
 
-  api.get('/state', (request): State => {
+  api.get('/state', (request, reply): State | undefined => {
     const now = clock.now();
+    // Read first: if another process writes meanwhile, the interface only asks once more.
+    const rev = db.getRev();
+    reply.header('etag', `"${rev}"`);
+    if (hasTag(request.headers['if-none-match'], rev)) {
+      reply.code(304).send();
+      return;
+    }
     return {
-      // Read first: if another process writes meanwhile, the interface only asks once more.
-      rev: db.getRev(),
+      rev,
       serverTime: now,
       home: db.getHome()!,
       me: request.session!.member,
@@ -39,4 +45,10 @@ export function stateRoutes(api: FastifyInstance, ctx: AppContext) {
     if (hasMore) events.pop();
     return { events, nextBefore: hasMore ? events.at(-1)!.id : null };
   });
+}
+
+/** Whether an If-None-Match header names this rev. A proxy that compresses may have made the tag weak. */
+function hasTag(header: string | undefined, rev: number): boolean {
+  const tags = header?.split(',').map((tag) => tag.trim().replace(/^W\//, '').replace(/^"(.*)"$/, '$1'));
+  return tags?.includes(String(rev)) ?? false;
 }

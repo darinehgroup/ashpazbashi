@@ -36,12 +36,12 @@ type Op = z.output<typeof opBody>;
 const UNDOABLE: ReadonlySet<Op['type']> = new Set(['add', 'setStock', 'remove', 'setTracked']);
 
 export function opsRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db, clock } = ctx;
+  const { db, clock, streams } = ctx;
 
   api.post('/ops', (request): OpResult => {
     const op = parseBody(opBody, request.body);
     const { member } = request.session!;
-    return db.tx(() => {
+    const result = db.tx(() => {
       const earlier = db.findOperation(op.opId);
       if (!earlier) return perform(op, member);
       if (earlier.memberId !== member.id) {
@@ -49,6 +49,8 @@ export function opsRoutes(api: FastifyInstance, ctx: AppContext) {
       }
       return earlier.result;
     });
+    streams.publish();
+    return result;
   });
 
   /** Runs inside the transaction; an error undoes everything. */

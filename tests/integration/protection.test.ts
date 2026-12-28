@@ -171,13 +171,21 @@ test('static files are served with their cache rules', async (t) => {
   mkdirSync(join(webDir, 'assets'));
   writeFileSync(join(webDir, 'index.html'), '<!doctype html>');
   writeFileSync(join(webDir, 'assets/app-1234.js'), '1');
-  writeFileSync(join(webDir, 'sw.js'), '1');
+  for (const name of ['sw.js', 'manifest.webmanifest', 'asset-manifest.json']) writeFileSync(join(webDir, name), '1');
   const server = await startTestServer(t, { webDir });
   const immutable = 'public, max-age=31536000, immutable';
-  for (const [path, cache] of [['/', 'no-cache'], ['/index.html', 'no-cache'], ['/sw.js', 'no-cache'], ['/assets/app-1234.js', immutable]] as const) {
+  for (const [path, cache, type] of [
+    ['/', 'no-cache', 'text/html'],
+    ['/index.html', 'no-cache', 'text/html'],
+    ['/sw.js', 'no-cache', 'application/javascript'],
+    ['/manifest.webmanifest', 'no-cache', 'application/manifest+json'],
+    ['/asset-manifest.json', 'no-cache', 'application/json'],
+    ['/assets/app-1234.js', immutable, 'application/javascript'],
+  ] as const) {
     const response = await server.request(path);
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get('cache-control'), cache, path);
+    assert.equal(response.headers.get('content-type')?.split(';')[0], type, path);
     assertSecurityHeaders(response);
   }
   assert.equal((await server.request('/assets/missing.js')).status, 404);

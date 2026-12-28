@@ -457,6 +457,7 @@ test('every route is open to exactly the right people', async (t) => {
     'POST /api/auth/device': [{}, 400, 400, 400],
     'GET /api/state': [undefined, 401, 200, 200],
     'GET /api/history': [undefined, 401, 200, 200],
+    'GET /api/stream': [undefined, 401, 200, 200],
     'POST /api/ops': [{}, 401, 400, 400],
     'POST /api/logout': [{ x: 1 }, 401, 400, 400],
     'POST /api/logout-all': [{ x: 1 }, 401, 400, 400],
@@ -475,6 +476,7 @@ test('every route is open to exactly the right people', async (t) => {
     for (const [index, cookie] of [undefined, ali.cookie, home.maryam].entries()) {
       const response = await home.server.request(path.replace(':id', '99'), { method, body, cookie });
       assert.equal(response.status, statuses[index], `${route} ${['anonymous', 'member', 'admin'][index]}`);
+      assert.match(response.headers.get('cache-control') ?? '', /\bno-store$/, route);
       if (response.status === 403) await refused(response, 403, 'admin_only', /^این کار فقط برای مدیر خانه است$/);
     }
   }

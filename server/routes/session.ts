@@ -5,7 +5,7 @@ import { clearSessionCookie, issueDeviceCode, readSession } from '../auth.ts';
 import { emptyBody, parseBody } from '../errors.ts';
 
 export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db, clock } = ctx;
+  const { db, clock, streams } = ctx;
 
   api.get('/health', () => ({ ok: true }));
 
@@ -19,7 +19,9 @@ export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
 
   api.post('/logout', (request, reply) => {
     parseBody(emptyBody, request.body);
-    if (request.session) db.deleteSession(request.session.tokenHash);
+    const { tokenHash } = request.session!;
+    db.deleteSession(tokenHash);
+    streams.closeSession(tokenHash);
     clearSessionCookie(ctx, reply);
     return { ok: true };
   });
@@ -32,6 +34,7 @@ export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
       // A code that is still open would let a device back in.
       db.revokeDeviceCodes(member.id, clock.now());
     });
+    streams.closeMember(member.id);
     clearSessionCookie(ctx, reply);
     return { ok: true };
   });
