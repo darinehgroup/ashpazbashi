@@ -1,0 +1,27 @@
+5 found, by gemini-4-neon.
+All typechecks, unit tests, integration tests, and e2e tests pass in Helium (Safari, Firefox, and real phone home-screen installation were not tested), with two serious bugs in `ConnectionBar` reconnect rendering and `store.ts` `undoBuy`/stall ordering plus three minor state-transition bugs.
+
+1. ConnectionBar flashes back to the offline message right after 'در حال فرستادن…' on reconnect (serious)
+   web/src/components/ConnectionBar.tsx:43
+   Proof: In Helium against the built app: go offline, add 'پنیر' (queued=1), then go online while observing `.net-title` via MutationObserver. Observed timeline: [{"dt":0,"text":"اینترنت قطع است. آخرین فهرست را می‌بینید."},{"dt":26,"text":"در حال فرستادن…"},{"dt":36,"text":"اینترنت قطع است. آخرین فهرست را می‌بینید."},{"dt":674,"text":"<gone>"}]. Because `sending` is `cut === null && shown && queued > 0`, as soon as `queued` reaches 0 (while `GET /api/state` is still in flight or while the 600ms `SENDING_MS` hold timer is still running), `sending` flips to `false` while `shown` is still `true`, so the bar reverts to `TITLES[last.current]` for ~638ms instead of keeping 'در حال فرستادن…' visible for at least 600ms.
+   Suggested: Keep the bar in the sending view (`sending = cut === null && shown && (queued > 0 || sendingSince.current !== null)`, stored in state so renders stay in sync) until `shown` is cleared to `false`, and reset it only when `cut` becomes non-null.
+
+2. undoBuy is silently dropped when an in-flight buy stalls on a network error, leaving the undone purchase to execute on reconnect (serious)
+   web/src/store.ts:519
+   Proof: Run `node --input-type=module` against `createStore`: load state with item `milk`, call `const sentBuy = store.send({ type: 'buy', item: milk })`, then `const sentUndo = store.send({ type: 'undoBuy', purchase: sentBuy.purchase })`, reject the in-flight `POST /api/ops` with `new TypeError('network lost')`, then call `store.flush()` with the server back up. Output: `undoOutcome: { kind: 'dropped' }`, `queued after stall: 1`, `buyOutcome: done bought`, `ops sent to server: [ 'buy', 'buy' ]`. When `buy` calls `stall()`, `pump()` selects `pending.find((other) => !other.queued)` and runs `undoBuy` ahead of the stalled `buy`; `undoBuy.body()` returns `null` (no real `purchaseId` yet) and silently drops the undo while the `buy` remains in `sabad.queue.v1` and runs on reconnect.
+   Suggested: Do not let `pump()` run a non-queued entry ahead of a stalled queued entry it depends on (such as `undoBuy` whose temporary `purchase.id` matches a pending `entry.buys`); wait until the queued `buy` resolves (or fail/cancel appropriately if it never reached the server).
+
+3. stall() never emits a 'held' queue event for a buy that timed out after LATE_MS (3s) (minor)
+   web/src/store.ts:420
+   Proof: Run `node --input-type=module` against `createStore` with a hanging `fetch` for `POST /api/ops`, call `store.send({ type: 'buy', item: milk })`, wait `LATE_MS + 100` ms, then reject `fetch` with `new TypeError('timed out after 8s')`. Output: `late after 3.1s: 1 held events so far: []` and `held events after timeout/stall: [] queued: 1`. Because `append()` sets `entry.late = true` after 3s and `stall()` skips entries where `entry.late` is already `true`, `tellQueue({ kind: 'held', queued })` is skipped on an 8s timeout, so `actions.tsx` never replaces the '… خریده شد [برگردان]' toast with 'خرید «…» با وصل شدن فرستاده می‌شود.'.
+   Suggested: Track whether `{ kind: 'held' }` was already emitted separately from `entry.late`, and emit `{ kind: 'held' }` in `stall()` for every queued entry that has not yet been announced as held.
+
+4. ConnectionBar stays stuck on 'در حال فرستادن…' or 'اینترنت قطع است' when the server returns HTTP 500 or 429 after reconnecting (minor)
+   web/src/components/ConnectionBar.tsx:56
+   Proof: In Helium against the built app: (1) go offline, add 'کره', route `**/api/ops` to HTTP 500, go online; 1.5s later `.net` still shows `"در حال فرستادن…"` even though `store` stalled the queue (`report(true)` cleared `cut` because `NO_SERVER` excludes 500/429); (2) go offline with an empty queue, route `**/api/state` to HTTP 500, go online; 1.5s later `.net` still shows `"اینترنت قطع است. آخرین فهرست را می‌بینید."` while `.column > .notice` simultaneously shows `"به‌روزرسانی نشد؛ آخرین اطلاعات دریافت‌شده را می‌بینید.تلاش دوباره"` because `loads` never exceeds `loadsWhenCut.current`.
+   Suggested: Pass whether the queue is stalled and whether `loadError` is a non-network HTTP error into `ConnectionBar`: hide the offline bar when `cut === null` and `loadError` has a non-zero status (letting `Shell`'s `Notice` report it), and do not show 'در حال فرستادن…' while the queue is stalled.
+
+5. Undoing another member's purchase or re-adding the item within 2 seconds leaves the row stuck in the leaving state without action buttons (minor)
+   web/src/store.ts:561
+   Proof: In Helium with two signed-in contexts (A and B): B buys 'شیر'; A waits for 'شیر' in `li.recent-item` and clicks 'برگردان'. 300ms after undo, A's `li.item` for 'شیر' still renders `{"text":"شیرداریممریم اضافه کرد","hasBuyBtn":false}` because `Shop.tsx` overrides `state.items` with `sync.leaving` entries and `store.send()` does not remove the item's `nameKey` from `leaving`; the item only recovers after the 2s `LEAVING_MS` timer (`{"text":"شیرتمام شدهمریم اضافه کردخریدمگزینه‌ها","hasBuyBtn":true}`).
+   Suggested: In `store.ts` `send()`, remove any entry with the affected item's `nameKey` from `leaving` before emitting.
