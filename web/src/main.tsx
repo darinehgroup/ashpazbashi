@@ -1,3 +1,11 @@
-// The interface starts here: mount React on #root.
-// API types are in core/api.ts, name rules in core/text.ts.
-export {};
+import '@fontsource-variable/vazirmatn/index.css';
+import './styles.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App.tsx';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

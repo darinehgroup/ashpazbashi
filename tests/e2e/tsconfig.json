@@ -1,0 +1,7 @@
+{
+  // The browser tests run code inside the page, so they need the DOM types; core and server must not.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
+  "include": ["."],
+  "exclude": []
+}

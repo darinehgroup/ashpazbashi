@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'react';
+import type { Failure } from '../api.ts';
+import { Button } from '../components/Button.tsx';
+import { BrandMark } from '../components/icons.tsx';
+import { Dots } from '../components/Waiting.tsx';
+import { useOnline, useTitle } from '../hooks.ts';
+
+/** Shown only while the app cannot yet tell where to go. */
+export function Loading({ failure, onRetry }: { failure: Failure | null; onRetry(): void }) {
+  const [slow, setSlow] = useState(false);
+  const online = useOnline();
+  useTitle();
+
+  useEffect(() => {
+    setSlow(false);
+    if (failure) return;
+    const timer = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(timer);
+  }, [failure]);
+
+  let message = '';
+  if (failure?.status === 0) {
+    message = online
+      ? 'سبد خانه باز نشد. دوباره امتحان کنید.'
+      : 'اینترنت قطع است. برای باز کردن سبد خانه به اینترنت وصل شوید.';
+  } else if (failure) message = failure.message;
+
+  return (
+    <main className="loading">
+      <BrandMark />
+      <h1>سبد خانه</h1>
+      {failure ? (
+        <>
+          <p role="alert">{message}</p>
+          <Button variant="secondary" onClick={onRetry}>
+            تلاش دوباره
+          </Button>
+        </>
+      ) : (
+        <div className="loading-wait" role="status">
+          <span className="visually-hidden">در حال آماده‌سازی سبد خانه</span>
+          <Dots />
+          {slow && <p aria-hidden="true">در حال آماده‌سازی…</p>}
+        </div>
+      )}
+    </main>
+  );
+}

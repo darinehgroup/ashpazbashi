@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { type TestContext, test } from 'node:test';
+import { HOME_NAME_MAX, MEMBER_NAME_MAX } from '../../core/text.ts';
+import { call, onUnauthorized, send, TIMEOUT_MS } from '../../web/src/api.ts';
+import { nameError } from '../../web/src/names.ts';
+import { parseRoute } from '../../web/src/route.ts';
+
+test('routes come from the hash', () => {
+  assert.deepEqual(parseRoute(''), { name: 'shop' });
+  assert.deepEqual(parseRoute('#/'), { name: 'shop' });
+  assert.deepEqual(parseRoute('#/home'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/more'), { name: 'more' });
+  assert.deepEqual(parseRoute('#/setup/AB-CD'), { name: 'setup', code: 'AB-CD' });
+  assert.deepEqual(parseRoute('#/setup/'), { name: 'setup', code: '' });
+  assert.deepEqual(parseRoute('#/nothing'), { name: 'shop' });
+});
+
+test('names are checked with the limits of the server', () => {
+  assert.equal(nameError('homeName', 'ا'.repeat(HOME_NAME_MAX)), '');
+  assert.equal(nameError('memberName', `  ${'ا'.repeat(MEMBER_NAME_MAX)}  `), '');
+  assert.equal(nameError('homeName', '  '), 'نام خانه را بنویسید.');
+  assert.equal(nameError('memberName', '\u200c'), 'نام خود را بنویسید.');
+  assert.equal(nameError('homeName', 'ا'.repeat(HOME_NAME_MAX + 1)), 'نام خانه باید ۴۰ نویسه یا کمتر باشد.');
+  assert.equal(nameError('memberName', 'ا'.repeat(MEMBER_NAME_MAX + 1)), 'نام شما باید ۳۰ نویسه یا کمتر باشد.');
+});
+
+/** Replaces fetch with one that gives this answer, and returns what was asked. */
+function answer(t: TestContext, response: () => Response) {
+  return t.mock.method(globalThis, 'fetch', async (_path: string, _init: RequestInit) => response());
+}
+
+test('the API layer sends JSON to our own origin with a time limit', async (t) => {
+  const timeout = t.mock.method(AbortSignal, 'timeout');
+  const fetched = answer(t, () => Response.json({ ok: true }));
+  assert.deepEqual(await call('/api/logout', {}), { ok: true, data: { ok: true } });
+  const [path, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
+  assert.equal(path, '/api/logout');
+  assert.equal(init.method, 'POST');
+  assert.equal(init.credentials, 'same-origin');
+  assert.equal(init.body, '{}');
+  assert.deepEqual(init.headers, { 'content-type': 'application/json' });
+  assert.ok(init.signal);
+  assert.equal(TIMEOUT_MS, 8000);
+  assert.deepEqual(timeout.mock.calls[0]!.arguments, [8000]);
+});
+
+test('errors become {error, message}, and every 401 is reported', async (t) => {
+  let reported = 0;
+  onUnauthorized(() => reported++);
+  t.after(() => onUnauthorized(() => {}));
+
+  answer(t, () => Response.json({ error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false }, { status: 401 }));
+  const expected = { ok: false, failure: { status: 401, error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false } };
+  assert.deepEqual(await send('/api/session'), expected);
+  assert.equal(reported, 0);
+  assert.deepEqual(await call('/api/anything'), expected);
+  assert.equal(reported, 1);
+
+  answer(t, () => Response.json({ error: 'too_many_attempts', message: 'زیاد' }, { status: 429, headers: { 'retry-after': '90' } }));
+  const limited = await call('/api/setup', {});
+  assert.ok(!limited.ok && limited.failure.retryAfter === 90);
+
+  // A proxy's own error page.
+  answer(t, () => new Response('<html>Bad gateway</html>', { status: 502 }));
+  const broken = await call('/api/session');
+  assert.ok(!broken.ok && broken.failure.status === 502 && broken.failure.error === 'server_error');
+
+  answer(t, () => {
+    throw new TypeError('fetch failed');
+  });
+  assert.deepEqual(await call('/api/session'), {
+    ok: false,
+    failure: { status: 0, error: 'network', message: 'اتصال برقرار نشد' },
+  });
+});
