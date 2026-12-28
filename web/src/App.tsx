@@ -136,7 +136,16 @@ export function App() {
   }
   if (session.kind === 'in') {
     const page = route.name === 'setup' || route.name === 'join' ? { name: 'shop' as const } : route;
-    return <Shell route={page} info={session.info} welcome={session.welcome} epoch={() => epoch.current} onLoggedOut={leave} />;
+    return (
+      <Shell
+        route={page}
+        info={session.info}
+        welcome={session.welcome}
+        onWelcomeShown={() => setSession((old) => (old.kind === 'in' ? { ...old, welcome: null } : old))}
+        epoch={() => epoch.current}
+        onLoggedOut={leave}
+      />
+    );
   }
   if (route.name === 'setup') {
     return (

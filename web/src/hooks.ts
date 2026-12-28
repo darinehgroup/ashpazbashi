@@ -1,23 +1,57 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-/** A screen that would lose something is asked before the address leads away from it. */
-let guard: { hash: string; ask(target: string): void } | null = null;
+/**
+ * The entry of the history that is on screen. Every entry is numbered in history.state, so that a move
+ * can be taken back, and made again, without adding entries or losing any.
+ */
+let shown = { hash: location.hash, at: typeof history.state?.at === 'number' ? (history.state.at as number) : 0 };
+history.replaceState({ at: shown.at }, '');
 
-// Registered when the module loads, so it runs before the listeners below: they then see the old address again.
-window.addEventListener('hashchange', () => {
-  if (!guard || location.hash === guard.hash) return;
-  const target = location.hash || '#/';
-  history.pushState(null, '', guard.hash);
-  guard.ask(target);
+/** A screen that would lose something is asked before the address leads away from it. */
+type Ask = (leave: () => void) => void;
+let guard: Ask | null = null;
+/** How far a move went that has been taken back and is still to be asked about. */
+let takenBack: number | null = null;
+
+const hashListeners = new Set<() => void>();
+
+// popstate comes for every move: a link, the address bar, back and forward.
+window.addEventListener('popstate', () => {
+  const hash = location.hash;
+  let at: number;
+  if (typeof history.state?.at === 'number') at = history.state.at;
+  else {
+    // A new entry has no number yet. A link to the address on screen only replaces its entry.
+    at = hash === shown.hash ? shown.at : shown.at + 1;
+    history.replaceState({ at }, '');
+  }
+
+  if (guard && at !== shown.at && hash !== shown.hash) {
+    takenBack = at - shown.at;
+    history.go(-takenBack);
+    return;
+  }
+
+  shown = { hash, at };
+  for (const listener of hashListeners) listener();
+  // Ask only now, back on the guarded entry: from here the same move can be made again.
+  const move = takenBack;
+  takenBack = null;
+  if (move !== null) {
+    guard?.(() => {
+      guard = null;
+      history.go(move);
+    });
+  }
 });
 
-/** While active, a link or the back button only asks; leaveTo() then goes where it wanted to. */
-export function useLeaveGuard(active: boolean, ask: (target: string) => void) {
+/** While active, a link or the back button only asks; calling leave() then makes that move. */
+export function useLeaveGuard(active: boolean, ask: Ask) {
   const latest = useRef(ask);
   latest.current = ask;
   useEffect(() => {
     if (!active) return;
-    const mine = { hash: location.hash, ask: (target: string) => latest.current(target) };
+    const mine: Ask = (leave) => latest.current(leave);
     guard = mine;
     return () => {
       if (guard === mine) guard = null;
@@ -25,30 +59,23 @@ export function useLeaveGuard(active: boolean, ask: (target: string) => void) {
   }, [active]);
 }
 
-export function leaveTo(hash: string) {
-  guard = null;
-  replaceHash(hash);
-}
-
-const hashListeners = new Set<() => void>();
-
 function subscribeHash(listener: () => void) {
   hashListeners.add(listener);
-  window.addEventListener('hashchange', listener);
   return () => {
     hashListeners.delete(listener);
-    window.removeEventListener('hashchange', listener);
   };
 }
 
+/** The address as far as the screens are concerned: a move that is being asked about does not show. */
 export function useHash(): string {
-  return useSyncExternalStore(subscribeHash, () => location.hash);
+  return useSyncExternalStore(subscribeHash, () => shown.hash);
 }
 
-/** Changes the address without a new history entry; hashchange does not fire for this. */
+/** Changes the address without a new history entry; no event comes for this. */
 export function replaceHash(hash: string) {
   if (location.hash === hash) return;
-  history.replaceState(null, '', hash);
+  history.replaceState(history.state, '', hash);
+  shown = { ...shown, hash };
   for (const listener of hashListeners) listener();
 }
 

@@ -278,3 +278,131 @@ test('an ordinary member who leaves everywhere is told how to come back', async 
   assert.equal((await server.request('/api/session', { cookie: ali })).status, 401);
   assert.deepEqual(problems, []);
 });
+
+test('the welcome message shows once, also after a look at an invite link', async (t) => {
+  const { server, admin, open, problems } = await start(t);
+  const page = await open();
+  await page.goto(`${server.url}/#/join/${(await invite(server, admin)).code}`);
+  await page.getByLabel('نام شما').fill('علی');
+  await press(page, 'ورود به خانه');
+  await text(page, 'به خانه پیوستید.');
+
+  await page.evaluate(() => (location.hash = '#/join/AAAA-BBBB-CCCC'));
+  await title(page, 'شما با نام علی وارد هستید');
+  await press(page, 'رفتن به فهرست');
+  await title(page, 'خرید');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByText('به خانه پیوستید.').count(), 0);
+  assert.deepEqual(problems, []);
+});
+
+/** The members page, reached as a member does it, with a new link that is not copied. */
+async function uncopiedLink(t: TestContext, others: string[] = []) {
+  const context = await start(t);
+  for (const name of others) await join(context.server, context.admin, name);
+  const page = await context.open(context.admin);
+  await page.goto(context.server.url);
+  await page.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'اعضا و دعوت' }).click();
+  await press(page, 'ساختن پیوند دعوت');
+  await page.locator('.invite-card .link').waitFor();
+  return { ...context, page };
+}
+
+const dialogs = (page: Page) => page.locator('dialog[open]');
+const asksToClose = (page: Page) => page.getByRole('dialog', { name: 'پیوند را می‌بندید؟' });
+const address = (page: Page) => new URL(page.url()).hash;
+/** The back and forward buttons of the browser; the page may undo the move at once. */
+const back = (page: Page) => page.evaluate(() => history.back());
+const forward = (page: Page) => page.evaluate(() => history.forward());
+
+test('the back button never puts one question on top of another', async (t) => {
+  const { page, problems } = await uncopiedLink(t, ['علی']);
+
+  for (const [opener, question] of [
+    [page.getByRole('button', { name: /^لغو دعوت/ }).first(), 'این دعوت را لغو می‌کنید؟'],
+    [page.getByRole('button', { name: 'حذف علی از خانه' }), 'علی را از خانه حذف می‌کنید؟'],
+  ] as const) {
+    await opener.click();
+    await page.getByRole('dialog', { name: question }).waitFor();
+    await back(page);
+    // The question about leaving takes the place of the open one.
+    await asksToClose(page).waitFor();
+    assert.equal(await dialogs(page).count(), 1);
+    assert.equal(address(page), '#/more/members');
+    await press(page, 'برگشتن به پیوند');
+    await dialogs(page).waitFor({ state: 'detached' });
+    // The focus goes back to what opened the first question.
+    assert.ok(await opener.evaluate((element) => element === document.activeElement));
+  }
+
+  // While a request is on its way, back changes nothing.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/members/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await press(page, 'حذف علی از خانه');
+  await press(page, 'حذف از خانه');
+  await back(page);
+  await page.waitForTimeout(200);
+  assert.equal(await dialogs(page).count(), 1);
+  await page.getByRole('dialog', { name: 'علی را از خانه حذف می‌کنید؟' }).waitFor();
+  release();
+  await text(page, 'علی حذف شد');
+
+  // Back again, while the question about leaving is open, keeps that one question.
+  await back(page);
+  await asksToClose(page).waitFor();
+  await back(page);
+  await page.waitForTimeout(200);
+  assert.equal(await dialogs(page).count(), 1);
+  assert.equal(address(page), '#/more/members');
+  assert.deepEqual(problems, []);
+});
+
+test('leaving an uncopied link, or staying, leaves the history as it would be without the question', async (t) => {
+  const { page, problems } = await uncopiedLink(t);
+  const length = () => page.evaluate(() => history.length);
+  const before = await length();
+  const toHome = () => page.getByRole('navigation').getByRole('link', { name: 'خانه' }).click();
+
+  // Staying: back still leads to the page before this one.
+  await toHome();
+  await press(page, 'برگشتن به پیوند');
+  assert.equal(address(page), '#/more/members');
+  await back(page);
+  await asksToClose(page).getByRole('button', { name: 'بستن پیوند' }).click();
+  await title(page, 'بیشتر');
+  assert.equal(address(page), '#/more');
+  await forward(page);
+  await title(page, 'اعضا و دعوت');
+
+  // Leaving by a link: one new entry, and one press of back returns.
+  await press(page, 'ساختن پیوند دعوت');
+  await page.locator('.invite-card .link').waitFor();
+  await toHome();
+  await asksToClose(page).getByRole('button', { name: 'بستن پیوند' }).click();
+  await title(page, 'خانه');
+  assert.equal(await length(), before + 1);
+  await back(page);
+  await title(page, 'اعضا و دعوت');
+  await back(page);
+  await title(page, 'بیشتر');
+  assert.deepEqual(problems, []);
+});
+
+test('a code page whose members cannot be loaded offers to try again', async (t) => {
+  const { server, admin, open, problems } = await start(t);
+  await join(server, admin, 'علی');
+  const page = await open(admin);
+  await page.route('**/api/state', (route) => route.abort());
+  await page.goto(`${server.url}/#/more/members/2`);
+  await text(page, 'اعضای خانه دریافت نشدند.');
+  await page.unroute('**/api/state');
+  await press(page, 'تلاش دوباره');
+  await title(page, 'کد ورود برای علی');
+  await page.getByRole('button', { name: 'گرفتن کد ورود برای علی' }).waitFor();
+  assert.deepEqual(problems, []);
+});

@@ -12,7 +12,7 @@ import { Notice } from '../components/Notice.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
 import { Dots } from '../components/Waiting.tsx';
 import { createdLabel, dayLabel, leftLabel, timeLabel } from '../format.ts';
-import { leaveTo, useLeaveGuard } from '../hooks.ts';
+import { useLeaveGuard } from '../hooks.ts';
 import { memberCodePath } from '../route.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -66,8 +66,10 @@ export function Members(props: Props) {
   return <Managed {...props} state={state} members={members} />;
 }
 
-type Removal = { member: Member; busy: boolean; error: string; uncertain: boolean };
-type Revocation = { invite: Invite; busy: boolean; error: string };
+type Removal = { kind: 'remove'; member: Member; busy: boolean; error: string; uncertain: boolean };
+type Revocation = { kind: 'revoke'; invite: Invite; busy: boolean; error: string };
+/** There is one dialog at most: another question takes the place of the open one. */
+type Question = Removal | Revocation | { kind: 'leave'; leave: (() => void) | null };
 
 /** The page as the admin has it. */
 function Managed(props: Props & { state: State; members: Member[] }) {
@@ -79,18 +81,20 @@ function Managed(props: Props & { state: State; members: Member[] }) {
   const [spent, setSpent] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [leaving, setLeaving] = useState<{ target: string | null } | null>(null);
-  const [removal, setRemoval] = useState<Removal | null>(null);
-  const [revocation, setRevocation] = useState<Revocation | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
   /** Where the focus goes once the screen shows the result. */
   const [focusOn, setFocusOn] = useState<{ selector: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const sending = useRef(false);
 
-  function askToLeave(target: string | null) {
-    opener.current = document.activeElement as HTMLElement;
-    setLeaving({ target });
+  /** "leave" makes the move that was held back; the card's own button has none to make. */
+  function askToLeave(leave: (() => void) | null) {
+    // A request that is on its way gets its answer first.
+    if (sending.current) return;
+    // Taking the place of another question, the focus still goes back to what opened that one.
+    if (!question) opener.current = document.activeElement as HTMLElement;
+    setQuestion({ kind: 'leave', leave });
   }
 
   useLeaveGuard(link !== null && !spent, askToLeave);
@@ -120,21 +124,21 @@ function Managed(props: Props & { state: State; members: Member[] }) {
 
   function dropLink() {
     setLink(null);
-    setLeaving(null);
+    setQuestion(null);
     setFocusOn({ selector: '.invite-create' });
   }
 
   async function revoke() {
-    if (!revocation || sending.current) return;
-    const { invite } = revocation;
+    if (question?.kind !== 'revoke' || sending.current) return;
+    const { invite } = question;
     sending.current = true;
-    setRevocation({ invite, busy: true, error: '' });
+    setQuestion({ ...question, busy: true, error: '' });
     const result = await call(`/api/invites/${invite.id}`, {}, 'DELETE');
     sending.current = false;
     if (!result.ok && result.failure.error !== 'invite_not_found') {
       const { status, message } = result.failure;
       const error = status === 0 || status >= 500 ? 'دعوت لغو نشد. دوباره امتحان کنید.' : message;
-      return setRevocation({ invite, busy: false, error });
+      return setQuestion({ ...question, busy: false, error });
     }
     // Used, cancelled or over in the meantime: it is gone either way, and someone may have joined with it.
     if (!result.ok) {
@@ -145,17 +149,17 @@ function Managed(props: Props & { state: State; members: Member[] }) {
     const next = rows[rows.findIndex((other) => other.id === invite.id) + 1];
     invites.drop(invite.id);
     if (link?.id === invite.id) setLink(null);
-    setRevocation(null);
+    setQuestion(null);
     setFocusOn({ selector: next ? `[data-revoke="${next.id}"]` : '#invites-title' });
     void invites.load();
   }
 
   async function remove() {
-    if (!removal || sending.current) return;
-    const { member } = removal;
+    if (question?.kind !== 'remove' || sending.current) return;
+    const { member } = question;
     const name = <bdi dir="auto">{member.name}</bdi>;
     sending.current = true;
-    setRemoval({ ...removal, busy: true, error: '' });
+    setQuestion({ ...question, busy: true, error: '' });
     const result = await call(`/api/members/${member.id}`, {}, 'DELETE');
     sending.current = false;
     // After an answer that never came, "no such member" means that the first try did it.
@@ -164,15 +168,15 @@ function Managed(props: Props & { state: State; members: Member[] }) {
       const { status, message } = result.failure;
       const uncertain = status === 0 || status >= 500;
       const error = uncertain ? `حذف ${member.name} تأیید نشد. اتصال اینترنت را بررسی کنید.` : message;
-      return setRemoval({ member, busy: false, error, uncertain });
+      return setQuestion({ ...question, busy: false, error, uncertain });
     }
     onToast({
       text:
-        gone && !removal.uncertain ? <>{name} دیگر عضو این خانه نیست.</> : <>{name} حذف شد</>,
+        gone && !question.uncertain ? <>{name} دیگر عضو این خانه نیست.</> : <>{name} حذف شد</>,
     });
     const next = members[members.findIndex((other) => other.id === member.id) + 1];
     onRemoved(member.id);
-    setRemoval(null);
+    setQuestion(null);
     setFocusOn({ selector: next ? `[data-code="${next.id}"]` : '#members-title' });
     onReload();
   }
@@ -212,7 +216,7 @@ function Managed(props: Props & { state: State; members: Member[] }) {
         from={from}
         onRemove={(member, button) => {
           opener.current = button;
-          setRemoval({ member, busy: false, error: '', uncertain: false });
+          setQuestion({ kind: 'remove', member, busy: false, error: '', uncertain: false });
         }}
       />
 
@@ -222,11 +226,11 @@ function Managed(props: Props & { state: State; members: Member[] }) {
         timeZone={timezone}
         onRevoke={(invite, button) => {
           opener.current = button;
-          setRevocation({ invite, busy: false, error: '' });
+          setQuestion({ kind: 'revoke', invite, busy: false, error: '' });
         }}
       />
 
-      {leaving && (
+      {question?.kind === 'leave' && (
         <ConfirmDialog
           title="پیوند را می‌بندید؟"
           text="بعد از بستن، دیگر نمی‌توانید این پیوند را ببینید. دعوت تا پایان مهلتش معتبر می‌ماند."
@@ -237,53 +241,52 @@ function Managed(props: Props & { state: State; members: Member[] }) {
           busy={false}
           error=""
           opener={opener}
-          onSafe={() => setLeaving(null)}
+          onSafe={() => setQuestion(null)}
           onConfirm={() => {
-            const { target } = leaving;
             dropLink();
-            if (target) leaveTo(target);
+            question.leave?.();
           }}
         />
       )}
-      {revocation && (
+      {question?.kind === 'revoke' && (
         <ConfirmDialog
           title="این دعوت را لغو می‌کنید؟"
           text="با این پیوند دیگر کسی نمی‌تواند به خانه بپیوندد."
-          detail={`ساخته‌شده در ${dayLabel(revocation.invite.createdAt, timezone).replace(/ \S+$/, '')}، ساعت ${timeLabel(revocation.invite.createdAt, timezone)}`}
+          detail={`ساخته‌شده در ${dayLabel(question.invite.createdAt, timezone).replace(/ \S+$/, '')}، ساعت ${timeLabel(question.invite.createdAt, timezone)}`}
           safeLabel="نگه داشتن دعوت"
-          confirmLabel={revocation.error ? 'تلاش دوباره' : 'لغو دعوت'}
+          confirmLabel={question.error ? 'تلاش دوباره' : 'لغو دعوت'}
           busyLabel="در حال لغو…"
-          busy={revocation.busy}
-          error={revocation.error}
+          busy={question.busy}
+          error={question.error}
           opener={opener}
-          onSafe={() => setRevocation(null)}
+          onSafe={() => setQuestion(null)}
           onConfirm={revoke}
         />
       )}
-      {removal && (
+      {question?.kind === 'remove' && (
         <ConfirmDialog
           title={
             <>
-              <bdi dir="auto">{removal.member.name}</bdi> را از خانه حذف می‌کنید؟
+              <bdi dir="auto">{question.member.name}</bdi> را از خانه حذف می‌کنید؟
             </>
           }
           text={
             <>
-              <bdi dir="auto">{removal.member.name}</bdi> دیگر فهرست را نمی‌بیند و از همه‌ی دستگاه‌هایش خارج می‌شود. نامش
+              <bdi dir="auto">{question.member.name}</bdi> دیگر فهرست را نمی‌بیند و از همه‌ی دستگاه‌هایش خارج می‌شود. نامش
               در تاریخچه می‌ماند.
             </>
           }
           safeLabel={
             <>
-              نگه داشتن <bdi dir="auto">{removal.member.name}</bdi>
+              نگه داشتن <bdi dir="auto">{question.member.name}</bdi>
             </>
           }
-          confirmLabel={removal.error ? 'تلاش دوباره' : 'حذف از خانه'}
+          confirmLabel={question.error ? 'تلاش دوباره' : 'حذف از خانه'}
           busyLabel="در حال حذف…"
-          busy={removal.busy}
-          error={removal.error}
+          busy={question.busy}
+          error={question.error}
           opener={opener}
-          onSafe={() => setRemoval(null)}
+          onSafe={() => setQuestion(null)}
           onConfirm={remove}
         />
       )}

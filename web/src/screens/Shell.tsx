@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionInfo } from '../../../core/api.ts';
 import { useActions } from '../actions.tsx';
+import { Button } from '../components/Button.tsx';
 import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { Toast } from '../components/Toast.tsx';
@@ -36,12 +37,14 @@ type Props = {
   route: Exclude<Route, { name: 'setup' | 'join' }>;
   info: SessionInfo;
   welcome: Welcome | null;
+  /** The welcome is said once: a later visit to these screens must not say it again. */
+  onWelcomeShown(): void;
   /** Changes when the member signs out. */
   epoch(): number;
   onLoggedOut(farewell: Farewell): void;
 };
 
-export function Shell({ route, info, welcome, epoch, onLoggedOut }: Props) {
+export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut }: Props) {
   const [store] = useState(() => {
     const mine = epoch();
     return createStore(Date.now, () => epoch() === mine);
@@ -71,7 +74,9 @@ export function Shell({ route, info, welcome, epoch, onLoggedOut }: Props) {
   }, [notForThem]);
 
   useEffect(() => {
-    if (welcome) actions.setToast({ text: WELCOMES[welcome] });
+    if (!welcome) return;
+    actions.setToast({ text: WELCOMES[welcome] });
+    onWelcomeShown();
   }, []);
 
   // At the start, and on every return to the app: others may have changed things meanwhile.
@@ -196,9 +201,19 @@ export function Shell({ route, info, welcome, epoch, onLoggedOut }: Props) {
           {page === 'member-code' && !notForThem && codeFor && (
             <DeviceCodePage key={codeFor.id} owner={codeFor} now={store.now} onReload={retry} />
           )}
-          {page === 'member-code' && !codeFor && (
+          {page === 'member-code' && !codeFor && !state && loadError && (
+            <div className="device">
+              <div className="stack">
+                <Notice tone="problem">اعضای خانه دریافت نشدند.</Notice>
+                <Button variant="secondary" onClick={retry}>
+                  تلاش دوباره
+                </Button>
+              </div>
+            </div>
+          )}
+          {page === 'member-code' && !codeFor && (state || !loadError) && (
             <p className="device waiting" role="status">
-              {state ? 'این عضو دیگر در خانه نیست.' : loadError ? 'اعضای خانه دریافت نشدند.' : 'در حال دریافت اعضای خانه…'}
+              {state ? 'این عضو دیگر در خانه نیست.' : 'در حال دریافت اعضای خانه…'}
             </p>
           )}
         </main>
