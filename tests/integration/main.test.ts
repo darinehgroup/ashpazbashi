@@ -113,8 +113,9 @@ test('server.pid names the running server, and a killed one does not count as ru
 
   const first = await start();
   // One that cannot start, because the port is taken, leaves the file of the running one alone.
-  const { child: second } = run(t, env);
-  assert.notEqual((await once(second, 'exit'))[0], 0);
+  const { child: second, output } = run(t, env);
+  assert.equal((await once(second, 'close'))[0], 1);
+  assert.ok(output.stderr.startsWith(`درگاه ${port} دست برنامه‌ی دیگری است.`), output.stderr);
   assert.equal(isServerRunning(dataDir), true);
   await stop(first, 'SIGTERM');
   assert.equal(existsSync(pidFile), false);

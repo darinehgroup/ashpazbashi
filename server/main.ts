@@ -24,7 +24,14 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 
-await app.listen({ port: config.port, host: config.host });
+try {
+  await app.listen({ port: config.port, host: config.host });
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+  console.error(`درگاه ${config.port} دست برنامه‌ی دیگری است. با PORT درگاه دیگری بدهید؛ مثل: PORT=3100 npm start`);
+  await app.close();
+  process.exit(1);
+}
 // Not earlier: a start that fails because the port is taken must not claim the place of the running server.
 writePid(config.dataDir);
 console.log(`سبد خانه روی ${baseUrl(config)} آماده است`);

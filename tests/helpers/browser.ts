@@ -86,7 +86,8 @@ async function passTheHoldInNewContexts(t: TestContext, browser: Browser) {
 
 /**
  * Helium has uBlock Origin built in. A tab that sends a request before its filters are loaded
- * is reloaded later, in the middle of a test, so wait until it is ready.
+ * is reloaded later, in the middle of a test, so wait until it is ready: a few seconds on a quiet machine,
+ * more than twenty when other programs keep it busy.
  */
 async function waitForContentBlocker(browser: Browser, patience: number) {
   const cdp = await browser.newBrowserCDPSession();
@@ -102,7 +103,7 @@ async function waitForContentBlocker(browser: Browser, patience: number) {
     const evaluate = await evaluator(cdp, target);
     const ready = `typeof vAPI === 'object' && vAPI.net?.suspendableListener !== undefined`;
     while (!(await evaluate(ready))) {
-      if (Date.now() - start > 20_000) throw new Error('The content blocker of the browser did not become ready.');
+      if (Date.now() - start > 90_000) throw new Error('The content blocker of the browser did not become ready.');
       await sleep(100);
     }
   }
