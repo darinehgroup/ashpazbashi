@@ -5,7 +5,7 @@ import { BasketIcon, CheckIcon, SearchIcon } from './icons.tsx';
 export function NeedState({ status, listed }: { status: NeedStatus; listed: boolean }) {
   if (status === 'have') {
     return (
-      <span className="fact fact-good">
+      <span className="badge badge-have">
         <CheckIcon />
         داریم
       </span>
@@ -13,19 +13,19 @@ export function NeedState({ status, listed }: { status: NeedStatus; listed: bool
   }
   if (listed) {
     return (
-      <span className="fact fact-pen">
+      <span className="badge badge-saffron">
         <BasketIcon />
         در فهرست خرید
       </span>
     );
   }
   return status === 'buy' ? (
-    <span className="fact fact-out">
+    <span className="badge badge-missing">
       <BasketIcon />
       نداریم
     </span>
   ) : (
-    <span className="fact">
+    <span className="badge badge-low">
       <SearchIcon />
       نگاه کنید
     </span>

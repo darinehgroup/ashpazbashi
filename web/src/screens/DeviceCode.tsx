@@ -8,7 +8,7 @@ import { ClockIcon, CopyIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { countdownLabel } from '../format.ts';
 import { useCut, useFocusOnMount, useWait } from '../hooks.ts';
-import { MEMBERS_PATH, TAB_PATHS } from '../route.ts';
+import { MEMBERS_PATH, MORE_PATH } from '../route.ts';
 import { useCodeStatus } from '../useCodeStatus.ts';
 
 const CODE_MS = 10 * 60 * 1000;
@@ -197,8 +197,8 @@ function CodeCard({ shown, owner, notices, busy, inactive, offline, onNew, onUse
           title={owner ? <>دستگاه تازه‌ی {name} وصل شد.</> : 'دستگاه دیگر وصل شد.'}
           text={owner ? undefined : 'حالا می‌توانید با همین حساب از هر دو دستگاه استفاده کنید.'}
           action={
-            <a className="button button-secondary button-wide" href={owner ? MEMBERS_PATH : TAB_PATHS.more}>
-              {owner ? 'بازگشت به اعضا و دعوت' : 'بازگشت به بیشتر'}
+            <a className="button button-secondary button-wide" href={owner ? MEMBERS_PATH : MORE_PATH}>
+              {owner ? 'بازگشت به اعضا و دعوت' : 'بازگشت به خانه‌ی ما'}
             </a>
           }
         />

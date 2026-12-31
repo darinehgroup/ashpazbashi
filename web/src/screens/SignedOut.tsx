@@ -5,7 +5,6 @@ import { DeviceCodeForm } from '../components/DeviceCodeForm.tsx';
 import { Gate } from '../components/Gate.tsx';
 import { WarningIcon } from '../components/icons.tsx';
 import { LostNotice } from '../components/RejectedNotice.tsx';
-import { GroceryBag, InviteHouse } from '../components/illustrations.tsx';
 import { Dots } from '../components/Waiting.tsx';
 import { useFocusOnMount, useTitle } from '../hooks.ts';
 
@@ -49,7 +48,7 @@ export function SignedOut({ home, farewell, ended, lost, onCloseLost, onRetry, o
   }[home];
 
   return (
-    <Gate art={home === 'none' ? <GroceryBag /> : <InviteHouse />} invitation={home !== 'none'}>
+    <Gate mood={home === 'unknown' ? 'oops' : home === 'checking' ? 'thinking' : 'happy'}>
       <div className="intro">
         <div role="status">{goodbye && <p className="farewell">{goodbye}</p>}</div>
         {ended && home !== 'none' && (

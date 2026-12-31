@@ -5,7 +5,8 @@ import { isQuiet } from '../../../core/quiet.ts';
 import { NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
-import { BellIcon, BrandMark, CheckIcon, MoonIcon, WarningIcon } from '../components/icons.tsx';
+import { AppIcon } from '../components/brand.tsx';
+import { BellIcon, CheckIcon, MoonIcon, WarningIcon } from '../components/icons.tsx';
 import { NewsPart } from '../components/NewsPart.tsx';
 import { COST, NOT_SET_UP, SmsPart } from '../components/SmsPart.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
@@ -458,7 +459,7 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
                       <figure className="news-sample" aria-label="نمونه‌ی خبر">
                         <figcaption className="news-small">خبرها این شکلی می‌آیند:</figcaption>
                         <div className="news-example">
-                          <BrandMark />
+                          <AppIcon />
                           <div>
                             <p>
                               <b>آشپزباشی · علی</b>

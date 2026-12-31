@@ -8,6 +8,7 @@ import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call, type Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { AmountField, DateField, PlaceIcon, PlaceSelect, readNumber, writeNumber } from '../components/fields.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
 import { BasketIcon, PlusIcon, WarningIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
@@ -39,7 +40,7 @@ export function ItemPage({ item, loading, loadError, today, actions, onRetry, on
 
   if (!item) {
     return (
-      <div className="paper kitchen">
+      <div className="page">
         {loading && !loadError && <Placeholder text="در حال دریافت…" shape="home" />}
         {loading && loadError && <LoadFailed title="اقلام خانه بار نشدند" failure={loadError} onRetry={onRetry} />}
         {!loading && (
@@ -77,8 +78,9 @@ export function ItemPage({ item, loading, loadError, today, actions, onRetry, on
   }
 
   return (
-    <div className="paper kitchen">
-      <section className="part">
+    <div className="page">
+      <section className="item-head">
+        <FoodMark name={name} />
         <p className="item-facts">
           <StatusBadge status={item.stock} />
           {item.wanted && (

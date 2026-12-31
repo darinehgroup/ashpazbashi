@@ -18,6 +18,7 @@ import { createSmsIrSender } from '../../server/senders/smsir.ts';
 import { createWebPushSender } from '../../server/senders/webpush.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { startTestServer, tempDir } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const WINDOW_MS = 4000;
 const TIMING = { smsWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [500, 1000] };
@@ -125,16 +126,13 @@ const codeField = (page: Page) => page.getByRole('textbox', { name: 'کد تأی
 const smsSwitch = (page: Page) => page.getByRole('switch', { name: 'پیامک' });
 const quietSwitch = (page: Page) => page.getByRole('switch', { name: 'ساعت سکوت' });
 const shopRow = (page: Page, name: string) =>
-  page.locator('li.item').filter({ has: page.locator('h3 > bdi', { hasText: new RegExp(`^${name}$`) }) });
+  page.locator('li.item').filter({ has: page.locator('h3 > bdi, h4 > bdi', { hasText: new RegExp(`^${name}$`) }) });
 
-async function openTab(page: Page, name: string) {
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-  await heading(page, name).waitFor();
-}
+const openTab = openPage;
 
 /** Opens a page under "more". */
 async function openMore(page: Page, name: string) {
-  await openTab(page, 'بیشتر');
+  await openTab(page, 'خانه‌ی ما');
   await page.getByRole('main').getByRole('link', { name: new RegExp(`^${name}`) }).click();
   await heading(page, name).waitFor();
 }
@@ -163,7 +161,8 @@ async function setUpHome(page: Page, setupLink: string) {
   await page.getByLabel('نام خانه').fill('خانه‌ی ما');
   await page.getByLabel('نام شما').fill('مریم');
   await button(page, 'ساختن خانه').click();
-  await heading(page, 'خرید').waitFor();
+  await heading(page, 'امروز').waitFor();
+  await openPage(page, 'خرید');
 }
 
 /** Maryam makes the home and invites Ali; both are then on the shopping list. */
@@ -181,7 +180,8 @@ async function twoMembers(t: TestContext, { url, setupLink }: { url: string; set
   await b.goto(`${url}/${new URL(invite).hash}`);
   await b.getByLabel('نام شما').fill('علی');
   await button(b, 'ورود به خانه').click();
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'امروز').waitFor();
+  await openPage(b, 'خرید');
   return { a, b, problems };
 }
 
@@ -439,7 +439,7 @@ test('step 6, exit, 12: without the variables of sms.ir SMS is off, and all the 
   await shopRow(a, 'شیر').waitFor();
   await button(a, 'خریدم، شیر').click();
   await shopRow(b, 'شیر').waitFor({ state: 'detached' });
-  await openTab(b, 'خانه');
+  await openTab(b, 'آشپزخانه');
   await b.getByRole('group', { name: 'وضعیت شیر در خانه' }).getByRole('button', { name: 'تمام شد' }).click();
   await shopRow(a, 'شیر').waitFor();
   await openMore(b, 'تاریخچه');

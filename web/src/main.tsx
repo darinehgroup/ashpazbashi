@@ -1,6 +1,8 @@
 import '@fontsource-variable/vazirmatn/index.css';
-import './styles.css';
-import './kitchen.css';
+import '@fontsource/lalezar/arabic-400.css';
+import './css/index.css';
+// First, so that nothing is drawn in the wrong colors.
+import './theme.ts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

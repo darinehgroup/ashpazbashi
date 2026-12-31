@@ -45,7 +45,7 @@ async function open(t: TestContext) {
     (await op({ type: 'add', name, quantity: '', note: '', tracked: true }, mine)).item!;
 
   const toast = page.locator('.toast');
-  const row = (itemName: string) => page.locator('li.item', { has: page.locator('h3', { hasText: itemName }) });
+  const row = (itemName: string) => page.locator('li.item', { has: page.locator('h4', { hasText: itemName }) });
   const buy = (itemName: string) => page.getByRole('button', { name: `خریدم، ${itemName}` });
   const comeBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   /** A stream that never answers: the page keeps its list until it asks by itself. Call before goto. */
@@ -95,7 +95,7 @@ test('a change of stock that cannot be sent is taken back, and trying again send
 test('a purchase and an addition that get no answer wait, and are sent later with the same opId', async (t) => {
   const { server, page, add, row, buy, comeBack, purchases, url } = await open(t);
   await add('شیر');
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await buy('شیر').waitFor();
   const sent: string[] = [];
   page.on('request', (request) => request.url().endsWith('/api/ops') && sent.push(request.postData()!));
@@ -140,7 +140,7 @@ test('what another member did first is told', async (t) => {
   const milk = await add('شیر');
   const bread = await add('نان');
   await noLive();
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await buy('شیر').waitFor();
   // Both happen while the page still shows the old list.
   await op({ type: 'buy', itemId: milk.id, wantId: milk.wantId! });
@@ -180,13 +180,15 @@ test('an undo the server refuses shows why, and changes nothing', async (t) => {
   await page.locator('.home-item [aria-pressed="true"]', { hasText: 'رو به اتمام' }).waitFor();
 
   // More than a day after the purchase.
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await buy('شیر').waitFor();
   const refreshed = page.waitForResponse('**/api/state');
   await buy('شیر').click();
   await (await refreshed).finished();
   await page.locator('li.recent-item').waitFor();
   clock.time += DAY + 1000;
+  // The message of the buy lies over the row for a few seconds.
+  await toast.waitFor({ state: 'detached', timeout: 15_000 });
   await page.getByRole('button', { name: 'خرید شیر را برگردان' }).click();
   await toast.getByText('بیش از ۲۴ ساعت از این خرید گذشته است').waitFor();
   await page.locator('li.recent-item').waitFor({ state: 'detached' });
@@ -208,7 +210,7 @@ test('coming back to the app shows what others changed; a failed load can be tri
     });
   }
   await page.route('**/api/state', (route) => route.abort());
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await page.getByRole('alert').getByText('فهرست بار نشد').waitFor();
   assert.equal(await page.locator('.starters').count(), 0, 'no starters while the list is unknown');
   await onlyAfterTap();
@@ -274,7 +276,7 @@ test('the message of a change at home lasts six seconds, and longer while its un
 test('the row menu and «از خانه بردار» work with the keyboard', async (t) => {
   const { page, add, toast, url } = await open(t);
   await add('شیر');
-  await add('نان');
+  await add('ماست');
   await page.goto(`${url}/#/home`);
   const toggle = page.getByRole('button', { name: 'گزینه‌های شیر' });
   const action = page.getByRole('button', { name: 'شیر را از خانه بردار' });
@@ -335,7 +337,7 @@ test('undoing a buy on its way leaves the purchase another member made first', a
   const { page, op, add, toast, row, buy, holdOps, noLive, purchases, url } = await open(t);
   const milk = await add('شیر');
   await noLive();
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await buy('شیر').waitFor();
   await op({ type: 'buy', itemId: milk.id, wantId: milk.wantId! });
   const { sent, release } = await holdOps();
@@ -354,7 +356,7 @@ test('undoing a buy on its way leaves the purchase another member made first', a
 test('a buy that waits offers no undo until the server has it', async (t) => {
   const { page, add, toast, row, buy, comeBack, holdOps, purchases, url } = await open(t);
   await add('شیر');
-  await page.goto(url);
+  await page.goto(`${url}/#/shop`);
   await page.route('**/api/ops', (route) => route.abort());
   await buy('شیر').click();
   const undo = page.getByRole('button', { name: 'خرید شیر را برگردان' });
@@ -367,6 +369,9 @@ test('a buy that waits offers no undo until the server has it', async (t) => {
   // On its way again, it is still waiting.
   assert.equal(await undo.count(), 0);
   release();
+  await undo.waitFor();
+  // The message of the buy lies over the row for a few seconds.
+  await toast.waitFor({ state: 'detached', timeout: 15_000 });
   await undo.click();
   await toast.getByText('خرید شیر برگردانده شد').waitFor();
   await row('شیر').waitFor();
@@ -379,7 +384,7 @@ test('the row menus stay inside the window, also where a long title wraps', asyn
   await add('شیر');
   await add('دستمال کاغذی آشپزخانه‌ی سه‌لایه');
   const outside: string[] = [];
-  for (const [hash, list] of [['#/', 'li.item'], ['#/home', 'li.home-item']] as const) {
+  for (const [hash, list] of [['#/shop', 'li.item'], ['#/home', 'li.home-item']] as const) {
     await page.goto(`${url}/${hash}`);
     await page.locator(list).first().waitFor();
     for (const fontSize of ['16px', '24px', '32px']) {

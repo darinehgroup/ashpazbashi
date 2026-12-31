@@ -10,6 +10,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
 import type { PushMessage, SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { addMember, newSubscription, openSql, startTestServer, type TestServer } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const WINDOW_MS = 2500;
 const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [500, 1000], outageDelaysMs: [] };
@@ -69,7 +70,7 @@ const focused = (page: Page) =>
   page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent);
 
 async function openNews(page: Page) {
-  await page.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
+  await openPage(page, 'خانه‌ی ما');
   await page.getByRole('main').getByRole('link', { name: /^خبرها/ }).click();
   await heading(page, 'خبرها').waitFor();
 }
@@ -113,8 +114,9 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
-  await heading(a, 'خرید').waitFor();
-  await a.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
+  await heading(a, 'امروز').waitFor();
+  await openPage(a, 'خرید');
+  await openPage(a, 'خانه‌ی ما');
   await a.getByRole('main').getByRole('link', { name: 'اعضا و دعوت' }).click();
   await a.getByRole('button', { name: 'ساختن پیوند دعوت' }).click();
   const invite = (await a.locator('.invite-card .link').textContent())!;
@@ -123,12 +125,13 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await b.goto(`${server.url}/${new URL(invite).hash}`);
   await b.getByLabel('نام شما').fill('علی');
   await b.getByRole('button', { name: 'ورود به خانه' }).click();
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'امروز').waitFor();
+  await openPage(b, 'خرید');
   await a.goto(`${server.url}/#/`);
 
   // 1: off at first, and nothing asks for the permission before the tap.
-  await a.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
-  await a.getByRole('link', { name: 'خبرها، خاموش' }).click();
+  await openPage(a, 'خانه‌ی ما');
+  await a.getByRole('link', { name: 'خبرهای آشپزخانه، خاموش' }).click();
   await heading(a, 'خبرها').waitFor();
   assert.equal(await focused(a), 'خبرها');
   await a.getByRole('figure', { name: 'نمونه‌ی خبر' }).waitFor();
@@ -161,8 +164,8 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   server.push.failNext(3);
   await add(b, 'قند');
   await until('three attempts', () => server.push.attempts.length === 4);
-  await a.getByRole('link', { name: 'بازگشت به بیشتر' }).click();
-  await a.getByRole('link', { name: 'خبرها، آخرین خبر فرستاده نشد' }).waitFor();
+  await a.getByRole('link', { name: 'بازگشت به خانه‌ی ما' }).click();
+  await a.getByRole('link', { name: 'خبرهای آشپزخانه، آخرین خبر فرستاده نشد' }).waitFor();
   assert.equal(await a.evaluate(() => document.activeElement?.getAttribute('data-row')), 'notifications');
   await openNews(a);
   await warning(a).waitFor();
@@ -173,7 +176,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await openNews(b);
   await turnOn(b).waitFor();
   assert.equal(await warning(b).count(), 0);
-  await b.getByRole('navigation').getByRole('link', { name: 'خرید' }).click();
+  await openPage(b, 'خرید');
 
   // 9: a test, and both answers to "did it arrive?".
   await testButton(a).click();
@@ -217,7 +220,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
       return (await registration.getNotifications()).map(({ title, body, dir, lang }) => ({ title, body, dir, lang }));
     });
   };
-  await push(JSON.stringify({ title: 'آشپزباشی', body: 'لازم: شیر', tag: 'sabad-news', url: '/' }));
+  await push(JSON.stringify({ title: 'آشپزباشی', body: 'لازم: شیر', tag: 'sabad-news', url: '/#/shop' }));
   assert.deepEqual(await notifications(), [{ title: 'آشپزباشی', body: 'لازم: شیر', dir: 'rtl', lang: 'fa' }]);
   await push('not json');
   const bodies = (await notifications()).map((one) => one.body);
@@ -238,8 +241,8 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
       // An event made by hand cannot be waited for; what the handler does has started by then.
     }
   });
-  await heading(a, 'خرید').waitFor();
-  await until('the focus on the title', async () => (await focused(a)) === 'خرید');
+  await heading(a, 'فهرست خرید').waitFor();
+  await until('the focus on the title', async () => (await focused(a)) === 'فهرست خرید');
 
   // 6: within the quiet hours nothing is sent; turning them off lets the same news through.
   await openNews(a);
@@ -385,7 +388,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   assert.equal(subscriptions('مریم'), 1);
 
   // Signing out takes the device off, on the server and in the browser.
-  await a.getByRole('link', { name: 'بازگشت به بیشتر' }).click();
+  await a.getByRole('link', { name: 'بازگشت به خانه‌ی ما' }).click();
   await a.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await a.getByRole('button', { name: 'خارج می‌شوم' }).click();
   await until('signed out', async () => (await a.getByRole('navigation').count()) === 0);

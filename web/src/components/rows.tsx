@@ -3,9 +3,13 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { type Actions, NEEDS_NET as NOT_NOW } from '../actions.tsx';
 import type { Failure } from '../api.ts';
 import { Button } from './Button.tsx';
-import { HourglassIcon, MoreIcon, WarningIcon } from './icons.tsx';
+import { Bashi } from './brand.tsx';
+import { HourglassIcon, MenuDotsIcon } from './icons.tsx';
 
 /** The small menu of a row, with its one action. */
+/** The room a menu leaves at the side of the screen. */
+const EDGE = 4;
+
 export function RowMenu({
   name,
   label,
@@ -20,6 +24,7 @@ export function RowMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
+  const [shift, setShift] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -33,12 +38,18 @@ export function RowMenu({
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
 
-  // Near the end of the screen it opens upwards.
+  // Near the end of the screen it opens upwards, and it is moved in from the side it would stick out of.
   useLayoutEffect(() => {
-    if (!open) return setUp(false);
+    if (!open) {
+      setUp(false);
+      return setShift(0);
+    }
     const tabs = document.querySelector('.tabs');
-    const bottomBar = tabs && tabs.clientWidth > window.innerWidth / 2 ? tabs.clientHeight : 0;
-    setUp(panel.current!.getBoundingClientRect().bottom > window.innerHeight - bottomBar);
+    // It floats a little above the end of the screen.
+    const bottomBar = tabs && tabs.clientWidth > window.innerWidth / 2 ? window.innerHeight - tabs.getBoundingClientRect().top : 0;
+    const { left, right, bottom } = panel.current!.getBoundingClientRect();
+    setUp(bottom > window.innerHeight - bottomBar);
+    setShift(Math.min(0, document.documentElement.clientWidth - EDGE - right) || Math.max(0, EDGE - left));
   }, [open]);
 
   function onKeyDown(event: KeyboardEvent) {
@@ -64,11 +75,10 @@ export function RowMenu({
         aria-label={`گزینه‌های ${name}`}
         onClick={() => setOpen(!open)}
       >
-        <MoreIcon />
-        <span>گزینه‌ها</span>
+        <MenuDotsIcon />
       </button>
       {open && (
-        <div className={`row-menu-panel${up ? ' row-menu-up' : ''}`} ref={panel}>
+        <div className={`row-menu-panel${up ? ' row-menu-up' : ''}`} ref={panel} style={{ translate: `${shift}px` }}>
           <button
             type="button"
             aria-label={off ? `${label}، ${name}، ${NOT_NOW}` : `${name} را ${label}`}
@@ -125,9 +135,10 @@ export function useFlash<T extends HTMLElement>(actions: Actions, key: string) {
 }
 
 /** Stand-ins while the first answer is on its way. */
-export function Placeholder({ text, shape }: { text: string; shape: 'shop' | 'home' | 'history' }) {
+export function Placeholder({ text, shape }: { text: string; shape: 'shop' | 'home' | 'history' | 'dish' }) {
   return (
     <div className="placeholder">
+      <Bashi mood="thinking" />
       <p role="status">{text}</p>
       <div aria-hidden="true">
         {[0, 1, 2, 3].map((row) => (
@@ -145,9 +156,9 @@ export function Placeholder({ text, shape }: { text: string; shape: 'shop' | 'ho
 export function LoadFailed({ title, failure, onRetry }: { title: string; failure: Failure; onRetry(): void }) {
   return (
     <div className="load-failed" role="alert">
-      <WarningIcon />
+      <Bashi mood="oops" />
       <p className="load-failed-title">{title}</p>
-      {failure.status !== 0 && <p>{failure.message}</p>}
+      <p>{failure.status === 0 ? 'یه چیزی ته گرفت. دوباره امتحان کن.' : failure.message}</p>
       <Button variant="secondary" onClick={onRetry}>
         تلاش دوباره
       </Button>

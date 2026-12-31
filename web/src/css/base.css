@@ -1,0 +1,496 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--color-bg);
+  /* The place on the screen is kept by components/KeepPlace.tsx, the same in every browser. */
+  overflow-anchor: none;
+  /* What gets the focus scrolls clear of the header and of the bar below. */
+  scroll-padding-top: calc(var(--bar-height) + 5.5rem);
+  scroll-padding-bottom: calc(var(--nav-room) + var(--space-4));
+}
+
+:root {
+  /* The floating bar with the room under it; nothing at the bottom on a wide screen. */
+  --nav-room: calc(var(--nav-height) + var(--space-6) + env(safe-area-inset-bottom));
+  --page-pad: var(--space-4);
+}
+
+@media (max-width: 374px) {
+  :root {
+    --page-pad: var(--space-3);
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    --nav-room: var(--space-8);
+    --page-pad: var(--space-6);
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+/* Titles in the display face, which has one weight only. */
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: clamp(1.75rem, 6vw, var(--text-display));
+}
+
+h2 {
+  font-size: var(--text-2xl);
+}
+
+h3,
+h4 {
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: var(--leading-snug);
+}
+
+strong,
+b {
+  font-weight: 800;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* On yellow the ring stays dark in both themes. */
+.topbar :focus-visible,
+.today-bar :focus-visible,
+.recipe-nav :focus-visible {
+  outline-color: var(--color-on-saffron);
+}
+
+[tabindex='-1']:focus:not(:focus-visible),
+main:focus {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+.icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Colors of the dishes ---------- */
+
+[data-mood] {
+  --mood-bg: var(--color-surface-subtle);
+  --mood-accent: var(--color-border-strong);
+  --mood-text: var(--color-text);
+}
+
+[data-mood='khoresh'] {
+  --mood-bg: var(--cat-khoresh-bg);
+  --mood-accent: var(--cat-khoresh-accent);
+  --mood-text: var(--cat-khoresh-text);
+}
+
+[data-mood='polo'] {
+  --mood-bg: var(--cat-polo-bg);
+  --mood-accent: var(--cat-polo-accent);
+  --mood-text: var(--cat-polo-text);
+}
+
+[data-mood='fast'] {
+  --mood-bg: var(--cat-fast-bg);
+  --mood-accent: var(--cat-fast-accent);
+  --mood-text: var(--cat-fast-text);
+}
+
+[data-mood='salad'] {
+  --mood-bg: var(--cat-salad-bg);
+  --mood-accent: var(--cat-salad-accent);
+  --mood-text: var(--cat-salad-text);
+}
+
+[data-mood='feast'] {
+  --mood-bg: var(--cat-feast-bg);
+  --mood-accent: var(--cat-feast-accent);
+  --mood-text: var(--cat-feast-text);
+}
+
+[data-mood='warning'] {
+  --mood-bg: var(--color-warning-bg);
+  --mood-accent: var(--color-warning-accent);
+  --mood-text: var(--color-warning-text);
+}
+
+/* The kinds of food borrow them. */
+[data-kind] {
+  --kind-bg: var(--color-surface-subtle);
+  --kind-text: var(--color-text);
+}
+
+[data-kind='produce'] {
+  --kind-bg: var(--cat-khoresh-bg);
+  --kind-text: var(--cat-khoresh-text);
+}
+
+[data-kind='meat'],
+[data-kind='spice'] {
+  --kind-bg: var(--cat-fast-bg);
+  --kind-text: var(--cat-fast-text);
+}
+
+[data-kind='dairy'] {
+  --kind-bg: var(--cat-salad-bg);
+  --kind-text: var(--cat-salad-text);
+}
+
+[data-kind='bread'],
+[data-kind='dry'] {
+  --kind-bg: var(--cat-polo-bg);
+  --kind-text: var(--cat-polo-text);
+}
+
+[data-kind='jar'] {
+  --kind-bg: var(--cat-feast-bg);
+  --kind-text: var(--cat-feast-text);
+}
+
+/* ---------- The cook and the name ---------- */
+
+.wordmark {
+  display: block;
+  width: auto;
+  height: 54px;
+}
+
+.bashi {
+  flex: none;
+  width: 104px;
+  height: 104px;
+}
+
+.steam {
+  animation: steam 2.6s ease-in-out infinite;
+}
+
+.steam-late {
+  animation-delay: 0.7s;
+}
+
+/* The mustache moves when he appears, not all the time. */
+.mustache {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wiggle 1.1s ease-in-out 2;
+}
+
+@keyframes steam {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  50%,
+  100% {
+    transform: rotate(0);
+  }
+
+  25% {
+    transform: rotate(-5deg);
+  }
+
+  75% {
+    transform: rotate(5deg);
+  }
+}
+
+/* ---------- Waiting ---------- */
+
+.dots {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1200ms ease-in-out infinite;
+}
+
+.dots i:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.placeholder {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.placeholder .bashi {
+  width: 84px;
+  height: 84px;
+}
+
+.placeholder .mustache {
+  animation-iteration-count: infinite;
+}
+
+.placeholder > div {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.placeholder-row {
+  height: 68px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(90deg, var(--color-surface-subtle) 25%, var(--color-border) 50%, var(--color-surface-subtle) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.placeholder > div:has(.placeholder-dish, .placeholder-home) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.placeholder-dish {
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+
+.placeholder-home {
+  height: 124px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* ---------- Nothing here, or nothing came ---------- */
+
+.empty-list,
+.load-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-subtle);
+  text-align: center;
+}
+
+.page.empty-list {
+  margin: var(--space-4) var(--page-pad) 0;
+}
+
+.load-failed {
+  border-color: var(--color-pomegranate);
+  background: var(--color-pomegranate-soft);
+}
+
+.empty-title,
+.load-failed-title {
+  font-size: var(--text-lg);
+  font-weight: 800;
+}
+
+/* ---------- Small texts ---------- */
+
+.meta,
+.hint,
+.section-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.hint {
+  font-weight: 500;
+}
+
+.section-note {
+  font-family: var(--font-body);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--touch-min);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.more-link .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.fact .icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+}
+
+.fact-warning,
+.soon {
+  color: var(--color-warning-text);
+}
+
+.fact-good {
+  color: var(--color-basil-text);
+}
+
+.tag {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.tag .icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+}
+
+.tag-warning {
+  color: var(--color-warning-text);
+}
+
+.tag-now {
+  color: var(--color-basil-text);
+}

@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, Ref } from 'react';
 import { Dots } from './Waiting.tsx';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant: 'primary' | 'secondary' | 'danger' | 'danger-solid' | 'quiet';
+  variant: 'primary' | 'basil' | 'secondary' | 'danger' | 'danger-solid' | 'quiet';
   /** A request is running: dots next to the text, further presses do nothing. */
   busy?: boolean;
   inactive?: boolean;

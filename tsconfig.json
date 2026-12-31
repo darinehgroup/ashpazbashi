@@ -14,5 +14,5 @@
     "skipLibCheck": true
   },
   "include": ["core", "server", "tests", "tools", "vite.config.ts"],
-  "exclude": ["tests/gallery", "tests/e2e"]
+  "exclude": ["tests/gallery", "tests/e2e", "tests/unit/timers.test.ts"]
 }

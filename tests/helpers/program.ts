@@ -8,6 +8,7 @@ import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { launchBrowser } from './browser.ts';
+import { openPage } from './pages.ts';
 
 export const ROOT = join(import.meta.dirname, '../..');
 export const README = readFileSync(join(ROOT, 'README.md'), 'utf8');
@@ -111,20 +112,21 @@ export async function setUpHome(page: Page, setupLink: string) {
   await page.getByLabel('نام خانه').fill('خانه‌ی ما');
   await page.getByLabel('نام شما').fill('مریم');
   await page.getByRole('button', { name: 'ساختن خانه', exact: true }).click();
-  await heading(page, 'خرید').waitFor();
+  await heading(page, 'امروز').waitFor();
+  await openPage(page, 'خرید');
 }
 
 export async function addItem(page: Page, name: string) {
   const box = page.getByRole('combobox', { name: 'افزودن به فهرست' });
   await box.fill(name);
   await box.press('Enter');
-  await page.locator('li.item h3 > bdi', { hasText: new RegExp(`^${name}$`) }).waitFor();
+  await page.locator('li.item h4 > bdi', { hasText: new RegExp(`^${name}$`) }).waitFor();
   // On the server too, not only on the page.
   await until(`${name} is saved`, async () => (await savedItems(page)).includes(name));
 }
 
 export async function shownItems(page: Page): Promise<string[]> {
-  return (await page.locator('li.item h3 > bdi').allTextContents()).sort();
+  return (await page.locator('li.item h4 > bdi').allTextContents()).sort();
 }
 
 /** What the server has for the member who is signed in on this page. */
@@ -137,7 +139,7 @@ export async function savedItems(page: Page): Promise<string[]> {
 /** Opens the app again: the member is still signed in, and the list has just these items. */
 export async function expectList(page: Page, items: string[]) {
   await page.reload();
-  await heading(page, 'خرید').waitFor();
+  await heading(page, 'فهرست خرید').waitFor();
   const expected = JSON.stringify([...items].sort());
   await until(`the page shows ${expected}`, async () => JSON.stringify(await shownItems(page)) === expected);
   assert.equal(JSON.stringify(await savedItems(page)), expected);

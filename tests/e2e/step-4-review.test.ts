@@ -32,7 +32,7 @@ async function open(t: TestContext, names: string[] = []) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.goto(server.url);
+  await page.goto(`${server.url}/#/shop`);
   await page.locator(names.length ? 'li.item' : '.empty-title').first().waitFor();
   return { context, page, op, items };
 }

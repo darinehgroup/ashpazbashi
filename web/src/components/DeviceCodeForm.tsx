@@ -77,7 +77,7 @@ export function DeviceCodeForm({ onSignedIn }: { onSignedIn(info: SessionInfo): 
   return (
     <section className="code-entry" aria-labelledby="code-entry-title">
       <h2 id="code-entry-title">دستگاه دیگری دارید که وارد است؟</h2>
-      <p>در آن دستگاه، از بخش «بیشتر» گزینه‌ی «وصل کردن دستگاه دیگر» را باز کنید و کد بگیرید.</p>
+      <p>در آن دستگاه، از بخش «خانه‌ی ما» گزینه‌ی «وصل کردن دستگاه دیگر» را باز کنید و کد بگیرید.</p>
       <form className="join-form" noValidate onSubmit={submit} aria-labelledby="code-entry-title">
         {problem?.kind === 'error' && <Notice tone="problem">{problem.message}</Notice>}
         {waiting && <Notice tone="problem">تعداد تلاش‌ها زیاد است. چند دقیقه‌ی دیگر دوباره امتحان کنید.</Notice>}

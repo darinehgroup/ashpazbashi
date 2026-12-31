@@ -9,6 +9,7 @@ import { type TestContext, test } from 'node:test';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
+import { openPage, tabLink } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 
@@ -65,11 +66,7 @@ const link = (page: Page) => page.locator('.invite-card .link');
 const dialog = (page: Page) => page.getByRole('dialog');
 const ENDED = 'دسترسی شما به این خانه برداشته شده یا نشست تمام شده است';
 
-async function open(page: Page, tab: string, row?: string) {
-  await page.getByRole('navigation').getByRole('link', { name: tab }).click();
-  if (row) await page.getByRole('main').getByRole('link', { name: row }).click();
-  await heading(page, row ?? tab).waitFor();
-}
+const open = openPage;
 
 /** Creates an invite on the members page and closes its card again. */
 async function invite(page: Page): Promise<string> {
@@ -109,6 +106,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await nameBox(a).fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await openPage(a, 'خرید');
   for (const item of ['شیر', 'نان']) {
     await a.getByRole('combobox', { name: 'افزودن به فهرست' }).fill(item);
     await a.getByRole('combobox', { name: 'افزودن به فهرست' }).press('Enter');
@@ -116,7 +114,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   }
 
   // 1: a new link, its explanation, and one open invite.
-  await open(a, 'بیشتر', 'اعضا و دعوت');
+  await open(a, 'خانه‌ی ما', 'اعضا و دعوت');
   await a.getByText('دعوت بازی نیست').waitFor();
   await create(a).click();
   await a.getByRole('heading', { name: 'پیوند دعوت آماده است' }).waitFor();
@@ -133,7 +131,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await a.goBack();
   await dialog(a).getByRole('button', { name: 'برگشتن به پیوند' }).click();
   assert.equal(await link(a).textContent(), first);
-  await a.getByRole('navigation').getByRole('link', { name: 'خانه' }).click();
+  await tabLink(a, 'آشپزخانه').click();
   await dialog(a).getByRole('button', { name: 'برگشتن به پیوند' }).click();
   await heading(a, 'اعضا و دعوت').waitFor();
   assert.equal(await link(a).textContent(), first);
@@ -151,10 +149,11 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await nameBox(b2).fill('علی');
   await joinButton(b2).click();
   await b2.getByText('به خانه پیوستید.').waitFor();
+  assert.equal(b2.url(), `${program.url}/#/`);
+  assert.equal(await b2.evaluate(() => document.activeElement?.textContent), 'امروز');
+  await openPage(b2, 'خرید');
   await b2.getByRole('button', { name: 'خریدم، شیر' }).waitFor();
   await b2.getByRole('button', { name: 'خریدم، نان' }).waitFor();
-  assert.equal(b2.url(), `${program.url}/#/`);
-  assert.equal(await b2.evaluate(() => document.activeElement?.textContent), 'خرید');
   // The card on the admin's screen hears of it by itself.
   await a.getByText('این دعوت استفاده شد.').waitFor();
   await a.reload();
@@ -170,7 +169,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await b2.goto(first);
   await heading(b2, 'شما با نام علی وارد هستید').waitFor();
   await b2.getByRole('button', { name: 'رفتن به فهرست' }).click();
-  await heading(b2, 'خرید').waitFor();
+  await heading(b2, 'فهرست خرید').waitFor();
 
   // 4: a cancelled link, and a made-up one.
   const second = await invite(a);
@@ -198,12 +197,13 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   assert.ok(message.y - field.y - field.height < 24, 'the message is right at the field');
   await nameBox(c).fill('سارا');
   await joinButton(c).click();
-  await heading(c, 'خرید').waitFor();
+  await heading(c, 'امروز').waitFor();
+  await openPage(c, 'خرید');
 
   // 6: an ordinary member has no button to manage anything.
-  await open(b2, 'بیشتر');
+  await open(b2, 'خانه‌ی ما');
   assert.equal(await b2.getByRole('main').getByText(/ساختن پیوند|حذف/).count(), 0);
-  await open(b2, 'بیشتر', 'اعضا و دعوت');
+  await open(b2, 'خانه‌ی ما', 'اعضا و دعوت');
   await members(b2).filter({ hasText: 'سارا' }).waitFor();
   assert.equal(await members(b2).count(), 3);
   assert.equal(await create(b2).count(), 0);
@@ -214,7 +214,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await heading(b2, 'اعضا و دعوت').waitFor();
 
   // 7: a code from علی's device signs the fourth browser in as علی.
-  await open(b2, 'بیشتر', 'وصل کردن دستگاه دیگر');
+  await open(b2, 'خانه‌ی ما', 'وصل کردن دستگاه دیگر');
   await b2.getByRole('button', { name: 'گرفتن کد' }).click();
   await b2.getByRole('heading', { name: 'کد ورود شما' }).waitFor();
   await b2.getByRole('timer').getByText(/(۱۰:۰۰|۰۹:۵\d) مانده/).waitFor();
@@ -225,9 +225,9 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   assert.equal(await codeBox(d).inputValue(), code);
   await enter(d).click();
   await d.getByText('این دستگاه وصل شد.').waitFor();
-  await open(d, 'بیشتر');
-  await d.locator('.card-member').getByText('علی').waitFor();
-  await open(d, 'بیشتر', 'اعضا و دعوت');
+  await open(d, 'خانه‌ی ما');
+  await d.locator('.home-member').getByText('علی').waitFor();
+  await open(d, 'خانه‌ی ما', 'اعضا و دعوت');
   await members(d).filter({ hasText: 'علی' }).getByText('شما').waitFor();
   assert.equal(await members(d).count(), 3);
   // The device that gave the code hears of it.
@@ -275,12 +275,12 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   assert.equal(await e.getByText(ENDED).count(), 0);
 
   // 9: the history tells both.
-  await open(a, 'بیشتر', 'تاریخچه');
+  await open(a, 'خانه‌ی ما', 'تاریخچه');
   await a.getByText('علی به خانه پیوست.').waitFor();
   await a.getByText('مریم، علی را از خانه حذف کرد.').waitFor();
 
   // 10: out everywhere, and back with the code from the server.
-  await open(a, 'بیشتر');
+  await open(a, 'خانه‌ی ما');
   await a.getByRole('button', { name: 'خروج از همه‌ی دستگاه‌ها' }).click();
   assert.equal(await a.evaluate(() => document.activeElement?.textContent), 'می‌مانم');
   await dialog(a).getByRole('button', { name: 'از همه خارج می‌شوم' }).click();
@@ -288,9 +288,9 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   assert.equal(await a.getByText(ENDED).count(), 0);
   await codeBox(a).fill(program.ownerCode());
   await enter(a).click();
-  await open(a, 'بیشتر');
-  await a.locator('.card-member').getByText('مریم').waitFor();
-  await a.locator('.card-member').getByText('مدیر').waitFor();
+  await open(a, 'خانه‌ی ما');
+  await a.locator('.home-member').getByText('مریم').waitFor();
+  await a.locator('.home-member').getByText('مدیر').waitFor();
 
   assert.deepEqual(problems, []);
 });
@@ -304,14 +304,15 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   await admin.getByLabel('نام خانه').fill('خانه‌ی ما');
   await nameBox(admin).fill('مریم');
   await nameBox(admin).press('Enter');
-  await heading(admin, 'خرید').waitFor();
+  await heading(admin, 'امروز').waitFor();
+  await openPage(admin, 'خرید');
 
   // Make an invite, copy it and cancel nothing: all by keyboard.
   await admin.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await tabTo(admin, 'بیشتر');
+  await tabTo(admin, /^خانه‌ی ما و تنظیمات/);
   await admin.keyboard.press('Enter');
   // The next key waits for the screen, which changes a moment after the address.
-  await heading(admin, 'بیشتر').waitFor();
+  await heading(admin, 'خانه‌ی ما').waitFor();
   await tabTo(admin, 'اعضا و دعوت');
   await admin.keyboard.press('Enter');
   await create(admin).waitFor();
@@ -345,7 +346,8 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   await tabTo(joiner, 'نام شما');
   await joiner.keyboard.type('<b>علی</b>');
   await joiner.keyboard.press('Enter');
-  await heading(joiner, 'خرید').waitFor();
+  await heading(joiner, 'امروز').waitFor();
+  await openPage(joiner, 'خرید');
 
   // The code, complete at every width.
   await admin.reload();
@@ -368,7 +370,7 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   await tabTo(admin, 'لغو دعوت');
   await admin.keyboard.press('Enter');
   await admin.getByText('دعوت بازی نیست').waitFor();
-  await open(admin, 'بیشتر', 'وصل کردن دستگاه دیگر');
+  await open(admin, 'خانه‌ی ما', 'وصل کردن دستگاه دیگر');
   await tabTo(admin, 'گرفتن کد');
   await admin.keyboard.press('Enter');
   await admin.getByRole('timer').waitFor();
@@ -396,11 +398,12 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   assert.equal(await codeBox(second).inputValue(), code);
   await noSidewaysScroll(second, 'code entry at 320');
   await second.keyboard.press('Enter');
-  await heading(second, 'خرید').waitFor();
+  await heading(second, 'امروز').waitFor();
+  await openPage(second, 'خرید');
 
   // Removing a member, by keyboard too.
   await admin.setViewportSize({ width: 320, height: 844 });
-  await open(admin, 'بیشتر', 'اعضا و دعوت');
+  await open(admin, 'خانه‌ی ما', 'اعضا و دعوت');
   await tabTo(admin, 'حذف <b>علی</b> از خانه');
   await admin.keyboard.press('Enter');
   await dialog(admin).waitFor();

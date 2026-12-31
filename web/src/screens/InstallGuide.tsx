@@ -73,7 +73,7 @@ export function InstallGuide({ wide, onExplain }: { wide: boolean; onExplain(tex
       <h2 id="install-iphone">آیفون (Safari)</h2>
       <Steps steps={IPHONE} />
       <p className="install-note">
-        اگر برنامه‌ی نصب‌شده ورود خواست، در Safari از «بیشتر»، «وصل کردن دستگاه دیگر» کد بگیرید.
+        اگر برنامه‌ی نصب‌شده ورود خواست، در Safari از «خانه‌ی ما»، «وصل کردن دستگاه دیگر» کد بگیرید.
       </p>
     </section>
   );

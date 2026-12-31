@@ -4,7 +4,6 @@ import type { CodeCheck, CodeStatus, SessionInfo } from '../../../core/api.ts';
 import { type Failure, send } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { Gate } from '../components/Gate.tsx';
-import { InviteHouse } from '../components/illustrations.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { TextField } from '../components/TextField.tsx';
 import { Dots } from '../components/Waiting.tsx';
@@ -44,7 +43,7 @@ type Props = {
 export function Join({ code, member, onSignedIn }: Props) {
   useTitle('پیوستن به خانه');
   return (
-    <Gate art={<InviteHouse />} invitation>
+    <Gate>
       {member === null ? (
         <Invitation code={code} onSignedIn={onSignedIn} />
       ) : (

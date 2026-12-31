@@ -1,15 +1,17 @@
 import type { Item, Purchase, State } from '../../../core/api.ts';
+import { FOOD_KIND_LABELS } from '../../../core/foods.ts';
 import { nameKey } from '../../../core/normalize.ts';
 import { type Actions, NEEDS_NET, type Next, SEND_FIRST } from '../actions.tsx';
 import type { Failure } from '../api.ts';
+import { Bashi } from '../components/brand.tsx';
 import { Composer } from '../components/Composer.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
 import { CheckIcon, PlusIcon } from '../components/icons.tsx';
-import { EmptyBasket } from '../components/illustrations.tsx';
 import { Jump, LoadFailed, Placeholder, RowMenu, useFlash, Waiting } from '../components/rows.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { count, recentLabel } from '../format.ts';
 import { useCut } from '../hooks.ts';
-import { shoppingList } from '../lists.ts';
+import { byKind, shoppingList } from '../lists.ts';
 import type { Snapshot } from '../store.ts';
 
 const STARTERS = ['شیر', 'نان', 'تخم‌مرغ', 'برنج'];
@@ -29,10 +31,13 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
   const off = useCut() !== null;
   // A row that another member has bought stays in its place for a moment, without its buttons.
   const leaving = new Map(sync.leaving.map((gone) => [nameKey(gone.item.name), gone]));
-  const list = shoppingList([
+  const wanted = shoppingList([
     ...(state?.items ?? []).filter((item) => !leaving.has(nameKey(item.name))),
     ...[...leaving.values()].map((gone) => gone.item),
   ]);
+  const aisles = byKind(wanted);
+  // In the order in which it stands on the screen: the next row is the one below.
+  const list = aisles.flatMap(({ items }) => items);
   const waitingFor = list.filter((item) => !leaving.has(nameKey(item.name))).length;
   const recent = (state?.recentPurchases ?? []).filter((purchase) => now - purchase.boughtAt <= DAY);
   const memberName = (id: number | null) => state?.members.find((member) => member.id === id)?.name;
@@ -45,26 +50,23 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
   }
 
   return (
-    <div className="paper">
+    <div className="page shop">
       <Composer items={state?.items ?? []} onAdd={actions.add} />
 
       <section aria-labelledby="shopping-title">
-        <div className="section-heading">
-          <h2 id="shopping-title" tabIndex={-1} data-focus="shop-title">
-            فهرست خرید
-          </h2>
-          {waitingFor > 0 && <span className="section-note">{count(waitingFor)}</span>}
-          <Jump actions={actions} place="shop-title" />
-        </div>
+        <h2 id="shopping-title" className="visually-hidden" tabIndex={-1} data-focus="shop-title">
+          قلم‌های خرید{waitingFor > 0 && `، ${count(waitingFor)}`}
+        </h2>
+        <Jump actions={actions} place="shop-title" />
 
         {!state && loadError && <LoadFailed title="فهرست بار نشد" failure={loadError} onRetry={onRetry} />}
         {!state && !loadError && <Placeholder text="در حال دریافت فهرست خرید…" shape="shop" />}
 
         {state && list.length === 0 && (
           <div className="empty-list">
-            <EmptyBasket />
-            <p className="empty-title">فهرست خرید خالی است</p>
-            <p>برای شروع، یکی را به فهرست اضافه کنید.</p>
+            <Bashi />
+            <p className="empty-title">همه‌چی داریم! بریم سراغ قابلمه؟</p>
+            <p>فهرست خرید خالی است. اگر چیزی لازم شد، یکی را اضافه کنید.</p>
             <div className="starters">
               {STARTERS.map((name) => (
                 <button
@@ -81,32 +83,38 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
           </div>
         )}
 
-        {list.length > 0 && (
-          <ul className="items">
-            {list.map((item, index) => {
-              const key = nameKey(item.name);
-              return (
-                <ShopRow
-                  key={key}
-                  item={item}
-                  addedBy={memberName(item.addedBy)}
-                  gone={leaving.has(key)}
-                  waiting={sync.waiting.items.has(key)}
-                  blocked={sync.waiting.blocked.has(key)}
-                  marked={sync.marked.has(key)}
-                  off={off}
-                  actions={actions}
-                  next={() => nextAfter(index)}
-                />
-              );
-            })}
-          </ul>
-        )}
+        {aisles.map(({ kind, items }) => (
+          <div key={kind} className="aisle">
+            <h3 className="aisle-title" data-kind={kind} id={`aisle-${kind}`}>
+              {FOOD_KIND_LABELS[kind]}
+            </h3>
+            <ul className="items" aria-labelledby={`aisle-${kind}`}>
+              {items.map((item) => {
+                const key = nameKey(item.name);
+                return (
+                  <ShopRow
+                    key={key}
+                    item={item}
+                    addedBy={memberName(item.addedBy)}
+                    gone={leaving.has(key)}
+                    waiting={sync.waiting.items.has(key)}
+                    blocked={sync.waiting.blocked.has(key)}
+                    marked={sync.marked.has(key)}
+                    off={off}
+                    actions={actions}
+                    next={() => nextAfter(list.indexOf(item))}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {list.length > 0 && <p className="hint">روی هر ردیف بزنید، خریده می‌شود و به آشپزخانه می‌رود.</p>}
       </section>
 
       {recent.length > 0 && (
         <section className="recent" aria-labelledby="recent-title">
-          <div className="section-heading">
+          <div className="section-head">
             <h2 id="recent-title">خریدهای اخیر</h2>
             <span className="section-note">۲۴ ساعت گذشته</span>
           </div>
@@ -151,21 +159,44 @@ function ShopRow({ item, addedBy, gone, waiting, blocked, marked, off, actions, 
   const status = !gone && item.id > 0 && item.tracked && item.stock !== 'have' ? item.stock : null;
   const ref = useFlash<HTMLLIElement>(actions, key);
   return (
-    <li className="item" ref={ref} data-marked={marked || gone || undefined} data-pencil={waiting || undefined}>
+    <li className="item" ref={ref} data-marked={marked || gone || undefined} data-gone={gone || undefined} data-waiting={waiting || undefined}>
+      {!gone && (
+        <button
+          type="button"
+          // Its area is the whole row; what else can be pressed there lies above it.
+          className={`buy-button${blocked ? ' is-off' : ''}`}
+          data-focus={`buy:${key}`}
+          aria-label={blocked ? `خریدم، ${item.name}، تا فرستاده شدن غیرفعال است` : `خریدم، ${item.name}`}
+          aria-disabled={blocked || undefined}
+          onClick={(event) => (blocked ? actions.explain(SEND_FIRST) : actions.buy(item, event.detail === 0, next()))}
+        >
+          <CheckIcon />
+        </button>
+      )}
+      <FoodMark name={item.name} />
       <div className="item-info">
         <div className="item-title">
-          <h3>
+          <h4>
             <bdi dir="auto">{item.name}</bdi>
-          </h3>
+          </h4>
           {item.quantity && (
             <span className="amount">
               <bdi dir="auto">{item.quantity}</bdi>
             </span>
           )}
         </div>
-        {item.note && (
-          <p className="note">
-            <bdi dir="auto">{item.note}</bdi>
+        {(item.note || (addedBy && !waiting)) && (
+          <p className="meta">
+            {addedBy && !waiting && (
+              <span>
+                <bdi dir="auto">{addedBy}</bdi> اضافه کرد
+              </span>
+            )}
+            {item.note && (
+              <span className="note">
+                <bdi dir="auto">{item.note}</bdi>
+              </span>
+            )}
           </p>
         )}
         {(waiting || gone || status) && (
@@ -175,34 +206,16 @@ function ShopRow({ item, addedBy, gone, waiting, blocked, marked, off, actions, 
             {waiting && <Waiting />}
           </p>
         )}
-        {addedBy && !waiting && (
-          <p className="meta">
-            <bdi dir="auto">{addedBy}</bdi> اضافه کرد
-          </p>
-        )}
       </div>
       {!gone && (
-        <div className="item-actions">
-          <button
-            type="button"
-            className={`button button-primary buy-button${blocked ? ' is-off' : ''}`}
-            data-focus={`buy:${key}`}
-            aria-label={blocked ? `خریدم، ${item.name}، تا فرستاده شدن غیرفعال است` : `خریدم، ${item.name}`}
-            aria-disabled={blocked || undefined}
-            onClick={(event) => (blocked ? actions.explain(SEND_FIRST) : actions.buy(item, event.detail === 0, next()))}
-          >
-            <CheckIcon />
-            <span>خریدم</span>
-          </button>
-          <RowMenu
-            name={item.name}
-            label="از فهرست بردار"
-            off={off || (blocked && item.id < 0)}
-            onPick={(keyboard) => actions.remove(item, keyboard, next())}
-          />
-          <Jump actions={actions} place={`row:${key}`} />
-        </div>
+        <RowMenu
+          name={item.name}
+          label="از فهرست بردار"
+          off={off || (blocked && item.id < 0)}
+          onPick={(keyboard) => actions.remove(item, keyboard, next())}
+        />
       )}
+      {!gone && <Jump actions={actions} place={`row:${key}`} />}
     </li>
   );
 }
@@ -223,8 +236,9 @@ function RecentRow({ purchase, buyer, time, waiting, marked, off, actions }: Rec
       className="recent-item"
       ref={useFlash<HTMLLIElement>(actions, nameKey(purchase.itemName))}
       data-marked={marked || undefined}
-      data-pencil={waiting || undefined}
+      data-waiting={waiting || undefined}
     >
+      <FoodMark name={purchase.itemName} />
       <div className="item-info">
         <h3>
           <bdi dir="auto">{purchase.itemName}</bdi>
@@ -245,7 +259,7 @@ function RecentRow({ purchase, buyer, time, waiting, marked, off, actions }: Rec
       {!waiting && (
         <button
           type="button"
-          className={`button button-secondary${off ? ' is-off' : ''}`}
+          className={`button button-secondary button-small${off ? ' is-off' : ''}`}
           aria-label={off ? `برگردان، ${purchase.itemName}، ${NEEDS_NET}` : `خرید ${purchase.itemName} را برگردان`}
           aria-disabled={off || undefined}
           onClick={(event) => actions.undoBuy(purchase, event.detail === 0)}

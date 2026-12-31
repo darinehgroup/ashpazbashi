@@ -1,12 +1,10 @@
 // Which items each part of the interface shows, and in what order.
 import type { Item } from '../../core/api.ts';
 import { nameKey } from '../../core/normalize.ts';
-import type { Stock } from '../../core/stock.ts';
+import { FOOD_KINDS, type FoodKind, foodKind, type Place, PLACES } from '../../core/foods.ts';
+import { usualPlace } from '../../core/pantry.ts';
 
 export const SUGGESTIONS = 5;
-
-/** The order of the groups on the home page. */
-export const STOCK_ORDER: readonly Stock[] = ['out', 'low', 'have'];
 
 const collator = new Intl.Collator('fa');
 
@@ -15,14 +13,22 @@ export function shoppingList(items: Item[]): Item[] {
   return items.filter((item) => item.wanted).sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) || b.id - a.id);
 }
 
-/** The tracked items whose name contains the query, in three groups; empty groups are left out. */
-export function homeGroups(items: Item[], query = ''): { stock: Stock; items: Item[] }[] {
+/** The same list as one walks through a shop, a kind of thing after the other. */
+export function byKind<T extends Pick<Item, 'name'>>(items: readonly T[]): { kind: FoodKind; items: T[] }[] {
+  return FOOD_KINDS.map((kind) => ({ kind, items: items.filter(({ name }) => foodKind(name) === kind) })).filter(
+    (group) => group.items.length > 0,
+  );
+}
+
+/** The tracked items whose name contains the query, by their names. */
+export function homeItems(items: Item[], query = ''): Item[] {
   const key = nameKey(query);
-  const found = items.filter((item) => item.tracked && nameKey(item.name).includes(key));
-  return STOCK_ORDER.map((stock) => ({
-    stock,
-    items: found.filter((item) => item.stock === stock).sort((a, b) => collator.compare(a.name, b.name)),
-  })).filter((group) => group.items.length > 0);
+  return items.filter((item) => item.tracked && nameKey(item.name).includes(key)).sort((a, b) => collator.compare(a.name, b.name));
+}
+
+/** Where to look for it: where its lots are, or where such things usually are. */
+export function placesOf({ name, stock, lots = [] }: Item): Place[] {
+  return stock !== 'out' && lots.length ? PLACES.filter((place) => lots.some((lot) => lot.place === place)) : [usualPlace(name)];
 }
 
 /** Earlier items that match what is being typed and are not on the list. */

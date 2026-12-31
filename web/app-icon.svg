@@ -1,11 +1,11 @@
-<!-- The icon of the app (angel/design/step-4.md, part 8), in its maskable form. tools/make-icons.ts
-     makes every PNG and the browser icon from it. -->
+<!-- The icon of the app: the cook on his yellow tile, as in components/brand.tsx, in its maskable form.
+     tools/make-icons.ts makes every PNG and the browser icon from it. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1F4E8C"/>
-  <g id="basket">
-    <path d="M172 217C172 105 340 105 340 217" fill="none" stroke="#FFFDF8" stroke-width="30" stroke-linecap="round"/>
-    <rect x="112" y="205" width="288" height="44" rx="22" fill="#FFFDF8"/>
-    <path d="M136 269H376L350 377Q346 393 330 393H182Q166 393 162 377Z" fill="#FFFDF8"/>
-    <path id="slots" d="M214 296l6 70M256 296v70M298 296l-6 70" stroke="#1F4E8C" stroke-width="18" stroke-linecap="round"/>
+  <rect width="512" height="512" fill="#FFB800"/>
+  <g id="cook" transform="translate(256 256) scale(6.6) translate(-32 -33.5)">
+    <path id="hat" d="M18 28c-3-1-5-4-4-7 1-3 4-5 7-4 2-4 6-7 11-7s9 3 11 7c3-1 6 1 7 4 1 3-1 6-4 7v4H18v-4Z" fill="#FFFFFF" stroke="#2A1533" stroke-width="3" stroke-linejoin="round"/>
+    <circle id="head" cx="32" cy="41" r="14" fill="#FFE0C2" stroke="#2A1533" stroke-width="3"/>
+    <path id="eyes" d="M27 35.8a2.2 2.2 0 1 0 .1 0ZM37 35.8a2.2 2.2 0 1 0 .1 0Z" fill="#2A1533"/>
+    <path id="mustache" d="M32 43.5c-4-4-11-3.5-14 .5-1.4 1.8-.4 4 2 4 4 0 7.5-2 12-2s8 2 12 2c2.4 0 3.4-2.2 2-4-3-4-10-4.5-14-.5Z" fill="#2A1533"/>
   </g>
 </svg>

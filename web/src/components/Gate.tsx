@@ -1,27 +1,17 @@
 import type { ReactNode } from 'react';
-import { BrandMark } from './icons.tsx';
+import { Bashi, type Mood, Wordmark } from './brand.tsx';
 
-type Props = {
-  art: ReactNode;
-  /** The sheet of the invitation and of signing in with a code, as drawn for step 3. */
-  invitation?: boolean;
-  children: ReactNode;
-};
-
-/** The sheet of paper of every screen before signing in. */
-export function Gate({ art, invitation, children }: Props) {
+/** Every screen before signing in: the name in large, the cook, and one thing to do. */
+export function Gate({ mood = 'happy', children }: { mood?: Mood; children: ReactNode }) {
   return (
-    <main className={invitation ? 'gate gate-invitation' : 'gate'}>
-      <div className="sheet">
-        <header className="masthead">
-          <p className="brand">
-            <BrandMark />
-            <span>آشپزباشی</span>
-          </p>
-          {art}
-        </header>
-        {children}
-      </div>
+    <main className="gate">
+      <header className="gate-hero">
+        <Wordmark />
+        <p className="visually-hidden">آشپزباشی</p>
+        <Bashi mood={mood} />
+        <p>سفره‌ی گرم خانه، بی‌دردسر و با هم</p>
+      </header>
+      <div className="gate-body">{children}</div>
     </main>
   );
 }

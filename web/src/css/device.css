@@ -1,0 +1,68 @@
+/* What the device asks for. */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Without motion the mark stays still until the row drops it. */
+  .flash,
+  [data-marked] {
+    border-color: var(--color-saffron);
+    background: var(--color-saffron-soft);
+  }
+}
+
+@media (forced-colors: active) {
+  .net,
+  .toast,
+  .badge,
+  .chip,
+  .fab {
+    border: 1px solid CanvasText;
+  }
+
+  .dots i,
+  .progress span,
+  .step::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .progress {
+    border: 1px solid CanvasText;
+  }
+
+  .tabs a[aria-current],
+  .chip[aria-pressed='true'],
+  .zone[aria-pressed='true'],
+  .zone:has(input:checked),
+  .dish-tab[aria-pressed='true'],
+  .stock-button[aria-pressed='true'],
+  .filter input:checked + span {
+    outline: 3px solid Highlight;
+    outline-offset: -4px;
+  }
+
+  .switch input,
+  input[type='checkbox'] {
+    border: 2px solid ButtonText;
+  }
+
+  .switch input::before {
+    background: ButtonText;
+  }
+
+  input[type='checkbox']:not([role='switch']):checked {
+    outline: 3px solid Highlight;
+    background-color: Highlight;
+  }
+
+  .timer-ring .timer-left {
+    stroke: Highlight;
+  }
+}

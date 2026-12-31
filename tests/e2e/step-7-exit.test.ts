@@ -22,6 +22,7 @@ import {
   succeed,
 } from '../helpers/program.ts';
 import { tempDir } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 test('backup, a later change, restore: the list and the session are those of the backup', { timeout: 120_000 }, async (t) => {
   const dataDir = join(tempDir(t), 'data');
@@ -74,7 +75,7 @@ test('README.md, on your own computer: a fresh copy runs with three commands and
   const page = await newPage(t);
   await setUpHome(page, server.setupLink);
   assert.ok(existsSync(join(dir, 'data', 'sabad.db')));
-  await page.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
+  await openPage(page, 'خانه‌ی ما');
   await page.getByRole('main').getByRole('link', { name: /^خبرها/ }).click();
   await heading(page, 'خبرها').waitFor();
   await page.getByText('پیامک روی این نصب راه‌اندازی نشده است.').waitFor();

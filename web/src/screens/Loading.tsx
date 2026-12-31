@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
-import { BrandMark } from '../components/icons.tsx';
+import { Bashi, Wordmark } from '../components/brand.tsx';
 import { Dots } from '../components/Waiting.tsx';
 import { useCut, useTitle } from '../hooks.ts';
 
@@ -27,8 +27,9 @@ export function Loading({ failure, onRetry }: { failure: Failure | null; onRetry
 
   return (
     <main className="loading">
-      <BrandMark />
-      <h1>آشپزباشی</h1>
+      <Wordmark />
+      <h1 className="visually-hidden">آشپزباشی</h1>
+      <Bashi mood={failure ? 'oops' : 'thinking'} />
       {failure ? (
         <>
           <p role="alert">{message}</p>

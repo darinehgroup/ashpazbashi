@@ -1,5 +1,5 @@
 // A new plan, or a change of one: which dishes, for how many, when; then what to buy and when to start what.
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { NewPlan, Plan, PlanPreview, PlanRequest, PlanWish, RecipeCard, Recipes } from '../../../core/api.ts';
 import { nameKey } from '../../../core/normalize.ts';
 import { DISHES_MAX, type PlanNeed } from '../../../core/plan.ts';
@@ -10,11 +10,13 @@ import { addDays } from '../../../core/time.ts';
 import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call, type Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
+import { DishPhoto } from '../components/DishPhoto.tsx';
 import { Select, Stepper } from '../components/fields.tsx';
 import { ChevronDownIcon, PlusIcon, SearchIcon, SparkIcon, WarningIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { Timeline } from '../components/Timeline.tsx';
+import { moodOf } from '../dish.ts';
 import { count, dayName, durationLabel, fa, whenLabel } from '../format.ts';
 import { replaceHash, useCut } from '../hooks.ts';
 import { byLabel, findRecipes, NO_FILTERS, nextMeal, reasonLabel, toBuyLabel } from '../meals.ts';
@@ -40,7 +42,7 @@ type Props = {
 };
 
 /** The page of a new plan. */
-export function NewPlanPage({ draft, ...props }: Props & { draft: Draft }) {
+export function NewPlanPage({ draft, ...props }: Props & { draft: Draft; wish: string; onWishTaken(): void }) {
   return <Editor {...props} draft={draft} replaces={null} />;
 }
 
@@ -49,7 +51,7 @@ export function EditPlanPage({ id, ...props }: Props & { id: number }) {
   const plan = useRead<Plan>(`/api/plans/${id}`, undefined);
   if (!plan.data) {
     return (
-      <div className="paper kitchen">
+      <div className="page">
         {plan.failure ? (
           <LoadFailed title="برنامه بار نشد" failure={plan.failure} onRetry={plan.reload} />
         ) : (
@@ -61,7 +63,7 @@ export function EditPlanPage({ id, ...props }: Props & { id: number }) {
   const { dishes, serveAt, status } = plan.data;
   if (status !== 'open') {
     return (
-      <div className="paper empty-list">
+      <div className="page empty-list">
         <p className="empty-title">این برنامه تمام شده است و دیگر عوض نمی‌شود.</p>
         <a className="button button-secondary" href={newPlanPath({ dishes: dishes.map(({ recipeId, servings }) => ({ recipeId, servings })) })}>
           برنامه‌ی تازه با همین غذاها
@@ -77,7 +79,15 @@ export function EditPlanPage({ id, ...props }: Props & { id: number }) {
   return <Editor {...props} draft={draft} replaces={id} />;
 }
 
-function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Props & { draft: Draft; replaces: number | null }) {
+type EditorProps = Props & {
+  draft: Draft;
+  replaces: number | null;
+  /** What was asked for in the sheet of the cook; it is answered at once. */
+  wish?: string;
+  onWishTaken?(): void;
+};
+
+function Editor({ draft, replaces, rev, now, timeZone, actions, onStored, wish: brought = '', onWishTaken }: EditorProps) {
   const cutOff = useCut() !== null;
   const recipes = useRead<Recipes>('/api/recipes', rev);
   const ai = useAi();
@@ -148,11 +158,17 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
     setDishes([...dishes, { recipeId, servings }]);
   }
 
-  async function ask(event: FormEvent) {
-    event.preventDefault();
+  useEffect(() => {
+    if (!brought) return;
+    setWish(brought);
+    onWishTaken?.();
+    void ask(brought);
+  }, [brought]);
+
+  async function ask(text: string) {
     if (offline) return offline();
-    if (wish.trim().length < 2) return;
-    const result = await ai.ask<PlanWish>('/api/plans/ask', { text: wish });
+    if (text.trim().length < 2) return;
+    const result = await ai.ask<PlanWish>('/api/plans/ask', { text });
     if (!result) return;
     setAnswer(result);
     if (result.dishes.length) setDishes(result.dishes.map(({ recipeId, servings }) => ({ recipeId, servings })));
@@ -189,11 +205,17 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
   if (!days.includes(day)) days.unshift(day);
 
   return (
-    <div className="paper kitchen">
+    <div className="page">
       {ai.configured && replaces === null && (
-        <form className="part" onSubmit={(event) => void ask(event)}>
+        <form
+          className="card wish"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void ask(wish);
+          }}
+        >
           <label className="field-label" htmlFor="wish">
-            با یک جمله بگویید
+            بنویس چه می‌خواهی:
           </label>
           <textarea
             id="wish"
@@ -204,9 +226,9 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
             value={wish}
             onChange={(event) => setWish(event.target.value)}
           />
-          <Button variant="secondary" type="submit" busy={ai.busy} offline={offline} inactive={ai.left === 0}>
+          <Button variant="primary" type="submit" busy={ai.busy} offline={offline} inactive={ai.left === 0}>
             <SparkIcon />
-            <span>{ai.busy ? 'در حال خواندن' : 'فرم را پر کن'}</span>
+            <span>{ai.busy ? 'باشی دارد فکر می‌کند' : 'بچینیم!'}</span>
           </Button>
           <p className="hint">
             {ai.left === 0 ? 'سهم امروز خانه از هوش مصنوعی تمام شده است؛ فرم زیر بدون آن هم کار می‌کند.' : 'یا فرم زیر را خودتان پر کنید.'}
@@ -215,7 +237,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
             {answer?.note && <p>{answer.note}</p>}
             {answer && answer.unknown.length > 0 && (
               <p>
-                در رسپی‌ها پیدا نشد: {answer.unknown.join('، ')}. می‌توانید رسپی‌اش را از صفحه‌ی آشپزی اضافه کنید.
+                در رسپی‌ها پیدا نشد: {answer.unknown.join('، ')}. می‌توانید رسپی‌اش را از صفحه‌ی غذاها اضافه کنید.
               </p>
             )}
             {answer && !answer.dishes.length && !answer.unknown.length && !answer.note && <p>غذایی در این جمله پیدا نشد.</p>}
@@ -224,7 +246,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
         </form>
       )}
 
-      <section className="part" aria-labelledby="dishes-title">
+      <section className="card" aria-labelledby="dishes-title">
         <h2 id="dishes-title">چه غذایی؟</h2>
         {recipes.failure && <LoadFailed title="رسپی‌ها بار نشدند" failure={recipes.failure} onRetry={recipes.reload} />}
         {!recipes.data && !recipes.failure && <p role="status">در حال دریافت رسپی‌ها…</p>}
@@ -232,6 +254,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
           <ul className="dishes">
             {chosen.map(({ recipeId, servings, card }) => (
               <li key={recipeId} className="dish">
+                <DishPhoto id={recipeId} name={card.name} course={card.course} size="thumb" />
                 <span className="dish-name">
                   <strong>{card.name}</strong>
                   <span className="meta">{durationLabel(card.totalMinutes)}</span>
@@ -259,8 +282,8 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
           <>
             <p className="meta">کنارش خوب است:</p>
             <div className="chips">
-              {sides.map(({ id, name }) => (
-                <button key={id} type="button" className="chip" aria-label={`افزودن ${name}`} onClick={() => add(id)}>
+              {sides.map(({ id, name, course }) => (
+                <button key={id} type="button" className="chip" data-mood={moodOf(name, course)} aria-label={`افزودن ${name}`} onClick={() => add(id)}>
                   <PlusIcon />
                   {name}
                 </button>
@@ -270,7 +293,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
         )}
       </section>
 
-      <section className="part" aria-labelledby="when-title">
+      <section className="card" aria-labelledby="when-title">
         <h2 id="when-title">کی سر سفره باشد؟</h2>
         <div className="when">
           <Select label="روز" value={day} onChange={setDay}>
@@ -290,7 +313,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
         </div>
       </section>
 
-      <p className="part calculating" role="status">
+      <p className="calculating" role="status">
         {waiting && !preview ? 'در حال حساب کردن…' : ''}
       </p>
       {problem && (
@@ -344,10 +367,10 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored }: Prop
             onPick={(key, wanted) => setPicked(new Map(picked).set(key, wanted))}
           />
           <section className="part" aria-labelledby="timeline-title">
-            <h2 id="timeline-title">برنامه‌ی زمانی</h2>
+            <h2 id="timeline-title">خط زمانی پخت</h2>
             <Timeline tasks={preview.tasks} serveAt={preview.serveAt} now={now()} timeZone={timeZone} single={chosen.length === 1} />
           </section>
-          <div className="part save-bar">
+          <div className="save-bar">
             {error && <Notice tone="problem">{error}</Notice>}
             <Button variant="primary" className="wide" busy={busy} inactive={waiting} offline={offline} onClick={() => void store()}>
               {busy ? 'در حال ثبت' : saveLabel(preview.needs.filter((need) => need.status !== 'have' && isPicked(need)).length, replaces !== null)}
@@ -411,10 +434,11 @@ function DishSearch({ cards, taken, first, onPick }: SearchProps) {
           {found.slice(0, FOUND_MAX).map((card) => (
             <li key={card.id}>
               <button type="button" onClick={() => pick(card.id)}>
-                <PlusIcon />
+                <DishPhoto id={card.id} name={card.name} course={card.course} size="small" />
                 <span>
                   <strong>{card.name}</strong> <span className="meta">{durationLabel(card.totalMinutes)}</span>
                 </span>
+                <PlusIcon />
               </button>
             </li>
           ))}
