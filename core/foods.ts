@@ -104,6 +104,10 @@ add('آووکادو', { counter: 4, fridge: 5 }, each(200));
 add('زنجبیل|زنجبیل تازه', { fridge: 21 }, powder(0.9));
 add('جوانه لوبیا|جوانه ماش', { fridge: 3 });
 add('پیازچه', { fridge: 6 }, { weights: { bunch: 100, piece: 15 }, unit: 'bunch' });
+add('بامیه', { fridge: 3, freezer: 240 });
+add('ریواس', { fridge: 5, freezer: 240 });
+add('موسیر|موسیر خشک', { cabinet: 365 });
+add('برگ مو', { fridge: 3, freezer: 180, cabinet: 365 }, each(4));
 
 // Herbs
 add('سبزی قورمه|سبزی قورمه‌سبزی', { freezer: 240, fridge: 3 }, herb);
@@ -116,6 +120,8 @@ add('گشنیز', { fridge: 5, freezer: 180 }, herb);
 add('شوید|شوید تازه', { fridge: 5, freezer: 180 }, herb);
 add('نعناع|نعنا', { fridge: 5 }, herb);
 add('ریحان|ریحان تازه', { fridge: 4 }, herb);
+add('تره', { fridge: 4, freezer: 180 }, herb);
+add('تره‌فرنگی', { fridge: 10 }, each(150));
 add('شوید خشک', { cabinet: 365 }, powder(0.2));
 add('نعناع خشک|نعنا خشک', { cabinet: 365 }, staple(0.2));
 
@@ -127,6 +133,8 @@ add('پرتقال', { fridge: 21, counter: 10 }, each(180));
 add('انار', { fridge: 30 }, each(250));
 add('توت‌فرنگی', { fridge: 3, freezer: 240 }, each(15));
 add('انبه', { counter: 5, fridge: 6 }, each(300));
+add('به', { fridge: 45, counter: 10 }, each(250));
+add('آلبالو', { fridge: 4, freezer: 240 });
 
 // Grain, bread, pasta
 add('برنج|برنج ایرانی|برنج هاشمی|برنج طارم|برنج هندی|برنج باسماتی|برنج جاسمین', { cabinet: 365, storeroom: 365 }, powder(0.85));
@@ -143,9 +151,11 @@ add('کینوا', { cabinet: 365 }, powder(0.75));
 add('ماکارونی|اسپاگتی|پاستا|پنه|فتوچینی', { cabinet: 600, storeroom: 600 });
 add('لازانیا|ورق لازانیا', { cabinet: 600 }, each(20));
 add('رشته آش|رشته آشی', { cabinet: 180 });
+add('رشته پلویی|رشته پلو', { cabinet: 180 });
 add('نودل|رشته نودل|نودل برنجی|نودل تخم‌مرغی', { cabinet: 365 });
 add('نان|نان لواش|نان سنگک|نان بربری|نان تافتون|لواش|سنگک|بربری', { counter: 2, freezer: 60 }, each(200));
 add('نان تست|نان باگت|باگت|نان همبرگر|نان ساندویچی|نان پیتا', { counter: 4, freezer: 60 }, each(50));
+add('نان تورتیلا|تورتیلا', { counter: 5, freezer: 60 }, each(40));
 add('خمیر مایه|مایه خمیر', { cabinet: 365 }, staple(0.6));
 add('بکینگ پودر', { cabinet: 365 }, staple(0.9));
 add('بیسکویت|لیدی فینگر|بیسکوییت', { cabinet: 180 }, each(8));
@@ -159,6 +169,7 @@ add('لوبیا سفید', { cabinet: 540, storeroom: 540 }, powder(0.8));
 add('لپه', { cabinet: 540, storeroom: 540 }, powder(0.8));
 add('عدس|عدس قرمز|دال عدس', { cabinet: 540, storeroom: 540 }, powder(0.8));
 add('ماش', { cabinet: 540 }, powder(0.8));
+add('باقالی زرد|باقلا زرد|لپه باقالی', { cabinet: 540, storeroom: 540 }, powder(0.8));
 add('گردو|مغز گردو', { fridge: 180, cabinet: 60 }, powder(0.45));
 add('بادام|خلال بادام', { cabinet: 180 }, powder(0.5));
 add('خلال پسته|پسته', { cabinet: 180 }, powder(0.5));
@@ -172,6 +183,8 @@ add('زرشک|زرشک خشک', { fridge: 240, cabinet: 120 }, powder(0.4));
 add('لیمو عمانی', { cabinet: 365 }, each(6));
 add('آلو بخارا|آلو|آلو خورشتی', { cabinet: 240 }, each(10));
 add('کشمش', { cabinet: 240 }, powder(0.6));
+add('خرما', { fridge: 180, cabinet: 60 }, each(10));
+add('خلال پرتقال|خلال نارنج', { cabinet: 365 }, powder(0.3));
 add('تمر هندی|تمر', { cabinet: 365 }, powder(1.1));
 add('رب انار|رب انار ترش', { fridge: 365, cabinet: 365 }, powder(1.3));
 add('رب گوجه‌فرنگی|رب گوجه|رب', { fridge: 21, cabinet: 540 }, { weights: { ml: 1.1 }, staple: true });
