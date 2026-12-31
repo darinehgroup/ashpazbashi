@@ -1,117 +1,121 @@
-<div dir="rtl">
+# AshpazBashi (آشپزباشی)
 
-# آشپزباشی
+**[راهنمای فارسی](README_FA.md)** · Persian guide
 
-**دستیار آشپزی فارسی:** چه در خانه داریم، چه باید بخریم و با آن‌ها چه بپزیم. بدون حساب و بدون سرور؛ بدون اینترنت هم کار می‌کند.
+A cooking assistant in Persian: what is at home, what to buy, and what to cook with it. No account and no server; it works offline too.
 
-**[⬇️ دانلود برای اندروید (APK)](https://github.com/darinehgroup/ashpazbashi/releases/latest)**
-
-<p align="center">
-  <img src="docs/screenshots/today.png" width="180" alt="صفحه‌ی امروز با پیشنهاد غذا">
-  <img src="docs/screenshots/recipes.png" width="180" alt="فهرست رسپی‌ها">
-  <img src="docs/screenshots/plan.png" width="180" alt="برنامه‌ی پخت با خریدهای لازم">
-  <img src="docs/screenshots/shopping.png" width="180" alt="فهرست خرید">
-</p>
-
-- **فهرست خرید و آشپزخانه:** هر قلم کجاست، چقدر است و تا کی خوب می‌ماند.
-- **۱۶۴ رسپی** ایرانی، آسیایی، اروپایی و بین‌المللی، با فیلتر ذائقه، زمان، ماندگاری، سختی و نوع گوشت. رسپی خودتان را هم می‌توانید اضافه کنید.
-- **برنامه‌ی پخت:** غذا، تعداد نفر و ساعت را بدهید؛ برنامه می‌گوید چه کم است، تا کی باید خریده شود و هر مرحله کی شروع شود.
-- **حالت پخت:** مرحله به مرحله، با تایمر.
-- **هوش مصنوعی، اگر بخواهید:** با کلید خودتان.
-
-همه چیز روی همان دستگاه می‌ماند. پس هر گوشی آشپزخانه‌ی خودش را دارد و فهرست خرید بین گوشی‌ها مشترک نیست.
-
-## نصب
-
-1. از [صفحه‌ی انتشار](https://github.com/darinehgroup/ashpazbashi/releases/latest) فایل `ashpazbashi-1.0.0.apk` را روی گوشی بگیرید.
-2. فایل را باز کنید. اگر گوشی پرسید، اجازه‌ی نصب از این منبع را بدهید.
-
-اندروید ۸ یا تازه‌تر لازم است.
-
-## استفاده بدون هوش مصنوعی
-
-هیچ تنظیمی لازم نیست؛ برنامه را باز کنید و شروع کنید.
+**[⬇️ Download for Android (APK)](https://github.com/darinehgroup/ashpazbashi/releases/latest)**
 
 <p align="center">
-  <img src="docs/screenshots/kitchen.png" width="180" alt="آشپزخانه با جا و تاریخ هر قلم">
-  <img src="docs/screenshots/recipe.png" width="180" alt="صفحه‌ی یک رسپی">
-  <img src="docs/screenshots/cooking.png" width="180" alt="حالت پخت، یک مرحله در هر صفحه">
-  <img src="docs/screenshots/dark.png" width="180" alt="حالت تیره">
+  <img src="docs/screenshots/today.png" width="180" alt="The Today page with a suggested dish">
+  <img src="docs/screenshots/recipes.png" width="180" alt="The list of recipes">
+  <img src="docs/screenshots/plan.png" width="180" alt="A cooking plan with what has to be bought">
+  <img src="docs/screenshots/shopping.png" width="180" alt="The shopping list">
 </p>
 
-1. **بگویید چه دارید:** «آشپزخانه» ← «افزودن». نام را بنویسید؛ جا و تاریخ مصرف را خودش حدس می‌زند و می‌توانید اصلاح کنید.
-2. **غذا پیدا کنید:** «امروز» یک پیشنهاد می‌دهد، اول غذایی که چیز نزدیک به انقضا را مصرف کند. در «غذاها» جست‌وجو و فیلتر هست؛ «همه را داری» غذاهای بدون خرید را نشان می‌دهد.
-3. **برنامه بچینید:** در یک رسپی «برای بعد بچین» را بزنید، یا در «غذاها»، «برنامه‌ی تازه». روز، ساعت و تعداد نفر را بدهید؛ چیزهای کم به فهرست خرید می‌روند.
-4. **خرید کنید:** در «خرید» روی هر ردیف بزنید تا خریده شود و به آشپزخانه برود.
-5. **بپزید:** «شروع پخت» مرحله‌ها را یکی‌یکی با تایمر نشان می‌دهد. آخر برنامه «پخته شد» را بزنید تا مواد از موجودی کم شود.
+- **Shopping list and kitchen:** where each item is, how much of it there is, and how long it keeps.
+- **164 recipes:** Iranian, Asian, European and international, with filters for taste, time, how long the dish keeps, difficulty and kind of meat. You can add your own.
+- **Cooking plans:** give the dishes, the number of people and the hour. The app says what is missing, when it must be bought by, and when to start each step.
+- **Cooking mode:** one step at a time, with timers.
+- **AI, if you want it:** with your own key.
 
-چیزی تمام شد؟ در «آشپزخانه» روی همان قلم «تمام شد» را بزنید؛ خودش به فهرست خرید می‌رود. برای رسپی خودتان «غذاها» ← «رسپی تازه» را بزنید و فرم را پر کنید.
+Everything stays on the device. Each phone therefore has a kitchen of its own, and the shopping list is not shared between phones.
 
-## استفاده با هوش مصنوعی
+The interface is in Persian only. This guide gives the Persian labels next to their meaning.
 
-هوش مصنوعی سه کار را کوتاه می‌کند. حساب کردن کمبودها و زمان‌بندی همچنان کار خود برنامه است.
+## Install
+
+1. Get `ashpazbashi-1.0.0.apk` from the [release page](https://github.com/darinehgroup/ashpazbashi/releases/latest) on your phone.
+2. Open the file. If the phone asks, allow installing from this source.
+
+Android 8 or newer is needed.
+
+## Using it without AI
+
+There is nothing to set up. Open the app and start.
 
 <p align="center">
-  <img src="docs/screenshots/ai-settings.png" width="180" alt="گذاشتن کلید در تنظیمات">
-  <img src="docs/screenshots/ai-photo.png" width="180" alt="قلم‌هایی که از عکس شناخته شده‌اند">
-  <img src="docs/screenshots/ai-wish.png" width="180" alt="نوشتن برنامه با یک جمله">
+  <img src="docs/screenshots/kitchen.png" width="180" alt="The kitchen, with the place and date of each item">
+  <img src="docs/screenshots/recipe.png" width="180" alt="The page of a recipe">
+  <img src="docs/screenshots/cooking.png" width="180" alt="Cooking mode, one step on each screen">
+  <img src="docs/screenshots/dark.png" width="180" alt="Dark theme">
 </p>
 
-### وصل کردن
+1. **Say what you have:** «آشپزخانه» (Kitchen) → «افزودن» (Add). Type a name; the app guesses the place and the expiry date, and you can correct them.
+2. **Find a dish:** «امروز» (Today) suggests one, first of all a dish that uses what spoils soon. «غذاها» (Dishes) has search and filters; «همه را داری» (You have it all) shows what needs no shopping.
+3. **Plan a meal:** press «برای بعد بچین» (Plan for later) in a recipe, or «برنامه‌ی تازه» (New plan) in «غذاها». Give the day, the hour and the number of people. What is missing goes on the shopping list.
+4. **Shop:** in «خرید» (Shopping), tap a row to mark it as bought. It moves to the kitchen.
+5. **Cook:** «شروع پخت» (Start cooking) shows the steps one by one, with timers. At the end of a plan press «پخته شد» (Cooked), and the ingredients are taken from your stock.
 
-1. در [avalai.ir](https://avalai.ir) حساب بسازید و کمی اعتبار بخرید.
-2. در [ava.al/keys](https://ava.al/keys) یک کلید بسازید.
-3. در برنامه، دکمه‌ی تنظیمات (بالای صفحه) ← «هوش مصنوعی»، کلید را بچسبانید و «وصل کن» را بزنید. همان‌جا امتحان می‌شود.
+Something has run out? Press «تمام شد» (Finished) on that item in «آشپزخانه», and it goes on the shopping list. For a recipe of your own, open «غذاها» → «رسپی تازه» (New recipe) and fill in the form.
 
-مدل پیشنهادی `gpt-6-luna` است که هم متن را می‌خواند و هم عکس را. برای مدل دیگر «مدل دیگر» را انتخاب کنید و نامش را بنویسید. در «بیشتر» می‌شود مدل جدا برای عکس‌ها یا نشانی سرویس دیگری گذاشت، به شرطی که قالب Chat Completions شرکت OpenAI را بفهمد و درخواست از مرورگر (CORS) را بپذیرد.
+## Using it with AI
 
-### چه می‌کند
+AI makes three things shorter. Working out what is missing and when to start is still done by the app itself.
 
-| کار | کجا |
+<p align="center">
+  <img src="docs/screenshots/ai-settings.png" width="180" alt="Entering the key in the settings">
+  <img src="docs/screenshots/ai-photo.png" width="180" alt="Items recognised in a photo">
+  <img src="docs/screenshots/ai-wish.png" width="180" alt="Planning a meal with one sentence">
+</p>
+
+### Connecting
+
+1. Make an account at [avalai.ir](https://avalai.ir) and buy some credit.
+2. Create a key at [ava.al/keys](https://ava.al/keys).
+3. In the app, open the settings (the button at the top) → «هوش مصنوعی» (AI), paste the key and press «وصل کن» (Connect). It is tried out right away.
+
+The suggested model is `gpt-6-luna`, which reads both text and photos. For another one choose «مدل دیگر» (Another model) and type its name. Under «بیشتر» (More) you can set a separate model for photos, or the address of another service. That service has to understand the OpenAI Chat Completions format and accept requests from a browser (CORS).
+
+### What it does
+
+| What | Where |
 |---|---|
-| **از عکس می‌فهمد چه دارید:** کیسه‌ی خرید، قفسه‌ی یخچال یا رسید | «آشپزخانه» ← «افزودن» |
-| **از یک جمله برنامه می‌چیند:** «جمعه ناهار برای ۶ نفر قورمه‌سبزی» | دکمه‌ی باشی وسط نوار پایین |
-| **رسپی می‌نویسد:** از یک توضیح یا متنی که می‌چسبانید | «غذاها» ← «رسپی تازه» |
+| **Sees what you have in a photo** of a shopping bag, a fridge shelf or a receipt | «آشپزخانه» → «افزودن» |
+| **Makes a plan from one sentence**, such as "ghormeh sabzi for 6 people for lunch on Friday" | The cook in the middle of the bottom bar |
+| **Writes a recipe** from a description or a text you paste | «غذاها» → «رسپی تازه» |
 
-هیچ جوابی خودبه‌خود ثبت نمی‌شود؛ اول نشان داده می‌شود تا نگاهش کنید و درستش کنید.
+No answer is stored by itself. You see it first, and can correct it.
 
-### کلید و هزینه
+### Key and cost
 
-- هزینه از اعتبار خودتان در سرویس کم می‌شود. بهتر است آنجا سقف بگذارید.
-- کلید فقط روی همان دستگاه می‌ماند و در فایل پشتیبان نمی‌رود، ولی رمزنگاری نشده است؛ کسی که به گوشی باز شما دسترسی دارد می‌تواند آن را ببیند.
-- متن و عکس مستقیم از گوشی به همان سرویس می‌رود.
-- برای قطع کردن، در همان صفحه «قطع کردن و پاک کردن کلید» را بزنید.
+- The cost comes out of your own credit at the service. It is wise to set a limit there.
+- The key stays on the device and does not go into the backup file. It is not encrypted: whoever can use your unlocked phone can see it.
+- Text and photos go straight from the phone to that service.
+- To disconnect, press «قطع کردن و پاک کردن کلید» (Disconnect and delete the key) on the same page.
 
-## پشتیبان
+## Backup
 
-داده‌ها فقط روی دستگاه‌اند و با پاک شدن اپ یا داده‌های مرورگر از بین می‌روند. در «تنظیمات»، «پشتیبان» یک فایل بسازید و جای دیگری نگه دارید. همان‌جا می‌شود فایل را برگرداند، مثلاً روی گوشی تازه؛ آن‌وقت هر چه در برنامه هست با اطلاعات فایل عوض می‌شود.
+The data is only on the device, and is lost when the app or the data of the browser is deleted. Make a file in the settings under «پشتیبان» (Backup) and keep it somewhere else. The same page brings a file back, for example on a new phone; it then replaces everything in the app.
 
-## دانستنی‌ها
+## Good to know
 
-- **تاریخ‌ها و زمان‌ها تقریبی‌اند.** ماندگاری حدسی و مدت مرحله‌های پخت برای خانه‌های معمولی نوشته شده‌اند. پیش از خوردن چیزی که تاریخش نزدیک است خودتان نگاهش کنید، و بار اول برای هر غذا کمی وقت اضافه بگذارید.
-- **هوش مصنوعی اشتباه می‌کند.** مقدار و تاریخی را که از عکس خوانده پیش از ثبت نگاه کنید.
-- پختن مستقیم از روی رسپی، بدون برنامه، چیزی از موجودی کم نمی‌کند.
-- **عکس غذاها:** تا عکسی در `web/src/food` نباشد، بشقاب نقاشی‌شده دیده می‌شود؛ راهنمایش در همان پوشه است.
-- Safari و Firefox آزموده نشده‌اند.
+- **Dates and times are estimates.** The guessed expiry dates and the length of the cooking steps are meant for an ordinary home. Look at food that is close to its date before you eat it, and allow some extra time when you cook a dish for the first time.
+- **AI makes mistakes.** Check the amounts and dates that it read from a photo before you store them.
+- Cooking straight from a recipe, without a plan, takes nothing from your stock.
+- **Pictures of dishes:** a drawn plate is shown as long as there is no photo in `web/src/food`; the guide is in that folder.
+- Safari and Firefox have not been tested.
 
-## برای برنامه‌نویس‌ها
+## For developers
 
-### نسخه‌ی وب روی رایانه‌ی خود
+This repository is archived: 1.0.0 is the only version, and no updates are planned.
 
-فقط Node.js 26 لازم است (نسخه‌ی 26.15 یا تازه‌تر از همین شاخه):
+### The web version on your computer
+
+Only Node.js 26 is needed (26.15 or newer within that line):
 
 ```sh
 npm ci
 npm run dev
 ```
 
-نشانی‌ای را که چاپ می‌شود در مرورگر باز کنید.
+Open the address that it prints in a browser.
 
-برای گذاشتن نسخه‌ی وب روی اینترنت، `npm run build` را بزنید و پوشه‌ی `dist/web` را روی هر میزبان فایل ثابت بگذارید؛ چیزی برای اجرا ندارد. باید در ریشه‌ی یک دامنه با HTTPS باشد تا روی گوشی نصب شود و بدون اینترنت باز شود. اگر نشانی عوض شود، مرورگر داده‌های نشانی قبلی را نشان نمی‌دهد؛ پیش از آن پشتیبان بگیرید.
+To put the web version online, run `npm run build` and place the folder `dist/web` on any host for static files; there is nothing to run. It has to be at the root of a domain with HTTPS, so that it can be installed on a phone and opens offline. If the address changes, the browser does not show the data of the old one; make a backup first.
 
-### ساختن اپ اندروید
+### Building the Android app
 
-اپ با Capacitor ساخته می‌شود: همان صفحه‌های وب درون اپ می‌آیند. پوشه‌اش `android` است و Android Studio با SDK لازم دارد.
+The app is made with Capacitor: it contains the same web pages. It is in the folder `android` and needs Android Studio with an SDK.
 
 ```sh
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -119,29 +123,31 @@ npm run build:app
 (cd android && ./gradlew assembleDebug)
 ```
 
-فایل نصب در `android/app/build/outputs/apk/debug` است. نسخه‌ی آزمایشی کنار نسخه‌ی اصلی نصب می‌شود.
+The result is in `android/app/build/outputs/apk/debug`. The debug version installs beside the real one.
 
-**انتشار:** کلید امضا را یک بار بسازید و بیرون از مخزن نگه دارید؛ اگر گم شود دیگر نمی‌شود اپ را به‌روز کرد. مسیر و رمزش را در ‎`~/.gradle/gradle.properties` با نام‌های `ASHPAZBASHI_KEYSTORE`، `ASHPAZBASHI_KEYSTORE_PASSWORD`، `ASHPAZBASHI_KEY_ALIAS` و `ASHPAZBASHI_KEY_PASSWORD` بگذارید. شماره‌ی نسخه از `package.json` می‌آید و هر بار باید بیشتر شود. بعد `./gradlew assembleRelease`.
+**Release:** create a signing key once and keep it outside the repository; without it an installed app cannot be updated. Put its path and passwords in `~/.gradle/gradle.properties` as `ASHPAZBASHI_KEYSTORE`, `ASHPAZBASHI_KEYSTORE_PASSWORD`, `ASHPAZBASHI_KEY_ALIAS` and `ASHPAZBASHI_KEY_PASSWORD`. The version comes from `package.json` and has to go up each time. Then run `./gradlew assembleRelease`.
 
-فرق اپ با نسخه‌ی وب این است که اپ وقتی بسته است هم خبر می‌دهد: پایان تایمر، ده دقیقه پیش از مرحله‌هایی که باید سر وقت شروع شوند، و دو ساعت پیش از آخرین وقت خرید. مرورگر این کار را بدون سرور نمی‌تواند.
+Unlike the web version, the app also reminds you while it is closed: when a timer ends, ten minutes before steps that must start on time, and two hours before the last moment to shop. A browser cannot do this without a server.
 
-### ساختار کد
+### Structure
 
-| پوشه | چیست |
+| Folder | What it is |
 |---|---|
-| `core` | قاعده‌ها، بدون مرورگر: قلم‌ها، مقدارها، زمان‌بندی پخت و ۱۶۴ رسپی (`core/cookbook`) |
-| `web/src/kitchen` | داده‌های آشپزخانه، نگه داشتنشان روی دستگاه (IndexedDB) و پشتیبان |
-| `web/src/ai` | پرسیدن از هوش مصنوعی |
-| `web/src/screens` و `components` | صفحه‌ها |
-| `android` | پوسته‌ی اندروید |
+| `core` | The rules, without a browser: items, amounts, cooking schedules and the 164 recipes (`core/cookbook`) |
+| `web/src/kitchen` | The data of the kitchen, keeping it on the device (IndexedDB), and backups |
+| `web/src/ai` | Asking the AI |
+| `web/src/screens` and `components` | The pages |
+| `android` | The Android shell |
 
-### آزمون‌ها
+### Tests
 
 ```sh
-npm test            # نوع‌ها و آزمون‌های واحد
-npm run test:e2e    # ساختن صفحه‌ها و آزمون در مرورگر
+npm test            # types and unit tests
+npm run test:e2e    # builds the pages and tests them in a browser
 ```
 
-آزمون مرورگر یک Chromium نصب‌شده می‌خواهد؛ پیش‌فرض Helium است و با `BROWSER_PATH` عوض می‌شود. آزمون‌ها سرویس واقعی هوش مصنوعی را صدا نمی‌زنند.
+The browser tests need an installed Chromium; the default is Helium, and `BROWSER_PATH` changes it. The tests never call a real AI service.
 
-</div>
+## License
+
+[MIT](LICENSE)
