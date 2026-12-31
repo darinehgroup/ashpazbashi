@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { type Cut, cut, subscribe } from './net.ts';
 
 /**
  * The entry of the history that is on screen. Every entry is numbered in history.state, so that a move
@@ -80,44 +79,8 @@ export function replaceHash(hash: string) {
   for (const listener of hashListeners) listener();
 }
 
-/** Why nothing is expected from the server right now, as the screens show and act on it. */
-export function useCut(): Cut {
-  return useSyncExternalStore(subscribe, cut);
-}
-
-export function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      const media = matchMedia(query);
-      media.addEventListener('change', listener);
-      return () => media.removeEventListener('change', listener);
-    },
-    () => matchMedia(query).matches,
-  );
-}
-
 export function useTitle(title?: string) {
   useEffect(() => {
     document.title = title ? `${title} | آشپزباشی` : 'آشپزباشی';
   }, [title]);
-}
-
-/** For the heading of a new screen: focus introduces it to screen readers. */
-export function useFocusOnMount<T extends HTMLElement>(wanted = true) {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    if (wanted) ref.current?.focus();
-  }, []);
-  return ref;
-}
-
-/** True until the wait that the server asked for has passed; each new limit starts over. */
-export function useWait(limit: { seconds: number } | null): boolean {
-  const [done, setDone] = useState<object | null>(null);
-  useEffect(() => {
-    if (!limit) return;
-    const timer = setTimeout(() => setDone(limit), limit.seconds * 1000);
-    return () => clearTimeout(timer);
-  }, [limit]);
-  return limit !== null && done !== limit;
 }

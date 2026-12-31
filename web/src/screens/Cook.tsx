@@ -1,6 +1,6 @@
 // The tab of the dishes: the meals that are planned, and the recipe bank.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { PlanCard, Plans, RecipeCard, Recipes } from '../../../core/api.ts';
+import type { PlanCard, RecipeCard } from '../../../core/shapes.ts';
 import {
   COURSE_LABELS,
   CUISINE_LABELS,
@@ -29,17 +29,14 @@ import {
   WarningIcon,
 } from '../components/icons.tsx';
 import { MissingBadge } from '../components/MissingBadge.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { moodOf } from '../dish.ts';
 import { durationLabel, fa, whenLabel } from '../format.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { byLabel, filterCount, type Filters, findRecipes, type Group, GROUP_LABELS, NO_FILTERS } from '../meals.ts';
 import { newPlanPath, planPath, recipePath } from '../route.ts';
-import { useRead } from '../useRead.ts';
 
 type Props = {
-  rev: number | undefined;
-  now: number;
-  timeZone: string;
+  kitchen: Kitchen;
   /** They outlive this page, so that coming back from a recipe finds the same list. */
   filters: Filters;
   onFilters(filters: Filters): void;
@@ -47,10 +44,10 @@ type Props = {
   from: string | null;
 };
 
-export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
-  const plans = useRead<Plans>('/api/plans', rev);
-  const recipes = useRead<Recipes>('/api/recipes', rev);
-  const all = plans.data?.plans ?? [];
+export function Cook({ kitchen, filters, onFilters, from }: Props) {
+  const now = kitchen.now();
+  const timeZone = kitchen.timezone();
+  const all = kitchen.getPlans();
   const open = all.filter(({ status }) => status === 'open');
   const over = all.filter(({ status }) => status !== 'open');
 
@@ -64,8 +61,7 @@ export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
             <span>برنامه‌ی تازه</span>
           </a>
         </div>
-        {plans.failure && <LoadFailed title="برنامه‌ها بار نشدند" failure={plans.failure} onRetry={plans.reload} />}
-        {plans.data && open.length === 0 && (
+        {open.length === 0 && (
           <p className="hint">بگویید چه غذایی را برای چه ساعتی می‌خواهید؛ خرید و وقت شروع هر مرحله حساب می‌شود.</p>
         )}
         {open.length > 0 && (
@@ -92,9 +88,7 @@ export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
 
       <section aria-labelledby="recipes-title">
         <h2 id="recipes-title">رسپی‌ها</h2>
-        {recipes.failure && <LoadFailed title="رسپی‌ها بار نشدند" failure={recipes.failure} onRetry={recipes.reload} />}
-        {!recipes.data && !recipes.failure && <Placeholder text="در حال دریافت رسپی‌ها…" shape="dish" />}
-        {recipes.data && <Bank recipes={recipes.data.recipes} filters={filters} onFilters={onFilters} from={from} />}
+        <Bank recipes={kitchen.getRecipes()} filters={filters} onFilters={onFilters} from={from} />
       </section>
     </div>
   );
@@ -212,7 +206,7 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
         {chip('زیر نیم ساعت', filters.time === '30', () => change({ time: filters.time === '30' ? '' : '30' }), 'fast')}
         {group('fresh', 'salad')}
         {group('feast', 'feast')}
-        {recipes.some(({ own }) => own) && toggle('own', 'رسپی‌های خودمان')}
+        {recipes.some(({ own }) => own) && toggle('own', 'رسپی‌های خودم')}
       </div>
       <div className="found-line">
         <button type="button" className="text-action filter-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -277,7 +271,7 @@ function RecipeRow({ card, featured }: { card: RecipeCard; featured: boolean }) 
           <span className="recipe-time">
             <ClockIcon />
             {durationLabel(totalMinutes)}
-            {own && ' · رسپی خودمان'}
+            {own && ' · رسپی خودم'}
           </span>
           <MissingBadge missing={missing} />
           {rescues.length > 0 && (

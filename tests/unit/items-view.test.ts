@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Item, ItemEvent } from '../../core/api.ts';
+import type { HistoryEvent, Item } from '../../core/shapes.ts';
 import { NEW_ITEM } from '../../core/stock.ts';
 import { count, dayLabel, recentLabel, timeLabel } from '../../web/src/format.ts';
 import { byKind, homeItems, placesOf, shoppingList, suggestions } from '../../web/src/lists.ts';
@@ -13,6 +13,7 @@ const item = (name: string, change: Partial<Item> = {}): Item => ({
   name,
   tracked: true,
   updatedAt: 0,
+  lots: [],
   buyCount: 0,
   lastBoughtAt: null,
   ...change,
@@ -81,49 +82,41 @@ test('suggestions: not on the list, known, names that start with the text first,
   assert.equal(suggestions(many, 'چای').length, 5);
 });
 
-const event = (type: ItemEvent['type'], detail: Partial<ItemEvent['detail']> = {}): ItemEvent => ({
+const event = (type: HistoryEvent['type'], detail: Partial<HistoryEvent['detail']> = {}): HistoryEvent => ({
   id: 1,
   type,
-  memberId: 1,
-  memberName: 'مریم',
   itemId: 1,
   itemName: 'برنج',
   at: 0,
-  detail: {
-    itemName: 'برنج',
-    wantedBefore: false,
-    wantedAfter: false,
-    stockBefore: 'have',
-    stockAfter: 'have',
-    ...detail,
-  },
+  voided: false,
+  detail: { wantedBefore: false, wantedAfter: false, stockBefore: 'have', stockAfter: 'have', ...detail },
 });
-const text = (of: ItemEvent) => sentence(of).map((part) => part.text).join('');
+const text = (of: HistoryEvent) => sentence(of).map((part) => part.text).join('');
 
 test('each event of the history is one sentence', () => {
-  assert.equal(text(event('item_added', { wantedAfter: true })), 'مریم برنج را به فهرست اضافه کرد.');
-  assert.equal(text(event('item_removed', { wantedBefore: true })), 'مریم برنج را از فهرست برداشت.');
+  assert.equal(text(event('item_added', { wantedAfter: true })), 'برنج به فهرست اضافه شد.');
+  assert.equal(text(event('item_removed', { wantedBefore: true })), 'برنج از فهرست برداشته شد.');
   assert.equal(
     text(event('stock_changed', { wantedAfter: true, stockAfter: 'out' })),
-    'مریم برنج را «تمام شده» کرد و به فهرست خرید افزود.',
+    'برنج: تمام شده؛ به فهرست خرید رفت.',
   );
   assert.equal(
     text(event('stock_changed', { wantedBefore: true, wantedAfter: true, stockAfter: 'low' })),
-    'مریم برنج را «رو به اتمام» کرد.',
+    'برنج: رو به اتمام.',
   );
   assert.equal(
     text(event('stock_changed', { wantedBefore: true, stockAfter: 'have' })),
-    'مریم برنج را «داریم» کرد و از فهرست خرید برداشت.',
+    'برنج: داریم؛ از فهرست خرید برداشته شد.',
   );
-  assert.equal(text(event('item_bought', { quantity: '۲ کیسه' })), 'مریم برنج را خرید (۲ کیسه).');
-  assert.equal(text(event('item_bought')), 'مریم برنج را خرید.');
-  assert.equal(text(event('purchase_undone')), 'مریم خرید برنج را برگرداند.');
-  assert.equal(text(event('item_untracked')), 'مریم برنج را از خانه برداشت.');
-  assert.equal(text(event('item_tracked')), 'مریم برنج را به خانه اضافه کرد.');
-  assert.equal(text(event('undone')), 'مریم کار قبلی‌اش روی برنج را برگرداند.');
+  assert.equal(text(event('item_bought', { quantity: '۲ کیسه' })), 'برنج خریده شد (۲ کیسه).');
+  assert.equal(text(event('item_bought')), 'برنج خریده شد.');
+  assert.equal(text(event('purchase_undone')), 'خرید برنج برگردانده شد.');
+  assert.equal(text(event('item_untracked')), 'برنج از خانه برداشته شد.');
+  assert.equal(text(event('item_tracked')), 'برنج به خانه اضافه شد.');
+  assert.equal(text(event('undone')), 'برنج به حال قبل برگشت.');
 });
 
-test('dates and times are Persian, in the time zone of the home', () => {
+test('dates and times are Persian, in the local time zone', () => {
   // 28 December 2026, 10:55 UTC is 14:25 in Tehran.
   const at = Date.UTC(2026, 11, 28, 10, 55);
   assert.equal(dayLabel(at, 'Asia/Tehran'), 'دوشنبه ۷ دی ۱۴۰۵');

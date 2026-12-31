@@ -1210,10 +1210,6 @@
   display: block;
 }
 
-.doer {
-  display: block;
-}
-
 /* ---------- Making a plan ---------- */
 
 .card.wish {
@@ -1296,10 +1292,6 @@
 
 .found-dishes button:focus-visible {
   outline-offset: -4px;
-}
-
-.calculating:empty {
-  display: none;
 }
 
 .preview[aria-busy='true'] {

@@ -1,5 +1,5 @@
 // Which items each part of the interface shows, and in what order.
-import type { Item } from '../../core/api.ts';
+import type { Item } from '../../core/shapes.ts';
 import { nameKey } from '../../core/normalize.ts';
 import { FOOD_KINDS, type FoodKind, foodKind, type Place, PLACES } from '../../core/foods.ts';
 import { usualPlace } from '../../core/pantry.ts';
@@ -27,7 +27,7 @@ export function homeItems(items: Item[], query = ''): Item[] {
 }
 
 /** Where to look for it: where its lots are, or where such things usually are. */
-export function placesOf({ name, stock, lots = [] }: Item): Place[] {
+export function placesOf({ name, stock, lots }: Item): Place[] {
   return stock !== 'out' && lots.length ? PLACES.filter((place) => lots.some((lot) => lot.place === place)) : [usualPlace(name)];
 }
 

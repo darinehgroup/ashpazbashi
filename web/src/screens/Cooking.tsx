@@ -1,25 +1,21 @@
 // Cooking: one step at a time in letters that can be read from a meter away, with big buttons for wet hands,
 // the timers, and a screen that stays on. The steps are those of a recipe, or of a plan with several dishes.
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
-import type { Plan, RecipePage } from '../../../core/api.ts';
 import { amountLabel } from '../../../core/amounts.ts';
 import type { PlanTask } from '../../../core/plan.ts';
 import type { Recipe } from '../../../core/recipes.ts';
 import { MINUTE } from '../../../core/time.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call } from '../api.ts';
+import type { Actions } from '../actions.tsx';
 import { Bashi } from '../components/brand.tsx';
 import { Button } from '../components/Button.tsx';
 import { CheckIcon, ChevronBackIcon, ChevronForwardIcon, CloseIcon, PauseIcon, PlayIcon, PotIcon, RefreshIcon, TimerIcon } from '../components/icons.tsx';
-import { Notice } from '../components/Notice.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { moodOf } from '../dish.ts';
 import { countdownLabel, durationLabel, fa } from '../format.ts';
-import { useCut } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { KIND_LABELS } from '../meals.ts';
-import { cookPlanPath, planPath, recipePath, TAB_PATHS } from '../route.ts';
+import { planPath, recipePath, TAB_PATHS } from '../route.ts';
+import { allowReminders, placeOfTimer } from '../notify.ts';
 import { dropTimer, dropTimers, leftOf, pauseTimer, startTimer, type Timer, useTimers } from '../timers.ts';
-import { useRead } from '../useRead.ts';
 
 type Step = {
   key: string;
@@ -45,21 +41,20 @@ function usesOf(recipe: Recipe, stepId: string, servings: number): string[] {
   });
 }
 
-type Common = { heading: Ref<HTMLHeadingElement>; actions: Actions; onTitle(title: string): void };
+type Common = { kitchen: Kitchen; heading: Ref<HTMLHeadingElement>; actions: Actions; onTitle(title: string): void };
 
 /** Straight from a recipe: nothing is written down but the timers. */
-export function CookRecipe({ id, servings, heading, onTitle }: Omit<Common, 'actions'> & { id: string; servings: number | null }) {
-  const page = useRead<RecipePage>(`/api/recipes/${id}`, undefined);
-  const recipe = page.data?.recipe;
+export function CookRecipe({ kitchen, id, servings, heading, onTitle }: Omit<Common, 'actions'> & { id: string; servings: number | null }) {
+  const recipe = kitchen.findRecipe(id)?.recipe;
   useEffect(() => {
     if (recipe) onTitle(`پخت ${recipe.name}`);
   }, [recipe?.name]);
   const exit = recipePath(id);
   if (!recipe) {
     return (
-      <Waiting heading={heading} exit={exit}>
-        {page.failure ? <LoadFailed title="رسپی بار نشد" failure={page.failure} onRetry={page.reload} /> : <Placeholder text="در حال آوردن مرحله‌ها…" shape="dish" />}
-      </Waiting>
+      <Nothing heading={heading} exit={exit}>
+        <p className="empty-title">این رسپی پیدا نشد؛ شاید حذف شده باشد.</p>
+      </Nothing>
     );
   }
   const dish: Dish = {
@@ -88,41 +83,24 @@ export function CookRecipe({ id, servings, heading, onTitle }: Omit<Common, 'act
   );
 }
 
-/** A plan: every finished step is ticked for the whole home. */
-export function CookPlan({ id, heading, actions, onTitle, onChanged }: Common & { id: number; onChanged(): void }) {
-  const page = useRead<Plan>(`/api/plans/${id}`, undefined);
-  const [recipes, setRecipes] = useState<ReadonlyMap<string, Recipe>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const cutOff = useCut() !== null;
-  const plan = page.data;
+/** A plan: every finished step is ticked in it. */
+export function CookPlan({ kitchen, id, heading, actions, onTitle }: Common & { id: number }) {
+  const plan = kitchen.findPlan(id);
   useEffect(() => {
     if (plan) onTitle(`پخت ${plan.title}`);
   }, [plan?.title]);
 
-  // Only for what goes in at each step; without them the steps still work.
-  const wanted = plan?.dishes.map(({ recipeId }) => recipeId).join(' ') ?? '';
-  useEffect(() => {
-    for (const recipeId of wanted ? wanted.split(' ') : []) {
-      void call<RecipePage>(`/api/recipes/${recipeId}`).then((result) => {
-        if (result.ok) setRecipes((old) => new Map(old).set(recipeId, result.data.recipe));
-      });
-    }
-  }, [wanted]);
-
   const exit = planPath(id);
   if (!plan || plan.status !== 'open') {
     return (
-      <Waiting heading={heading} exit={exit}>
-        {page.failure && <LoadFailed title="برنامه بار نشد" failure={page.failure} onRetry={page.reload} />}
-        {!plan && !page.failure && <Placeholder text="در حال آوردن مرحله‌ها…" shape="dish" />}
-        {plan && <p className="empty-title">این برنامه تمام شده است.</p>}
-      </Waiting>
+      <Nothing heading={heading} exit={exit}>
+        <p className="empty-title">{plan ? 'این برنامه تمام شده است.' : 'این برنامه پیدا نشد.'}</p>
+      </Nothing>
     );
   }
 
   const dishes = plan.dishes.map(({ recipeId, name, servings }, index): Dish => {
-    const recipe = recipes.get(recipeId);
+    const recipe = kitchen.findRecipe(recipeId)?.recipe;
     // What thaws comes first; when it serves several dishes, it stands with the first of them.
     const mine = plan.tasks.filter((task) => task.key.startsWith(`${index}:`) || (task.kind === 'thaw' && (task.dish || plan.dishes[0]!.name) === name));
     return {
@@ -139,23 +117,9 @@ export function CookPlan({ id, heading, actions, onTitle, onChanged }: Common & 
     };
   });
 
-  async function tick(key: string) {
-    if (cutOff) return actions.explain(`${NEEDS_NET} این مرحله در برنامه تیک نخورد.`);
-    const result = await call<Plan>(`/api/plans/${id}/tasks`, { key, done: true });
-    if (result.ok) return page.set(result.data);
-    actions.explain(result.failure.status === 0 ? 'تیک ثبت نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
-  }
-
-  async function end() {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    const result = await call<Plan>(`/api/plans/${id}/end`, { status: 'cooked' });
-    setBusy(false);
-    if (!result.ok) return setError(result.failure.status === 0 ? 'ثبت تأیید نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
-    page.set(result.data);
+  function end() {
+    if (!actions.attempt(() => kitchen.endPlan(id, 'cooked') ?? true)) return;
     dropTimers(`plan/${id} `);
-    onChanged();
     actions.setToast({ text: 'نوش جان! موجودی خانه به‌روز شد.' });
     location.hash = TAB_PATHS.today;
   }
@@ -168,21 +132,18 @@ export function CookPlan({ id, heading, actions, onTitle, onChanged }: Common & 
       done={new Set(plan.tasks.flatMap(({ key, doneAt }) => (doneAt === null ? [] : [key])))}
       exit={exit}
       heading={heading}
-      onDone={(key) => void tick(key)}
+      onDone={(key) => actions.attempt(() => kitchen.tickTask(id, key, true))}
       finish={() => (
-        <>
-          {error && <Notice tone="problem">{error}</Notice>}
-          <Button variant="primary" busy={busy} offline={cutOff ? () => actions.explain(NEEDS_NET) : undefined} onClick={() => void end()}>
-            <CheckIcon />
-            <span>{busy ? 'در حال ثبت' : 'پخته شد؛ از موجودی کم کن'}</span>
-          </Button>
-        </>
+        <Button variant="primary" onClick={end}>
+          <CheckIcon />
+          <span>پخته شد؛ از موجودی کم کن</span>
+        </Button>
       )}
     />
   );
 }
 
-function Waiting({ heading, exit, children }: { heading: Ref<HTMLHeadingElement>; exit: string; children: ReactNode }) {
+function Nothing({ heading, exit, children }: { heading: Ref<HTMLHeadingElement>; exit: string; children: ReactNode }) {
   return (
     <div className="stove">
       <header className="stove-head">
@@ -210,7 +171,7 @@ type StoveProps = {
   place: string;
   title: string;
   dishes: Dish[];
-  /** What the home has ticked; null when nothing is. */
+  /** What is ticked in the plan; null when nothing is. */
   done: ReadonlySet<string> | null;
   exit: string;
   heading: Ref<HTMLHeadingElement>;
@@ -377,6 +338,12 @@ const clock = (milliseconds: number) => {
 function Clock({ id, label, total, timer }: { id: string; label: string; total: number; timer: Timer | undefined }) {
   const left = timer ? leftOf(timer) : total;
   const running = timer !== undefined && timer.endsAt !== null && !timer.rung;
+  function toggle() {
+    if (running) return pauseTimer(id);
+    startTimer(id, label, total);
+    // So that the phone can ring while the app is closed.
+    void allowReminders();
+  }
   return (
     <section className="timer" aria-label="تایمر این مرحله" data-state={timer?.rung ? 'rung' : running ? 'running' : undefined}>
       <div className="timer-ring" role="timer" aria-live="off">
@@ -395,7 +362,7 @@ function Clock({ id, label, total, timer }: { id: string; label: string; total: 
               <span>دیدم</span>
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => (running ? pauseTimer(id) : startTimer(id, label, total))}>
+            <Button variant="primary" onClick={toggle}>
               {running ? <PauseIcon /> : <PlayIcon />}
               <span>{running ? 'نگه‌دار' : timer ? 'ادامه' : 'شروع'}</span>
             </Button>
@@ -409,12 +376,6 @@ function Clock({ id, label, total, timer }: { id: string; label: string; total: 
       </div>
     </section>
   );
-}
-
-/** Where a timer leads: back to the plan or the recipe whose step it is. */
-function placeOfTimer(id: string): string {
-  const [, kind, name] = /^(plan|recipe)\/(\S+) /.exec(id) ?? [];
-  return kind === 'plan' ? cookPlanPath(Number(name)) : `${recipePath(name ?? '')}/start`;
 }
 
 /** The clocks of other steps, always in sight; also shown over the other pages, see Shell.tsx. */

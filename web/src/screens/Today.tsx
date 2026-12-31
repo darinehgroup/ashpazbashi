@@ -1,6 +1,6 @@
 // The first page: the next meal, one good idea, what has to be used first, and the ways into the recipes.
 import { type ReactNode, useEffect, useState } from 'react';
-import type { Item, PlanCard, Plans, RecipeCard, Recipes, State } from '../../../core/api.ts';
+import type { Item, PlanCard, RecipeCard } from '../../../core/shapes.ts';
 import { nameKey } from '../../../core/normalize.ts';
 import { localTime } from '../../../core/quiet.ts';
 import { DAY } from '../../../core/time.ts';
@@ -9,53 +9,43 @@ import { DishPhoto } from '../components/DishPhoto.tsx';
 import { FoodMark } from '../components/FoodMark.tsx';
 import { CalendarIcon, ChevronForwardIcon, ClockIcon, PlayIcon, PotIcon, RefreshIcon, SparkIcon, TickIcon, WarningIcon } from '../components/icons.tsx';
 import { MissingBadge } from '../components/MissingBadge.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { countdownLabel, durationLabel, expiryLabel, fa, whenLabel } from '../format.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { expiring } from '../lots.ts';
 import { type Filters, findRecipes, NO_FILTERS } from '../meals.ts';
 import { cookRecipePath, itemPath, newPlanPath, planPath, recipePath, TAB_PATHS } from '../route.ts';
-import { useRead } from '../useRead.ts';
 
 const EXPIRING_SHOWN = 3;
 /** The ideas of a day are chosen from this many of the best. */
 const IDEAS = 12;
 
 type Props = {
-  state: State | null;
-  /** Of the member who reads it. */
-  name: string;
-  now(): number;
-  timeZone: string;
-  today: string;
+  kitchen: Kitchen;
   /** Opens the recipes with these filters. */
   onFind(filters: Filters): void;
 };
 
-export function Today({ state, name, now, timeZone, today, onFind }: Props) {
-  const rev = state?.rev;
-  const plans = useRead<Plans>('/api/plans', rev);
-  const recipes = useRead<Recipes>('/api/recipes', rev);
-  const cards = recipes.data?.recipes ?? [];
-  const next = plans.data?.plans.find(({ status }) => status === 'open');
-  const first = expiring(state?.items ?? [], today).slice(0, EXPIRING_SHOWN);
+export function Today({ kitchen, onFind }: Props) {
+  const { items } = kitchen.getState();
+  const today = kitchen.today();
+  const timeZone = kitchen.timezone();
+  const cards = kitchen.getRecipes();
+  const next = kitchen.getPlans().find(({ status }) => status === 'open');
+  const first = expiring(items, today).slice(0, EXPIRING_SHOWN);
 
   return (
     <div className="page today">
       <div className="hello">
         <Bashi />
         <div>
-          <p className="hello-title">
-            {greeting(Number(localTime(now(), timeZone).slice(0, 2)))} <bdi dir="auto">{name}</bdi>!
-          </p>
-          <p>{news(next, first[0]?.item, state)}</p>
+          <p className="hello-title">{greeting(Number(localTime(kitchen.now(), timeZone).slice(0, 2)))}!</p>
+          <p>{news(next, first[0]?.item, items)}</p>
         </div>
       </div>
 
-      {next && <PlanBanner plan={next} now={now} timeZone={timeZone} />}
+      {next && <PlanBanner plan={next} now={kitchen.now} timeZone={timeZone} />}
 
-      {recipes.failure && <LoadFailed title="غذاها بار نشدند" failure={recipes.failure} onRetry={recipes.reload} />}
-      {!recipes.data && !recipes.failure && <Placeholder text="باشی دارد فکر می‌کند چی بپزیم…" shape="dish" />}
-      {cards.length > 0 && <Idea cards={cards} today={today} />}
+      <Idea cards={cards} today={today} />
 
       {first.length > 0 && (
         <section aria-labelledby="first-title" className="use-first">
@@ -74,7 +64,7 @@ export function Today({ state, name, now, timeZone, today, onFind }: Props) {
         </section>
       )}
 
-      {cards.length > 0 && <Collections cards={cards} onFind={onFind} />}
+      <Collections cards={cards} onFind={onFind} />
     </div>
   );
 }
@@ -86,11 +76,11 @@ function greeting(hour: number): string {
 }
 
 /** One line about what matters most today. */
-function news(plan: PlanCard | undefined, expiring: Item | undefined, state: State | null): string {
+function news(plan: PlanCard | undefined, expiring: Item | undefined, items: readonly Item[]): string {
   if (plan && plan.toBuy > 0) return `برای «${plan.title}» هنوز ${fa(plan.toBuy)} خرید مانده است.`;
   if (plan) return `«${plan.title}» در راه است؛ همه چیز آماده است.`;
   if (expiring) return `${expiring.name} منتظر است؛ امروز بپزیمش؟`;
-  const toBuy = state?.items.filter(({ wanted }) => wanted).length ?? 0;
+  const toBuy = items.filter(({ wanted }) => wanted).length;
   return toBuy ? `${fa(toBuy)} قلم در فهرست خرید مانده؛ امروز چی بپزیم؟` : 'امروز بوی چه غذایی در خانه بپیچد؟';
 }
 

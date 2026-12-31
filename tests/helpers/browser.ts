@@ -25,9 +25,8 @@ export async function launchBrowser(t: TestContext): Promise<Browser> {
 }
 
 /**
- * page.clock.install(), but the time limit of a request (AbortSignal.timeout in web/src/api.ts) stays on
- * the real clock. On the mocked one, a jump aborts whatever request is on its way at that moment, which a
- * test cannot know, and the app then takes the server for gone.
+ * page.clock.install(), but the time limit of a request (AbortSignal.timeout in web/src/ai/chat.ts) stays on
+ * the real clock. On the mocked one, a jump aborts whatever request is on its way at that moment.
  */
 export async function installClock(page: Page, options?: Parameters<Page['clock']['install']>[0]) {
   type Kept = { realTimeout: typeof AbortSignal.timeout };

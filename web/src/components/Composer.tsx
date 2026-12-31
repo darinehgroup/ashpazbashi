@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from 'react';
-import type { Item } from '../../../core/api.ts';
+import type { Item } from '../../../core/shapes.ts';
 import { displayName, isValidItemName } from '../../../core/normalize.ts';
 import { ITEM_NAME_MAX, NOTE_MAX, QUANTITY_MAX } from '../../../core/text.ts';
 import type { AddInput } from '../actions.tsx';

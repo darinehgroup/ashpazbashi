@@ -104,36 +104,3 @@ const MOODS: Record<Mood, ReactNode> = {
     </>
   ),
 };
-
-/** The cook on his own yellow tile: the icon of the app. */
-export function AppIcon() {
-  return (
-    <svg className="app-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="#ffb800" stroke={INK} strokeWidth="3" />
-      <path
-        d="M18 28c-3-1-5-4-4-7 1-3 4-5 7-4 2-4 6-7 11-7s9 3 11 7c3-1 6 1 7 4 1 3-1 6-4 7v4H18v-4Z"
-        fill="#fff"
-        stroke={INK}
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <circle cx="32" cy="41" r="14" fill="#ffe0c2" stroke={INK} strokeWidth="3" />
-      <path d="M27 35.8a2.2 2.2 0 1 0 .1 0ZM37 35.8a2.2 2.2 0 1 0 .1 0Z" fill={INK} />
-      <path
-        d="M32 43.5c-4-4-11-3.5-14 .5-1.4 1.8-.4 4 2 4 4 0 7.5-2 12-2s8 2 12 2c2.4 0 3.4-2.2 2-4-3-4-10-4.5-14-.5Z"
-        fill={INK}
-      />
-    </svg>
-  );
-}
-
-const TONES = ['fast', 'khoresh', 'feast', 'salad', 'polo'];
-
-/** The first letter of a member in a color of their own; a face would only be a guess. */
-export function Avatar({ id, name, className = '' }: { id: number; name: string; className?: string }) {
-  return (
-    <span className={`avatar ${className}`} data-mood={TONES[id % TONES.length]} aria-hidden="true">
-      {[...name.trim()][0] ?? '؟'}
-    </span>
-  );
-}

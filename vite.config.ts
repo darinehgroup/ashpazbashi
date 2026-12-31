@@ -4,11 +4,30 @@ import { join, relative, sep } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-// npm run build makes what the server gives out; npm run build:app the pages inside the Android app, which come from
-// the phone and look for the server at VITE_API_URL.
+// npm run build makes the files in dist/web: any host for static files can give them out, and the Android app has them inside.
 const { version } = JSON.parse(readFileSync(join(import.meta.dirname, 'package.json'), 'utf8')) as { version: string };
 process.env.VITE_APP_VERSION ??= version;
-const forApp = process.env.VITE_API_URL !== undefined && process.env.VITE_API_URL !== '';
+
+/** The key of the AI is on the page: no script from elsewhere runs beside it. Anyone may choose their own AI service. */
+const CONTENT_POLICY = [
+  "default-src 'self'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+/** Only in the build: the development server puts scripts of its own into the page. */
+function contentPolicy(): Plugin {
+  return {
+    name: 'content-policy',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_POLICY }, injectTo: 'head-prepend' },
+    ],
+  };
+}
 
 /**
  * After the build: lists every file of dist/web and an id of this build in asset-manifest.json, for the
@@ -30,8 +49,7 @@ function assetManifest(): Plugin {
       for (const path of paths) hash.update(path).update(readFileSync(join(dir, path)));
       const build = hash.digest('hex').slice(0, 16);
       // Photos of dishes are too heavy to fetch ahead; without one its drawn plate is shown.
-      // The panel is for one person, who has a network.
-      const files = paths.filter((path) => path !== 'sw.js' && !path.startsWith('panel/') && !/^assets\/panel-/.test(path) && !/^assets\/.*\.(jpe?g|webp|avif|png)$/.test(path)).map((path) => `/${path}`);
+      const files = paths.filter((path) => path !== 'sw.js' && !/^assets\/.*\.(jpe?g|webp|avif|png)$/.test(path)).map((path) => `/${path}`);
       writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ build, files }));
       const worker = join(dir, 'sw.js');
       writeFileSync(worker, readFileSync(worker, 'utf8').replace('__BUILD__', build));
@@ -41,18 +59,11 @@ function assetManifest(): Plugin {
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), ...(forApp ? [] : [assetManifest()])],
+  plugins: [react(), contentPolicy(), assetManifest()],
   build: {
-    outDir: forApp ? '../dist/app' : '../dist/web',
-    rolldownOptions: {
-      input: { index: 'web/index.html', ...(forApp ? {} : { panel: 'web/panel/index.html' }) },
-    },
+    outDir: '../dist/web',
     emptyOutDir: true,
-    // The CSP allows fonts and scripts only from our own origin, never as data: URLs.
+    // The policy allows fonts and scripts only from our own origin, never as data: URLs.
     assetsInlineLimit: 0,
-  },
-  server: {
-    // The object form keeps the browser's Host header, which the server compares with Origin.
-    proxy: { '/api': { target: `http://127.0.0.1:${process.env.PORT || 3000}` } },
   },
 });

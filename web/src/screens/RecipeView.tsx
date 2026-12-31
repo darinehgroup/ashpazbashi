@@ -1,8 +1,8 @@
 // One recipe: what goes in and what of it is at home, the steps, and the way to a plan.
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
-import type { Item, RecipePage } from '../../../core/api.ts';
+import type { Item, RecipePage } from '../../../core/shapes.ts';
 import { amountLabel } from '../../../core/amounts.ts';
-import { type HomeItem, stockOf } from '../../../core/plan.ts';
+import { stockOf } from '../../../core/plan.ts';
 import {
   COURSE_LABELS,
   CUISINE_LABELS,
@@ -13,8 +13,7 @@ import {
   STYLE_LABELS,
   TASTE_LABELS,
 } from '../../../core/recipes.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call } from '../api.ts';
+import type { Actions } from '../actions.tsx';
 import { Bashi } from '../components/brand.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { DishPhoto } from '../components/DishPhoto.tsx';
@@ -23,19 +22,15 @@ import { FoodMark } from '../components/FoodMark.tsx';
 import { CalendarIcon, CheckIcon, ClockIcon, EditIcon, FlameIcon, FreezerIcon, PlayIcon, PlusIcon, TrashIcon } from '../components/icons.tsx';
 import { MissingBadge } from '../components/MissingBadge.tsx';
 import { NeedState } from '../components/NeedState.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { moodOf } from '../dish.ts';
 import { durationLabel, fa } from '../format.ts';
-import { useCut } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { KIND_LABELS } from '../meals.ts';
 import { cookRecipePath, newPlanPath, TAB_PATHS } from '../route.ts';
-import { useRead } from '../useRead.ts';
 
 type Props = {
   id: string;
-  rev: number | undefined;
-  items: Item[];
-  today: string;
+  kitchen: Kitchen;
   actions: Actions;
   /** This page has its own header: the picture, with the way back on it and the title under it. */
   heading: Ref<HTMLHeadingElement>;
@@ -44,14 +39,13 @@ type Props = {
   onTitle(title: string): void;
 };
 
-export function RecipeView({ id, rev, items, today, actions, heading, back, onTitle }: Props) {
-  const page = useRead<RecipePage>(`/api/recipes/${id}`, rev);
-  const name = page.data?.recipe.name;
+export function RecipeView({ id, kitchen, actions, heading, back, onTitle }: Props) {
+  const page = kitchen.findRecipe(id);
+  const name = page?.recipe.name;
   useEffect(() => {
     if (name) onTitle(name);
   }, [name]);
-  if (!page.data) {
-    const isGone = page.failure?.status === 404;
+  if (!page) {
     return (
       <>
         <header className="topbar topbar-sub">
@@ -63,47 +57,35 @@ export function RecipeView({ id, rev, items, today, actions, heading, back, onTi
           </div>
         </header>
         <div className="page">
-          {isGone && (
-            <div className="empty-list">
-              <Bashi mood="oops" />
-              <p className="empty-title">این رسپی پیدا نشد؛ شاید حذف شده باشد.</p>
-            </div>
-          )}
-          {page.failure && !isGone && <LoadFailed title="رسپی بار نشد" failure={page.failure} onRetry={page.reload} />}
-          {!page.failure && <Placeholder text="در حال دریافت رسپی…" shape="dish" />}
+          <div className="empty-list">
+            <Bashi mood="oops" />
+            <p className="empty-title">این رسپی پیدا نشد؛ شاید حذف شده باشد.</p>
+          </div>
         </div>
       </>
     );
   }
-  return <Loaded page={page.data} items={items} today={today} actions={actions} heading={heading} back={back} />;
+  return <Loaded page={page} kitchen={kitchen} items={kitchen.getState().items} actions={actions} heading={heading} back={back} />;
 }
 
-type LoadedProps = Pick<Props, 'items' | 'today' | 'actions' | 'heading' | 'back'> & { page: RecipePage };
+type LoadedProps = Pick<Props, 'kitchen' | 'actions' | 'heading' | 'back'> & { page: RecipePage; items: Item[] };
 
-function Loaded({ page, items, today, actions, heading, back }: LoadedProps) {
+function Loaded({ page, kitchen, items, actions, heading, back }: LoadedProps) {
   const { recipe, own, handsMinutes, totalMinutes } = page;
-  const cutOff = useCut() !== null;
   const [servings, setServings] = useState(recipe.serves);
   const [sides, setSides] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const opener = useRef<HTMLButtonElement>(null);
 
   const needs = recipe.needs.map((need) => ({
     ...need,
     amount: need.amount === null ? null : (need.amount * servings) / recipe.serves,
   }));
-  const home: HomeItem[] = items.map(({ lots = [], ...item }) => ({ ...item, lots }));
-  const stock = stockOf({ needs }, home, today);
+  const stock = stockOf({ needs }, items, kitchen.today());
   const dishes = [recipe.id, ...sides].map((recipeId) => ({ recipeId, servings }));
 
-  async function remove() {
-    setBusy(true);
-    setError('');
-    const result = await call(`/api/recipes/${recipe.id}`, {}, 'DELETE');
-    setBusy(false);
-    if (!result.ok) return setError(result.failure.status === 0 ? 'حذف تأیید نشد. اتصال را بررسی کنید.' : result.failure.message);
+  function remove() {
+    kitchen.deleteRecipe(recipe.id);
     actions.setToast({ text: 'رسپی حذف شد.' });
     location.hash = TAB_PATHS.cook;
   }
@@ -118,12 +100,11 @@ function Loaded({ page, items, today, actions, heading, back }: LoadedProps) {
           {own && (
             <button
               type="button"
-              className={cutOff ? 'round-button is-off' : 'round-button'}
+              className="round-button"
               ref={opener}
               aria-label="حذف این رسپی"
               aria-haspopup="dialog"
-              aria-disabled={cutOff || undefined}
-              onClick={() => (cutOff ? actions.explain(NEEDS_NET) : setAsking(true))}
+              onClick={() => setAsking(true)}
             >
               <TrashIcon />
             </button>
@@ -144,7 +125,7 @@ function Loaded({ page, items, today, actions, heading, back }: LoadedProps) {
           {recipe.about && <p className="recipe-about">{recipe.about}</p>}
           <p className="meta">
             {[
-              own ? 'رسپی خودمان' : '',
+              own ? 'رسپی خودم' : '',
               `${CUISINE_LABELS[recipe.cuisine]} ${STYLE_LABELS[recipe.style]}`,
               COURSE_LABELS[recipe.course],
               PROTEIN_LABELS[recipe.protein],
@@ -255,19 +236,12 @@ function Loaded({ page, items, today, actions, heading, back }: LoadedProps) {
       {asking && (
         <ConfirmDialog
           title="حذف رسپی"
-          text={`«${recipe.name}» از رسپی‌های خانه حذف شود؟ برنامه‌هایی که با آن چیده‌اید می‌مانند.`}
+          text={`«${recipe.name}» از رسپی‌ها حذف شود؟ برنامه‌هایی که با آن چیده‌اید می‌مانند.`}
           safeLabel="بماند"
-          confirmLabel={error ? 'تلاش دوباره' : 'حذف شود'}
-          busyLabel="در حال حذف…"
-          busy={busy}
-          error={error}
-          offline={cutOff}
+          confirmLabel="حذف شود"
           opener={opener}
-          onSafe={() => {
-            setAsking(false);
-            setError('');
-          }}
-          onConfirm={() => void remove()}
+          onSafe={() => setAsking(false)}
+          onConfirm={remove}
         />
       )}
     </>

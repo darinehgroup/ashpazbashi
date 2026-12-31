@@ -6,7 +6,6 @@ import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        registerPlugin(BazaarPlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // The way back goes through the pages of the app first, and leaves it from the first one.

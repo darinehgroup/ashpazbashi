@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import { type TestContext, test } from 'node:test';
-import { HOME_NAME_MAX, MEMBER_NAME_MAX } from '../../core/text.ts';
-import { call, onUnauthorized, send, TIMEOUT_MS } from '../../web/src/api.ts';
-import { nameError } from '../../web/src/names.ts';
-import { isUnreachable } from '../../web/src/net.ts';
+import { test } from 'node:test';
 import { cookRecipePath, newPlanPath, parseRoute, placeOf } from '../../web/src/route.ts';
 
 test('routes come from the hash', () => {
@@ -11,18 +7,11 @@ test('routes come from the hash', () => {
   assert.deepEqual(parseRoute('#/'), { name: 'today' });
   assert.deepEqual(parseRoute('#/shop'), { name: 'shop' });
   assert.deepEqual(parseRoute('#/home'), { name: 'home' });
-  assert.deepEqual(parseRoute('#/more'), { name: 'more' });
-  assert.deepEqual(parseRoute('#/more/history'), { name: 'history' });
-  assert.deepEqual(parseRoute('#/more/account'), { name: 'account' });
-  assert.deepEqual(parseRoute('#/more/plan'), { name: 'subscription' });
+  assert.deepEqual(parseRoute('#/settings'), { name: 'settings' });
+  assert.deepEqual(parseRoute('#/settings/ai'), { name: 'ai' });
+  assert.deepEqual(parseRoute('#/settings/history'), { name: 'history' });
   assert.deepEqual(parseRoute('#/nothing'), { name: 'today' });
-  assert.deepEqual(parseRoute('#/join/AB-CD'), { name: 'join', code: 'AB-CD' });
-  assert.deepEqual(parseRoute('#/more/members'), { name: 'members' });
-  assert.deepEqual(parseRoute('#/more/device'), { name: 'device' });
-  assert.deepEqual(parseRoute('#/more/install'), { name: 'install' });
-  assert.deepEqual(parseRoute('#/more/members/12'), { name: 'member-code', id: 12 });
-  assert.deepEqual(parseRoute('#/more/members/x'), { name: 'today' });
-  assert.deepEqual(parseRoute('#/more/keys'), { name: 'keys' });
+  assert.deepEqual(parseRoute('#/join/AB-CD'), { name: 'today' });
 });
 
 test('the pages of the pantry and the kitchen have addresses too', () => {
@@ -57,91 +46,8 @@ test('every page knows its tab and its way back', () => {
   assert.equal(place('#/home/item/3').back?.href, '#/home');
   assert.equal(place('#/cook/plan/7').back?.href, '#/cook');
   assert.equal(place('#/cook/plan/7/edit').back?.href, '#/cook/plan/7');
-  assert.equal(place('#/more/members/2').back?.href, '#/more/members');
-  assert.deepEqual([place('#/more/keys').tab, place('#/more/keys').back?.href], [null, '#/more']);
-  assert.deepEqual(place('#/more').back, { href: '#/', label: 'بازگشت به امروز' });
+  assert.deepEqual([place('#/settings/ai').tab, place('#/settings/ai').back?.href], [null, '#/settings']);
+  assert.deepEqual(place('#/settings').back, { href: '#/', label: 'بازگشت به امروز' });
   assert.equal(place('#/cook/plan/7/start').back?.href, '#/cook/plan/7');
   assert.equal(place('#/cook/recipe/chelo/start').back?.href, '#/cook/recipe/chelo');
-});
-
-test('names are checked with the limits of the server', () => {
-  assert.equal(nameError('homeName', 'ا'.repeat(HOME_NAME_MAX)), '');
-  assert.equal(nameError('memberName', `  ${'ا'.repeat(MEMBER_NAME_MAX)}  `), '');
-  assert.equal(nameError('homeName', '  '), 'نام خانه را بنویسید.');
-  assert.equal(nameError('memberName', '\u200c'), 'نام خود را بنویسید.');
-  assert.equal(nameError('memberName', '\u0640'), 'نام خود را بنویسید.');
-  assert.equal(nameError('homeName', 'ا'.repeat(HOME_NAME_MAX + 1)), 'نام خانه باید ۴۰ نویسه یا کمتر باشد.');
-  assert.equal(nameError('memberName', 'ا'.repeat(MEMBER_NAME_MAX + 1)), 'نام شما باید ۳۰ نویسه یا کمتر باشد.');
-});
-
-/** Replaces fetch with one that gives this answer, and returns what was asked. */
-function answer(t: TestContext, response: () => Response) {
-  return t.mock.method(globalThis, 'fetch', async (_path: string, _init: RequestInit) => response());
-}
-
-test('the API layer sends JSON to our own origin with a time limit', async (t) => {
-  const timeout = t.mock.method(AbortSignal, 'timeout');
-  const fetched = answer(t, () => Response.json({ ok: true }));
-  assert.deepEqual(await call('/api/logout', {}), { ok: true, data: { ok: true } });
-  const [path, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
-  assert.equal(path, '/api/logout');
-  assert.equal(init.method, 'POST');
-  assert.equal(init.credentials, 'same-origin');
-  assert.equal(init.body, '{}');
-  assert.deepEqual(init.headers, { 'content-type': 'application/json' });
-  assert.ok(init.signal);
-  assert.equal(TIMEOUT_MS, 8000);
-  assert.deepEqual(timeout.mock.calls[0]!.arguments, [8000]);
-});
-
-test('a deletion is sent as DELETE, with the JSON body the server asks for', async (t) => {
-  const fetched = answer(t, () => Response.json({ ok: true }));
-  await call('/api/invites/1', {}, 'DELETE');
-  const [, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
-  assert.equal(init.method, 'DELETE');
-  assert.equal(init.body, '{}');
-});
-
-test('errors become {error, message}, and every 401 is reported', async (t) => {
-  let reported = 0;
-  onUnauthorized(() => reported++);
-  t.after(() => onUnauthorized(() => {}));
-
-  answer(t, () => Response.json({ error: 'unauthenticated', message: 'وارد نشده‌اید.' }, { status: 401 }));
-  const expected = { ok: false, failure: { status: 401, error: 'unauthenticated', message: 'وارد نشده‌اید.' } };
-  assert.deepEqual(await send('/api/session'), expected);
-  assert.equal(reported, 0);
-  assert.deepEqual(await call('/api/anything'), expected);
-  assert.equal(reported, 1);
-
-  answer(t, () => Response.json({ error: 'too_many_attempts', message: 'زیاد' }, { status: 429, headers: { 'retry-after': '90' } }));
-  const limited = await call('/api/login', {});
-  assert.ok(!limited.ok && limited.failure.retryAfter === 90);
-
-  // A proxy's own error page.
-  answer(t, () => new Response('<html>Bad gateway</html>', { status: 502 }));
-  const broken = await call('/api/session');
-  assert.ok(!broken.ok && broken.failure.status === 502 && broken.failure.error === 'server_error');
-
-  answer(t, () => {
-    throw new TypeError('fetch failed');
-  });
-  assert.deepEqual(await call('/api/session'), {
-    ok: false,
-    failure: { status: 0, error: 'network', message: 'اتصال برقرار نشد' },
-  });
-});
-
-test('a 502 of our own server, when Bazaar did not answer, is not a lost connection', async (t) => {
-  answer(t, () => Response.json({ error: 'store_unreachable', message: 'بازار جواب نداد' }, { status: 502 }));
-  const result = await call('/api/plan/bazaar', { productId: 'x', purchaseToken: 'y' });
-  assert.ok(!result.ok && result.failure.error === 'store_unreachable');
-  assert.equal(isUnreachable(), false);
-});
-
-test('with the etag of the state, "nothing changed" is an answer and not an error', async (t) => {
-  const fetched = answer(t, () => new Response(null, { status: 304 }));
-  assert.deepEqual(await call('/api/state', undefined, undefined, '"3"'), { ok: true, data: null });
-  const [, init] = fetched.mock.calls[0]!.arguments as unknown as [string, RequestInit];
-  assert.deepEqual(init.headers, { 'if-none-match': '"3"' });
 });

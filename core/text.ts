@@ -1,5 +1,3 @@
-export const HOME_NAME_MAX = 40;
-export const MEMBER_NAME_MAX = 30;
 export const ITEM_NAME_MAX = 60;
 export const QUANTITY_MAX = 30;
 export const NOTE_MAX = 200;

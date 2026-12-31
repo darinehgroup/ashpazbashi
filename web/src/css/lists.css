@@ -198,7 +198,7 @@
   transition: border-color var(--dur-fast), transform var(--dur-fast) var(--ease-pop);
 }
 
-.item:has(.buy-button:active:not(.is-off)) {
+.item:has(.buy-button:active) {
   transform: scale(0.985);
 }
 
@@ -237,22 +237,18 @@
   outline-offset: 2px;
 }
 
-.buy-button:active:not(.is-off) {
+.buy-button:active {
   border-color: var(--color-basil);
   background: var(--color-basil);
   color: var(--color-on-basil);
 }
 
-.buy-button.is-off {
-  border-style: dashed;
-}
-
 @media (hover: hover) {
-  .item:has(.buy-button:not(.is-off):hover) {
+  .item:has(.buy-button:hover) {
     border-color: var(--color-text);
   }
 
-  .buy-button:not(.is-off):hover {
+  .buy-button:hover {
     border-color: var(--color-basil);
     color: var(--color-basil-text);
   }
@@ -319,22 +315,6 @@
   height: 18px;
 }
 
-.item[data-waiting] {
-  border-style: dashed;
-  border-color: var(--color-field);
-}
-
-/* Someone else has just bought it. */
-.item[data-gone] {
-  border-color: var(--cat-khoresh-accent);
-  background: var(--color-basil-soft);
-  animation: jump 380ms var(--ease-pop);
-}
-
-.item[data-gone] h4 {
-  text-decoration: line-through;
-}
-
 .recent-item {
   min-height: 60px;
   background: var(--color-surface-subtle);
@@ -362,8 +342,7 @@
   }
 }
 
-.flash,
-[data-marked]:not([data-gone]) {
+.flash {
   animation: glow 1500ms ease-out;
 }
 
@@ -548,8 +527,7 @@
   white-space: nowrap;
 }
 
-.stock-button .icon,
-.stock-button .stock-icon {
+.stock-button .icon {
   width: 20px;
   height: 20px;
 }
@@ -588,11 +566,6 @@
   border-color: var(--color-pomegranate);
   background: var(--color-pomegranate-soft);
   color: var(--color-pomegranate-text);
-}
-
-.stock-button.is-off {
-  border-color: var(--color-disabled-border);
-  color: var(--color-disabled-text);
 }
 
 @media (max-width: 374px) {

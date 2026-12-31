@@ -40,4 +40,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For the timers of the kitchen. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- A timer that rings some minutes late has burnt the rice. Before Android 13 the plugin's own permission does. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

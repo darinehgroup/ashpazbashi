@@ -71,7 +71,6 @@
   height: 18px;
 }
 
-.button-wide,
 .wide {
   width: 100%;
 }
@@ -99,20 +98,15 @@
   }
 }
 
-/* Not now: said by the look, the word stays readable. A press on one of these tells why. */
-.button[aria-disabled='true'],
-.button.is-off {
+/* Not now: said by the look, the word stays readable. */
+.button[aria-disabled='true'] {
   border-color: var(--color-disabled-border);
   background: var(--color-disabled-bg);
   color: var(--color-disabled-text);
   cursor: default;
 }
 
-.is-off {
-  border-style: dashed;
-}
-
-/* A request is running: it keeps its color. */
+/* It is being done: it keeps its color. */
 .button-primary[aria-disabled='true']:has(.dots),
 .button-danger-solid[aria-disabled='true']:has(.dots) {
   border-color: transparent;
@@ -168,10 +162,6 @@
   color: var(--color-on-saffron);
 }
 
-.round-button.is-off {
-  background: transparent;
-}
-
 .text-action {
   display: inline-flex;
   align-items: center;
@@ -191,11 +181,6 @@
 .text-action.text-danger,
 .button-quiet.text-danger {
   color: var(--color-pomegranate-text);
-}
-
-.text-action.is-off {
-  color: var(--color-disabled-text);
-  text-decoration-style: dashed;
 }
 
 /* ---------- Badges: always an icon or a word with the color ---------- */
@@ -531,7 +516,6 @@ input[type='checkbox']:not([role='switch']):checked {
   cursor: pointer;
 }
 
-/* The one switch of the shopping list; those of the news have their own. */
 .switch {
   display: inline-flex;
   align-items: center;
@@ -758,24 +742,9 @@ input[type='checkbox']:not([role='switch']):checked {
   margin-inline-start: auto;
 }
 
-.rejected-title {
-  font-weight: 800;
-}
-
-.rejected ul {
-  padding-inline-start: 1.2rem;
-  list-style: disc;
-}
-
 /* Between the header and the page. */
 .column > .notice {
   margin: var(--space-4) var(--page-pad) 0;
-}
-
-.stack {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
 }
 
 .toast-anchor {
@@ -798,19 +767,8 @@ input[type='checkbox']:not([role='switch']):checked {
   max-width: 440px;
 }
 
-.toast,
-.problem {
+.toast {
   pointer-events: auto;
-}
-
-.problem .notice {
-  box-shadow: var(--shadow-nav);
-}
-
-.problem-actions {
-  display: flex;
-  flex-wrap: wrap;
-  margin-inline-start: auto;
 }
 
 .toast {
@@ -895,24 +853,11 @@ input[type='checkbox']:not([role='switch']):checked {
   color: var(--color-text-muted);
 }
 
-.dialog-offline {
-  color: var(--color-warning-text);
-  font-weight: 700;
-}
-
-.dialog-offline:not(:empty) {
-  margin-top: var(--space-3);
-}
-
 .dialog-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   gap: var(--space-3);
   margin-top: var(--space-5);
-}
-
-.unsent {
-  color: var(--color-warning-text);
 }
 
 .bashi-sheet {
@@ -946,12 +891,14 @@ input[type='checkbox']:not([role='switch']):checked {
 
 .bashi-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
+/* With large text the words go below the picture instead of breaking in the middle. */
 .bashi-head > div {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 
@@ -978,6 +925,7 @@ input[type='checkbox']:not([role='switch']):checked {
 
 .bashi-choice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
@@ -998,8 +946,18 @@ input[type='checkbox']:not([role='switch']):checked {
   }
 }
 
+.bashi-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .choice-text {
   display: grid;
+  flex: 1 1 8rem;
   min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--text-sm);

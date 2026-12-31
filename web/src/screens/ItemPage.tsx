@@ -1,81 +1,53 @@
 // One item of the home: what there is of it, where, and until when.
 import { useRef, useState } from 'react';
-import type { Item, LotChange, PantryEntry, PantryResult } from '../../../core/api.ts';
+import type { Item, LotChange } from '../../../core/shapes.ts';
 import type { Unit } from '../../../core/amounts.ts';
 import { foodOf, type Place } from '../../../core/foods.ts';
 import { freshness, guessExpiry, type Lot, LOTS_MAX, usualPlace } from '../../../core/pantry.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call, type Failure } from '../api.ts';
+import type { Actions } from '../actions.tsx';
 import { Button } from '../components/Button.tsx';
 import { AmountField, DateField, PlaceIcon, PlaceSelect, readNumber, writeNumber } from '../components/fields.tsx';
 import { FoodMark } from '../components/FoodMark.tsx';
 import { BasketIcon, PlusIcon, WarningIcon } from '../components/icons.tsx';
-import { Notice } from '../components/Notice.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
-import { useCut } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { lotLabel } from '../lots.ts';
-import { uuid } from '../store.ts';
 
 type Props = {
   item: Item | undefined;
-  loading: boolean;
-  loadError: Failure | null;
-  today: string;
+  kitchen: Kitchen;
   actions: Actions;
-  onRetry(): void;
-  /** Reads the home again and settles when it is on screen. */
-  onChanged(): Promise<void>;
 };
 
-export function ItemPage({ item, loading, loadError, today, actions, onRetry, onChanged }: Props) {
-  const cutOff = useCut() !== null;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+export function ItemPage({ item, kitchen, actions }: Props) {
   /** The lot whose fields are open; 0 for a new one. */
   const [open, setOpen] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const request = useRef(uuid());
-  const offline = cutOff ? () => actions.explain(NEEDS_NET) : undefined;
+  const today = kitchen.today();
 
   if (!item) {
     return (
       <div className="page">
-        {loading && !loadError && <Placeholder text="در حال دریافت…" shape="home" />}
-        {loading && loadError && <LoadFailed title="اقلام خانه بار نشدند" failure={loadError} onRetry={onRetry} />}
-        {!loading && (
-          <div className="empty-list">
-            <p className="empty-title">این قلم دیگر در خانه نیست.</p>
-          </div>
-        )}
+        <div className="empty-list">
+          <p className="empty-title">این قلم دیگر در خانه نیست.</p>
+        </div>
       </div>
     );
   }
-  const { name } = item;
-  const lots = item.lots ?? [];
+  const { name, lots } = item;
 
-  async function send<T>(path: string, body: unknown, method: 'PATCH' | 'DELETE' | undefined, done: string) {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    const result = await call<T>(path, body, method);
-    // Someone else may have taken the lot away: then the page shows that.
-    if (result.ok || result.failure.status === 404) await onChanged();
-    setBusy(false);
-    if (!result.ok) return setError(result.failure.status === 0 ? 'ثبت نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
-    request.current = uuid();
-    setOpen(null);
-    actions.setToast({ text: done });
+  function change(work: () => unknown, done: string) {
+    if (actions.attempt(() => (work(), true))) {
+      setOpen(null);
+      actions.setToast({ text: done });
+    }
     heading.current?.focus();
   }
 
-  const save = (id: number, change: LotChange) => send(`/api/lots/${id}`, change, 'PATCH', 'عوض شد.');
+  const save = (id: number, part: LotChange) => change(() => kitchen.changeLot(id, part), 'عوض شد.');
   const end = (id: number, finished: boolean) =>
-    send(`/api/lots/${id}`, { finished }, 'DELETE', finished && lots.length === 1 ? 'تمام شد و به فهرست خرید رفت.' : 'برداشته شد.');
-  function add(entry: Omit<PantryEntry, 'name'>) {
-    const body = { requestId: request.current, entries: [{ name, ...entry }] };
-    return send<PantryResult>('/api/pantry', body, undefined, 'در خانه ثبت شد.');
-  }
+    change(() => kitchen.endLot(id, finished), finished && lots.length === 1 ? 'تمام شد و به فهرست خرید رفت.' : 'برداشته شد.');
+  const add = (part: LotChange) => change(() => kitchen.putAway([{ name, ...part }]), 'در خانه ثبت شد.');
 
   return (
     <div className="page">
@@ -118,20 +90,19 @@ export function ItemPage({ item, loading, loadError, today, actions, onRetry, on
                   <button type="button" className="text-action" aria-expanded={open === lot.id} onClick={() => setOpen(open === lot.id ? null : lot.id)}>
                     {open === lot.id ? 'بستن' : 'اصلاح'}
                   </button>
-                  <button type="button" className={`text-action${cutOff ? ' is-off' : ''}`} onClick={() => (offline ? offline() : void end(lot.id, true))}>
+                  <button type="button" className="text-action" onClick={() => end(lot.id, true)}>
                     تمام شد
                   </button>
-                  <button type="button" className={`text-action text-danger${cutOff ? ' is-off' : ''}`} onClick={() => (offline ? offline() : void end(lot.id, false))}>
+                  <button type="button" className="text-action text-danger" onClick={() => end(lot.id, false)}>
                     اشتباه بود، بردار
                   </button>
                 </div>
-                {open === lot.id && <LotForm name={name} lot={lot} today={today} busy={busy} offline={offline} onSave={(change) => save(lot.id, change)} />}
+                {open === lot.id && <LotForm name={name} lot={lot} today={today} onSave={(change) => save(lot.id, change)} />}
               </li>
             );
           })}
         </ul>
-        {error && <Notice tone="problem">{error}</Notice>}
-        {open === 0 && <LotForm name={name} lot={null} today={today} busy={busy} offline={offline} onSave={add} />}
+        {open === 0 && <LotForm name={name} lot={null} today={today} onSave={add} />}
         {open !== 0 && lots.length < LOTS_MAX && (
           <Button variant="secondary" onClick={() => setOpen(0)}>
             <PlusIcon />
@@ -148,16 +119,14 @@ type FormProps = {
   /** Null for a new one. */
   lot: Lot | null;
   today: string;
-  busy: boolean;
-  offline: (() => void) | undefined;
   onSave(change: LotChange): void;
 };
 
-function LotForm({ name, lot, today, busy, offline, onSave }: FormProps) {
+function LotForm({ name, lot, today, onSave }: FormProps) {
   const [place, setPlace] = useState<Place>(lot?.place ?? usualPlace(name));
   const [text, setText] = useState(writeNumber(lot?.amount ?? null));
   const [unit, setUnit] = useState<Unit>(lot?.unit ?? foodOf(name)?.unit ?? 'piece');
-  /** Undefined while it is left to the server, which knows the usual time for each place. */
+  /** Undefined while it is left to the kitchen, which knows the usual time for each place. */
   const [day, setDay] = useState<string | null | undefined>(lot && !lot.guessed ? lot.expiresOn : undefined);
   const amount = readNumber(text);
   const guess = guessExpiry(name, place, today);
@@ -168,7 +137,7 @@ function LotForm({ name, lot, today, busy, offline, onSave }: FormProps) {
       className="entry-fields"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || offline || Number.isNaN(amount)) return offline?.();
+        if (Number.isNaN(amount)) return;
         onSave({ place, amount, unit: amount === null ? null : unit, ...(day === undefined ? {} : { expiresOn: day }) });
       }}
     >
@@ -182,8 +151,8 @@ function LotForm({ name, lot, today, busy, offline, onSave }: FormProps) {
         }}
       />
       <DateField label={day === undefined && shown ? 'مصرف تا (حدسی)' : 'مصرف تا'} value={shown} today={today} onChange={setDay} />
-      <Button variant="primary" type="submit" busy={busy} offline={offline}>
-        {busy ? 'در حال ثبت' : 'ثبت'}
+      <Button variant="primary" type="submit">
+        ثبت
       </Button>
     </form>
   );

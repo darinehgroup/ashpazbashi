@@ -1,6 +1,6 @@
 // What the cooking pages say about recipes and plans, and how recipes are looked for.
 import type { PlanNeed, PlanTask } from '../../core/plan.ts';
-import type { RecipeCard } from '../../core/api.ts';
+import type { RecipeCard } from '../../core/shapes.ts';
 import { amountLabel, shoppingAmount } from '../../core/amounts.ts';
 import { nameKey } from '../../core/normalize.ts';
 import { localDay, localTime } from '../../core/quiet.ts';

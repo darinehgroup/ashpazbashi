@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { foodOf } from '../../core/foods.ts';
 import { stepsProblem } from '../../core/recipes.ts';
 import { minutesNeeded } from '../../core/schedule.ts';
-import { cookbook } from '../../server/cookbook/index.ts';
+import { cookbook } from '../../core/cookbook/index.ts';
 
 const ids = new Set(cookbook.map(({ id }) => id));
 

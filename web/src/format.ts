@@ -1,4 +1,4 @@
-// Numbers, dates and times as they are shown: Persian digits, the Persian calendar, the home's time zone.
+// Numbers, dates and times as they are shown: Persian digits, the Persian calendar, local times.
 import { addDays, DAY, daysBetween } from '../../core/time.ts';
 
 export const count = (number: number) => `${number.toLocaleString('fa-IR')} قلم`;
@@ -41,24 +41,6 @@ export function updatedLabel(at: number, now: number, timeZone: string): string 
   const [weekday, number, month, year] = day.split(' ');
   if (dayLabel(now, timeZone).endsWith(` ${year}`)) return `${weekday} ${number} ${month}، ${time}`;
   return `${number} ${month} ${year}، ${time}`;
-}
-
-/** "امروز، ساعت ۱۴:۳۰" or "یکشنبه ۶ دی، ساعت ۱۸:۱۰": when an invite was made. */
-export function createdLabel(at: number, now: number, timeZone: string): string {
-  const day = dayLabel(at, timeZone);
-  // Without the year, which an invite that lives two days does not need.
-  const name = day === dayLabel(now, timeZone) ? 'امروز' : day.slice(0, day.lastIndexOf(' '));
-  return `${name}، ساعت ${timeLabel(at, timeZone)}`;
-}
-
-/** "۴۷ ساعت و ۲۰ دقیقه دیگر"; '' when no time is left. */
-export function leftLabel(milliseconds: number): string {
-  if (milliseconds <= 0) return '';
-  if (milliseconds < 60_000) return 'کمتر از یک دقیقه دیگر';
-  const minutes = Math.ceil(milliseconds / 60_000);
-  const hours = Math.floor(minutes / 60);
-  const parts = [hours && `${fa(hours)} ساعت`, minutes % 60 && `${fa(minutes % 60)} دقیقه`];
-  return `${parts.filter(Boolean).join(' و ')} دیگر`;
 }
 
 /** "۴۵ دقیقه", "۱ ساعت و ۲۰ دقیقه", "۲ روز و ۳ ساعت" */
@@ -127,8 +109,23 @@ export function fromPersian({ year, month, day }: PersianDate): string | null {
   return null;
 }
 
-/** "۰۹:۴۲": the minutes and seconds of a code. */
+/** "۰۹:۴۲": minutes and seconds. */
 export function countdownLabel(seconds: number): string {
   const two = (number: number) => number.toLocaleString('fa-IR', { minimumIntegerDigits: 2 });
   return `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
+}
+
+/** "۷:۳۰" for '07:30'. */
+export function clockLabel(time: string): string {
+  const [hour, minute] = time.split(':').map(Number) as [number, number];
+  return `${fa(hour)}:${minute.toLocaleString('fa-IR', { minimumIntegerDigits: 2 })}`;
+}
+
+/** Every half hour of the day, and the current time when it is not one of them. */
+export function timeChoices(current: string): string[] {
+  const halves = Array.from({ length: 48 }, (_, index) => {
+    const hour = String(Math.floor(index / 2)).padStart(2, '0');
+    return `${hour}:${index % 2 ? '30' : '00'}`;
+  });
+  return halves.includes(current) ? halves : [...halves, current].sort();
 }

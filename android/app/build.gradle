@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId "com.darineh.ashpazbashi"
         minSdkVersion rootProject.ext.minSdkVersion
-        // The version of package.json; every upload to Bazaar needs a higher code.
+        // The version of package.json; an update needs a higher code.
         def version = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
         def (major, minor, patch) = version.tokenize('.')*.toInteger()
         versionCode major * 10000 + minor * 100 + patch
@@ -37,7 +37,7 @@ android {
     }
     buildTypes {
         debug {
-            // Beside the one from the store.
+            // Beside the real one.
             applicationIdSuffix '.debug'
         }
         release {
@@ -55,8 +55,6 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    // Cafe Bazaar
-    implementation 'com.github.cafebazaar.Poolakey:poolakey:2.2.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

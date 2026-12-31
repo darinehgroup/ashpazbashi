@@ -2,15 +2,14 @@ import { isDay, TIME_PATTERN } from '../../core/time.ts';
 
 export type Tab = 'today' | 'cook' | 'shop' | 'home';
 
-/** The page of the home and its members, and those under it. */
-export type Subpage = 'more' | 'history' | 'members' | 'device' | 'install' | 'notifications' | 'keys' | 'account' | 'subscription';
+/** The settings, and the pages under them. */
+export type Subpage = 'settings' | 'ai' | 'reminders' | 'history' | 'backup';
 
 /** What a new plan starts with; it stays in the address while it is being made, so nothing gets lost. */
 export type Draft = { dishes: { recipeId: string; servings: number }[]; day: string | null; time: string | null };
 
 export type Route =
   | { name: Tab | Subpage }
-  | { name: 'member-code'; id: number }
   | { name: 'put-away' }
   | { name: 'item'; id: number }
   | { name: 'recipe'; id: string }
@@ -20,25 +19,18 @@ export type Route =
   | { name: 'write-recipe' }
   | { name: 'new-plan'; draft: Draft }
   | { name: 'plan'; id: number }
-  | { name: 'edit-plan'; id: number }
-  | { name: 'join'; code: string };
+  | { name: 'edit-plan'; id: number };
 
-export const MORE_PATH = '#/more';
-export const HISTORY_PATH = '#/more/history';
-export const MEMBERS_PATH = '#/more/members';
-export const DEVICE_PATH = '#/more/device';
-export const INSTALL_PATH = '#/more/install';
-export const NOTIFICATIONS_PATH = '#/more/notifications';
-export const KEYS_PATH = '#/more/keys';
-export const ACCOUNT_PATH = '#/more/account';
-export const SUBSCRIPTION_PATH = '#/more/plan';
+export const SETTINGS_PATH = '#/settings';
+export const AI_PATH = '#/settings/ai';
+export const REMINDERS_PATH = '#/settings/reminders';
+export const HISTORY_PATH = '#/settings/history';
+export const BACKUP_PATH = '#/settings/backup';
 
 export const PUT_AWAY_PATH = '#/home/add';
 export const WRITE_RECIPE_PATH = '#/cook/write';
 const NEW_PLAN_PATH = '#/cook/new';
 
-/** The page where the admin gets a sign-in code for another member. */
-export const memberCodePath = (id: number) => `${MEMBERS_PATH}/${id}`;
 export const itemPath = (id: number) => `#/home/item/${id}`;
 export const recipePath = (id: string) => `#/cook/recipe/${id}`;
 export const planPath = (id: number) => `#/cook/plan/${id}`;
@@ -75,22 +67,17 @@ const PAGES: Record<string, Route> = {
   [TAB_PATHS.shop]: { name: 'shop' },
   [TAB_PATHS.home]: { name: 'home' },
   [TAB_PATHS.cook]: { name: 'cook' },
-  [MORE_PATH]: { name: 'more' },
+  [SETTINGS_PATH]: { name: 'settings' },
+  [AI_PATH]: { name: 'ai' },
+  [REMINDERS_PATH]: { name: 'reminders' },
   [HISTORY_PATH]: { name: 'history' },
-  [MEMBERS_PATH]: { name: 'members' },
-  [DEVICE_PATH]: { name: 'device' },
-  [INSTALL_PATH]: { name: 'install' },
-  [NOTIFICATIONS_PATH]: { name: 'notifications' },
-  [KEYS_PATH]: { name: 'keys' },
-  [ACCOUNT_PATH]: { name: 'account' },
-  [SUBSCRIPTION_PATH]: { name: 'subscription' },
+  [BACKUP_PATH]: { name: 'backup' },
   [PUT_AWAY_PATH]: { name: 'put-away' },
   [WRITE_RECIPE_PATH]: { name: 'write-recipe' },
 };
 
 /** Anything unknown is the page of today. */
 export function parseRoute(hash: string): Route {
-  if (hash.startsWith('#/join/')) return { name: 'join', code: hash.slice('#/join/'.length) };
   if (Object.hasOwn(PAGES, hash)) return PAGES[hash]!;
   if (hash === NEW_PLAN_PATH || hash.startsWith(`${NEW_PLAN_PATH}?`)) {
     return { name: 'new-plan', draft: parseDraft(hash.slice(NEW_PLAN_PATH.length + 1)) };
@@ -100,19 +87,19 @@ export function parseRoute(hash: string): Route {
     const [, id, start, servings] = recipe as unknown as [string, string, string?, string?];
     return start ? { name: 'cook-recipe', id, servings: Number(servings) || null } : { name: 'recipe', id };
   }
-  const numbered = /^#\/(more\/members|home\/item|cook\/plan)\/(\d{1,15})(\/edit|\/start)?$/.exec(hash);
+  const numbered = /^#\/(home\/item|cook\/plan)\/(\d{1,15})(\/edit|\/start)?$/.exec(hash);
   const id = Number(numbered?.[2]);
   if (numbered?.[1] === 'cook/plan') {
     return { name: numbered[3] === '/edit' ? 'edit-plan' : numbered[3] ? 'cook-plan' : 'plan', id };
   }
-  if (numbered && !numbered[3]) return { name: numbered[1] === 'home/item' ? 'item' : 'member-code', id };
+  if (numbered && !numbered[3]) return { name: 'item', id };
   return { name: 'today' };
 }
 
 type Back = { href: string; label: string };
 
-/** The tab that a page belongs to, none for those of the home and its members, and where its way back leads. */
-export function placeOf(route: Exclude<Route, { name: 'join' }>): { tab: Tab | null; back: Back | null } {
+/** The tab that a page belongs to, none for the settings, and where its way back leads. */
+export function placeOf(route: Route): { tab: Tab | null; back: Back | null } {
   switch (route.name) {
     case 'today':
     case 'shop':
@@ -132,11 +119,9 @@ export function placeOf(route: Exclude<Route, { name: 'join' }>): { tab: Tab | n
     case 'new-plan':
     case 'plan':
       return { tab: 'cook', back: { href: TAB_PATHS.cook, label: 'بازگشت به غذاها' } };
-    case 'member-code':
-      return { tab: null, back: { href: MEMBERS_PATH, label: 'بازگشت به اعضا و دعوت' } };
-    case 'more':
+    case 'settings':
       return { tab: null, back: { href: TAB_PATHS.today, label: 'بازگشت به امروز' } };
     default:
-      return { tab: null, back: { href: MORE_PATH, label: 'بازگشت به خانه‌ی ما' } };
+      return { tab: null, back: { href: SETTINGS_PATH, label: 'بازگشت به تنظیمات' } };
   }
 }

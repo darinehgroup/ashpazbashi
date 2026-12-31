@@ -22,14 +22,6 @@ const PNGS = [
   { file: 'icons/apple-touch-icon.png', size: 180, svg: source },
 ];
 
-/** The small icon of the status bar of a phone, which only reads the shape: the hat and the mustache, in white. */
-const badge = source
-  .replace(/\n\s*<rect width="512" height="512"[^>]*\/>/, '')
-  .replace(/\n\s*<(circle|path) id="(head|eyes)"[^>]*\/>/g, '')
-  .replaceAll('#2A1533', '#FFFFFF')
-  .replace('scale(6.6) translate(-32 -33.5)', 'scale(11) translate(-32 -29)');
-PNGS.push({ file: 'icons/badge-96.png', size: 96, svg: badge });
-
 writeFileSync(join(PUBLIC, 'icon.svg'), plain);
 
 const browser = await chromium.launch({
@@ -39,11 +31,7 @@ try {
   const page = await browser.newPage();
   for (const { file, size, svg } of PNGS) {
     await page.setViewportSize({ width: size, height: size });
-    await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${svg}`);
-    await page.locator('svg').evaluate((element, side) => {
-      element.setAttribute('width', String(side));
-      element.setAttribute('height', String(side));
-    }, size);
+    await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block;width:100vw;height:100vh}</style>${svg}`);
     writeFileSync(join(PUBLIC, file), await page.screenshot({ omitBackground: true }));
   }
 } finally {

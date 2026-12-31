@@ -1,7 +1,5 @@
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
-import { NEEDS_NET } from '../actions.tsx';
 import { Button } from './Button.tsx';
-import { Notice } from './Notice.tsx';
 
 type Props = {
   title: ReactNode;
@@ -12,11 +10,6 @@ type Props = {
   confirmLabel: ReactNode;
   /** 'secondary' for a second action that destroys nothing. */
   confirmVariant?: 'danger-solid' | 'secondary';
-  busyLabel: string;
-  busy: boolean;
-  error: string;
-  /** The connection is lost while the question is open. */
-  offline?: boolean;
   /** Gets the focus back; some browsers do not focus a button when it is clicked. */
   opener: RefObject<HTMLElement | null>;
   onSafe(): void;
@@ -24,8 +17,8 @@ type Props = {
 };
 
 export function ConfirmDialog(props: Props) {
-  const { title, text, detail, safeLabel, confirmLabel, busyLabel, busy, error, opener, onSafe, onConfirm } = props;
-  const { confirmVariant = 'danger-solid', offline = false } = props;
+  const { title, text, detail, safeLabel, confirmLabel, opener, onSafe, onConfirm } = props;
+  const { confirmVariant = 'danger-solid' } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const safe = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -43,7 +36,7 @@ export function ConfirmDialog(props: Props) {
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (!busy) onSafe();
+      onSafe();
     }
     if (event.key === 'Tab') {
       // A modal dialog still lets Tab leave for the browser's own controls.
@@ -65,7 +58,7 @@ export function ConfirmDialog(props: Props) {
       // The back gesture of a phone arrives as cancel, and sometimes only as close.
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) onSafe();
+        onSafe();
       }}
       onClose={() => {
         if (!dialog.current?.open) onSafe();
@@ -76,21 +69,14 @@ export function ConfirmDialog(props: Props) {
         <p>{text}</p>
         {detail && <p>{detail}</p>}
       </div>
-      {error && !offline && <Notice tone="problem">{error}</Notice>}
-      <p className="dialog-offline" role="status">
-        {offline ? NEEDS_NET : ''}
-      </p>
       <div className="dialog-actions">
-        <Button variant="secondary" ref={safe} inactive={busy} onClick={onSafe}>
+        <Button variant="secondary" ref={safe} onClick={onSafe}>
           <span>{safeLabel}</span>
         </Button>
-        <Button variant={confirmVariant} busy={busy} offline={offline && !busy ? () => {} : undefined} onClick={onConfirm}>
-          <span>{busy ? busyLabel : confirmLabel}</span>
+        <Button variant={confirmVariant} onClick={onConfirm}>
+          <span>{confirmLabel}</span>
         </Button>
       </div>
-      <p className="visually-hidden" role="status">
-        {busy ? busyLabel : ''}
-      </p>
     </dialog>
   );
 }

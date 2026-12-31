@@ -9,7 +9,7 @@ function Gallery() {
   const [message, setMessage] = useState<ToastMessage | null>(null);
   const [undone, setUndone] = useState(0);
   return (
-    <main className="more">
+    <main className="page">
       <StatusBadge status="out" />
       <StatusBadge status="low" />
       <StatusBadge status="have" />

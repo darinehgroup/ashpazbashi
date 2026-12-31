@@ -8,8 +8,6 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   background: var(--color-bg);
-  /* The place on the screen is kept by components/KeepPlace.tsx, the same in every browser. */
-  overflow-anchor: none;
   /* What gets the focus scrolls clear of the header and of the bar below. */
   scroll-padding-top: calc(var(--safe-top) + var(--bar-height) + 5.5rem);
   scroll-padding-bottom: calc(var(--nav-room) + var(--space-4));
@@ -321,51 +319,6 @@ main[tabindex='-1']:focus,
   }
 }
 
-.placeholder {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
-.placeholder .bashi {
-  width: 84px;
-  height: 84px;
-}
-
-.placeholder .mustache {
-  animation-iteration-count: infinite;
-}
-
-.placeholder > div {
-  display: grid;
-  gap: var(--space-3);
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.placeholder-row {
-  height: 68px;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(90deg, var(--color-surface-subtle) 25%, var(--color-border) 50%, var(--color-surface-subtle) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s infinite linear;
-}
-
-.placeholder > div:has(.placeholder-dish, .placeholder-home) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.placeholder-dish {
-  height: auto;
-  aspect-ratio: 4 / 5;
-}
-
-.placeholder-home {
-  height: 124px;
-}
-
 @keyframes shimmer {
   0% {
     background-position: 200% 0;
@@ -376,10 +329,9 @@ main[tabindex='-1']:focus,
   }
 }
 
-/* ---------- Nothing here, or nothing came ---------- */
+/* ---------- Nothing here ---------- */
 
-.empty-list,
-.load-failed {
+.empty-list {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -395,13 +347,7 @@ main[tabindex='-1']:focus,
   margin: var(--space-4) var(--page-pad) 0;
 }
 
-.load-failed {
-  border-color: var(--color-pomegranate);
-  background: var(--color-pomegranate-soft);
-}
-
-.empty-title,
-.load-failed-title {
+.empty-title {
   font-size: var(--text-lg);
   font-weight: 800;
 }
@@ -468,10 +414,6 @@ main[tabindex='-1']:focus,
 .fact-warning,
 .soon {
   color: var(--color-warning-text);
-}
-
-.fact-good {
-  color: var(--color-basil-text);
 }
 
 .tag {

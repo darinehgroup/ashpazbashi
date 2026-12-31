@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import react from '@vitejs/plugin-react';
 import { build } from 'vite';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
-import { startTestServer, tempDir } from '../helpers/server.ts';
+import { startSite } from '../helpers/site.ts';
 
 test('status badges and the transient message', async (t) => {
-  const webDir = tempDir(t);
+  const webDir = mkdtempSync(join(tmpdir(), 'ashpazbashi-gallery-'));
+  t.after(() => rmSync(webDir, { recursive: true }));
   await build({
     configFile: false,
     root: join(import.meta.dirname, '../gallery'),
@@ -15,7 +18,7 @@ test('status badges and the transient message', async (t) => {
     logLevel: 'error',
     build: { outDir: webDir, emptyOutDir: true, assetsInlineLimit: 0 },
   });
-  const server = await startTestServer(t, { webDir });
+  const server = await startSite(t, webDir);
   const browser = await launchBrowser(t);
   const page = await browser.newPage();
   await installClock(page);

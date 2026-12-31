@@ -1,53 +1,26 @@
-import { randomUUID } from 'node:crypto';
-import type { TestContext } from 'node:test';
-import type { ApiError, Item, NewPlan, OpResult, PantryEntry, PantryResult, Plan, State } from '../../core/api.ts';
+import type { Item, Op, PantryEntry } from '../../core/shapes.ts';
 import { fromLocal } from '../../core/time.ts';
-import type { AppOptions } from '../../server/app.ts';
-import { addMember, fakeClock, newSubscription, openSql, type OpInput, setupHome, startTestServer } from './server.ts';
+import type { Tables } from '../../web/src/kitchen/db.ts';
+import { createKitchen } from '../../web/src/kitchen/kitchen.ts';
 
 export const TEHRAN = 'Asia/Tehran';
 /** A moment in Tehran, in January 2027. */
 export const at = (day: number, time: string) => fromLocal(`2027-01-${String(day).padStart(2, '0')}`, time, TEHRAN);
+export const START = at(9, '10:00');
 
-type Options = { now?: number; ai?: AppOptions['ai']; aiCap?: number; publicUrl?: string };
-
-/** A home with an admin, a clock, and short ways to the routes of the kitchen. */
-export async function startKitchen(t: TestContext, { now = at(9, '10:00'), ...options }: Options = {}) {
-  const clock = fakeClock(now);
-  const server = await startTestServer(t, { clock, ...options });
-  const maryam = await setupHome(server);
-  const sql = openSql(t, server);
-
-  async function call<T>(method: string, path: string, body?: unknown, cookie = maryam): Promise<T> {
-    const response = await server.request(path, { method, body, cookie });
-    const text = await response.text();
-    if (response.status !== 200) throw new Error(`${response.status} ${(JSON.parse(text) as ApiError).error}`);
-    return JSON.parse(text) as T;
-  }
-  const get = <T>(path: string, cookie?: string) => call<T>('GET', path, undefined, cookie);
-  const post = <T>(path: string, body: unknown = {}, cookie?: string) => call<T>('POST', path, body, cookie);
-  const op = (input: OpInput, cookie?: string) => post<OpResult>('/api/ops', { opId: randomUUID(), ...input }, cookie);
-
+/** A kitchen with a clock that only the test moves. */
+export function startKitchen({ now = START, tables }: { now?: number; tables?: Tables } = {}) {
+  const clock = { time: now };
+  let changes = 0;
+  const kitchen = createKitchen({ now: () => clock.time, timezone: () => TEHRAN, onChange: () => void changes++, ...(tables && { tables }) });
   return {
-    server,
+    ...kitchen,
     clock,
-    sql,
-    maryam,
-    call,
-    get,
-    post,
-    op,
-    addMember: (name: string) => addMember(sql, name),
-    async item(name: string): Promise<Item | undefined> {
-      return (await get<State>('/api/state')).items.find((item) => item.name === name);
-    },
-    putAway: (...entries: PantryEntry[]) => post<PantryResult>('/api/pantry', { requestId: randomUUID(), entries }),
-    plan: (input: Omit<NewPlan, 'requestId'>) => post<Plan>('/api/plans', { requestId: randomUUID(), ...input }),
-    async subscribe(cookie = maryam) {
-      await post('/api/push/subscriptions', newSubscription(), cookie);
-      await call('PATCH', '/api/me/notifications', { notifyPush: true }, cookie);
-    },
+    changes: () => changes,
+    item: (name: string): Item | undefined => kitchen.getState().items.find((item) => item.name === name),
+    add: (name: string, more: Partial<Extract<Op, { type: 'add' }>> = {}) => kitchen.perform({ type: 'add', name, ...more }),
+    buy: (item: Item) => kitchen.perform({ type: 'buy', itemId: item.id }),
+    store: (...entries: PantryEntry[]) => kitchen.putAway(entries),
+    history: (onlyPurchases = false) => kitchen.getHistory({ limit: 100, onlyPurchases }),
   };
 }
-
-export type Kitchen = Awaited<ReturnType<typeof startKitchen>>;

@@ -21,11 +21,6 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        // The library of Cafe Bazaar is published only there, and nothing else is taken from it.
-        maven {
-            url = uri('https://jitpack.io')
-            content { includeGroup('com.github.cafebazaar.Poolakey') }
-        }
     }
 }
 
