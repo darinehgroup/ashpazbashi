@@ -31,8 +31,11 @@ export type Config = {
 /** The account of the owner at sms.ir, and their two templates there. */
 export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
 
-/** The service that the owner has chosen. A model at home may need no key. */
-export type AiAccount = { baseUrl: string; apiKey: string | null; model: string };
+/** The service of the AI. One model reads photos, the other one text; a model at home may need no key. */
+export type AiAccount = { baseUrl: string; apiKey: string | null; model: string; visionModel: string };
+
+/** What is used when .env has only the key. */
+const USUAL_AI = { baseUrl: 'https://api.avalai.ir/v1', model: 'gpt-6-luna', visionModel: 'cf.gemma-4-26b-a4b-it' };
 
 export class ConfigError extends Error {}
 
@@ -49,7 +52,7 @@ const SMSIR_BASE_URL_MESSAGE =
 const AI_BASE_URL_MESSAGE =
   'AI_BASE_URL باید نشانی یک سرویس سازگار با OpenAI باشد که با https:// یا http:// شروع می‌شود؛ مثل https://api.openai.com/v1';
 const AI_API_KEY_MESSAGE = 'AI_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از پنل سرویس کپی کنید.';
-const AI_MODEL_MESSAGE = 'AI_MODEL باید نام مدل باشد، بدون فاصله و درست همان‌طور که سرویس می‌نویسد.';
+const modelMessage = (name: string) => `${name} باید نام مدل باشد، بدون فاصله و درست همان‌طور که سرویس می‌نویسد.`;
 const AI_NO_HTTPS_WARNING =
   'AI_BASE_URL با http:// شروع می‌شود؛ کلید و عکس‌ها بدون رمز فرستاده می‌شوند. فقط در شبکه‌ی خانه این کار را بکنید.';
 
@@ -97,7 +100,8 @@ const envSchema = z.object({
   SMS_DAILY_CAP: integer('SMS_DAILY_CAP', 1, 1000).default(10),
   AI_BASE_URL: z.string().trim().refine(isServiceUrl, AI_BASE_URL_MESSAGE).transform(cutServiceUrl).optional(),
   AI_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, AI_API_KEY_MESSAGE).optional(),
-  AI_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, AI_MODEL_MESSAGE).optional(),
+  AI_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, modelMessage('AI_MODEL')).optional(),
+  AI_VISION_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, modelMessage('AI_VISION_MODEL')).optional(),
   AI_DAILY_CAP: integer('AI_DAILY_CAP', 1, 10_000).default(50),
 });
 
@@ -167,14 +171,17 @@ function readSmsAccount(env: z.infer<typeof envSchema>): { account: SmsAccount |
 }
 
 function readAiAccount(env: z.infer<typeof envSchema>): { account: AiAccount | null; warnings: string[] } {
-  const { AI_BASE_URL, AI_API_KEY, AI_MODEL } = env;
-  if (AI_BASE_URL && AI_MODEL) {
-    const account = { baseUrl: AI_BASE_URL, apiKey: AI_API_KEY ?? null, model: AI_MODEL };
-    return { account, warnings: isPrivateTransport(AI_BASE_URL) ? [] : [AI_NO_HTTPS_WARNING] };
+  const { AI_BASE_URL: baseUrl = USUAL_AI.baseUrl, AI_API_KEY: apiKey = null, AI_MODEL, AI_VISION_MODEL } = env;
+  const isUsual = baseUrl === USUAL_AI.baseUrl;
+  const missing = isUsual ? (apiKey ? '' : 'AI_API_KEY') : AI_MODEL ? '' : 'AI_MODEL';
+  if (missing) {
+    const isUnused = !env.AI_BASE_URL && !AI_MODEL && !AI_VISION_MODEL;
+    return { account: null, warnings: isUnused ? [] : [`هوش مصنوعی خاموش است، چون این متغیر خالی است: ${missing}`] };
   }
-  if (!AI_BASE_URL && !AI_MODEL && !AI_API_KEY) return { account: null, warnings: [] };
-  const missing = Object.entries({ AI_BASE_URL, AI_MODEL }).filter(([, value]) => !value).map(([name]) => name);
-  return { account: null, warnings: [`هوش مصنوعی خاموش است، چون این متغیرها خالی‌اند: ${missing.join('، ')}`] };
+  const model = AI_MODEL ?? USUAL_AI.model;
+  // Another service does not know the usual models.
+  const visionModel = AI_VISION_MODEL ?? (isUsual ? USUAL_AI.visionModel : model);
+  return { account: { baseUrl, apiKey, model, visionModel }, warnings: isPrivateTransport(baseUrl) ? [] : [AI_NO_HTTPS_WARNING] };
 }
 
 /** The configuration of this process; when it is wrong, says so and stops. */

@@ -1,0 +1,14 @@
+# سبد خانه (نصب آزمایشی) — این بلوک در ‎/opt/darineh/caddy/Caddyfile سرور دارینه است.
+ashpazbashi.darineh.com {
+    header X-Robots-Tag "noindex, nofollow"
+    # The live stream: every message goes out at once, and nothing compresses it.
+    handle /api/stream {
+        reverse_proxy darineh-ashpazbashi:3000 {
+            flush_interval -1
+        }
+    }
+    handle {
+        encode zstd gzip
+        reverse_proxy darineh-ashpazbashi:3000
+    }
+}

@@ -4,8 +4,8 @@ import type { AiStatus } from '../../core/api.ts';
 import { call, type Result } from './api.ts';
 import { useRead } from './useRead.ts';
 
-/** The server itself waits up to two minutes for an answer. */
-const AI_TIMEOUT_MS = 130_000;
+/** The server itself waits up to three minutes for an answer. */
+const AI_TIMEOUT_MS = 190_000;
 
 export function useAi() {
   const status = useRead<AiStatus>('/api/ai', undefined);

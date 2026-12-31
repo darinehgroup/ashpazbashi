@@ -17,7 +17,7 @@ test('loadConfig has defaults, also for empty values', () => {
   };
   assert.deepEqual(loadConfig({}), expected);
   assert.deepEqual(loadConfig({ PORT: '', HOST: ' ', DATA_DIR: '', PUBLIC_URL: '', TRUST_PROXY: '' }), expected);
-  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL', 'AI_DAILY_CAP'];
+  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL', 'AI_VISION_MODEL', 'AI_DAILY_CAP'];
   for (const empty of ['', '  ']) {
     assert.deepEqual(loadConfig(Object.fromEntries(optional.map((name) => [name, empty]))), expected);
   }
@@ -63,14 +63,22 @@ test('with only some of them SMS stays off, and a warning names the missing ones
   }
 });
 
-test('the AI is set up by an address and a model; the key is up to the service', () => {
-  const { ai, warnings } = loadConfig({ AI_BASE_URL: ' https://openrouter.ai/api/v1/ ', AI_API_KEY: ' k-1 ', AI_MODEL: 'maker/model-2:free', AI_DAILY_CAP: '3' });
-  assert.deepEqual(ai, { dailyCap: 3, account: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k-1', model: 'maker/model-2:free' } });
+test('the AI needs only a key; the service and its models are known', () => {
+  const { ai, warnings } = loadConfig({ AI_API_KEY: ' k-1 ' });
+  const usual = { baseUrl: 'https://api.avalai.ir/v1', apiKey: 'k-1', model: 'gpt-6-luna', visionModel: 'cf.gemma-4-26b-a4b-it' };
+  assert.deepEqual(ai, { dailyCap: 50, account: usual });
   assert.deepEqual(warnings, []);
-  const atHome = loadConfig({ AI_BASE_URL: 'http://localhost:11434/v1', AI_MODEL: 'm' });
-  assert.deepEqual(atHome.ai, { dailyCap: 50, account: { baseUrl: 'http://localhost:11434/v1', apiKey: null, model: 'm' } });
-  assert.deepEqual(atHome.warnings, []);
+  const other = loadConfig({ AI_API_KEY: 'k-1', AI_BASE_URL: 'https://api.avalai.ir/v1/', AI_MODEL: 'maker/words:free', AI_DAILY_CAP: '3' });
+  assert.deepEqual(other.ai, { dailyCap: 3, account: { ...usual, model: 'maker/words:free' } });
   assert.deepEqual(loadConfig({}).ai, { dailyCap: 50, account: null });
+});
+
+test('another service may need no key, and its one model reads photos too unless there is another', () => {
+  const atHome = { AI_BASE_URL: 'http://localhost:11434/v1', AI_MODEL: 'm' };
+  const { ai, warnings } = loadConfig(atHome);
+  assert.deepEqual(ai.account, { baseUrl: 'http://localhost:11434/v1', apiKey: null, model: 'm', visionModel: 'm' });
+  assert.deepEqual(warnings, []);
+  assert.equal(loadConfig({ ...atHome, AI_VISION_MODEL: 'eyes' }).ai.account!.visionModel, 'eyes');
 });
 
 test('the address of the AI may be the whole one from the manual of the service', () => {
@@ -82,9 +90,10 @@ test('the address of the AI may be the whole one from the manual of the service'
 
 test('an AI that is only half set up stays off, and one without HTTPS works; both give a warning', () => {
   const half: [Record<string, string>, RegExp][] = [
-    [{ AI_API_KEY: 'k-1' }, /AI_BASE_URL، AI_MODEL$/],
-    [{ AI_API_KEY: 'k-1', AI_MODEL: 'm' }, /AI_BASE_URL$/],
+    [{ AI_MODEL: 'm' }, /AI_API_KEY$/],
+    [{ AI_VISION_MODEL: 'm' }, /AI_API_KEY$/],
     [{ AI_BASE_URL: 'https://a.com/v1' }, /AI_MODEL$/],
+    [{ AI_BASE_URL: 'https://a.com/v1', AI_API_KEY: 'k-1' }, /AI_MODEL$/],
   ];
   for (const [env, missing] of half) {
     const { ai, warnings } = loadConfig(env);
@@ -122,6 +131,7 @@ const wrong: [string, string[]][] = [
   ['AI_BASE_URL', ['api.openai.com/v1', 'ftp://a.com', 'https://', 'https://u:p@a.com/v1', 'https://a.com/v1?key=1', 'https://a.com/#x']],
   ['AI_API_KEY', ['a b', 'کلید']],
   ['AI_MODEL', ['two words', 'مدل']],
+  ['AI_VISION_MODEL', ['two words', 'مدل']],
   ['AI_DAILY_CAP', ['0', '10001', 'x']],
   ['PUBLIC_URL', ['sabad.example.com', 'ftp://a.com', 'https://a.com/path', 'https://a.com/?q=1', 'https://a.com/#x', 'https://u:p@a.com', 'https://']],
 ];

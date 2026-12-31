@@ -151,7 +151,7 @@ async function startService(t: TestContext, answers: Answer[], { apiKey = 'sk-te
     service.close();
   });
   const host = `127.0.0.1:${(service.address() as AddressInfo).port}`;
-  return { requests, host, ai: createChatAi({ baseUrl: `http://${host}/v1`, apiKey, model: 'maker/model:free' }, timeoutMs) };
+  return { requests, host, ai: createChatAi({ baseUrl: `http://${host}/v1`, apiKey, model: 'words', visionModel: 'maker/eyes:free' }, timeoutMs) };
 }
 
 const written = (content: unknown, choice: object = {}, message: object = {}): Answer => ({
@@ -168,7 +168,7 @@ test('the adapter asks the chosen model at the chosen address, with the photos a
   const [{ url, headers, body }] = requests as [(typeof requests)[number]];
   assert.equal(url, '/v1/chat/completions');
   assert.equal(headers.authorization, 'Bearer sk-test');
-  assert.equal(body.model, 'maker/model:free');
+  assert.equal(body.model, 'maker/eyes:free');
   const [system, user] = body.messages;
   assert.deepEqual([system.role, user.role], ['system', 'user']);
   assert.match(system.content, /JSON Schema/);
@@ -199,19 +199,19 @@ test('the shapes that are asked for keep to what strict services accept', async 
     assert.equal(body.response_format.json_schema.strict, true);
     check(body.response_format.json_schema.schema);
   }
-  assert.equal(requests.length, 3);
+  assert.deepEqual(requests.map(({ body }) => body.model), ['maker/eyes:free', 'words', 'words']);
 });
 
-test('a service that does not know the extra fields is asked again without them, and from then on only so', async (t) => {
+test('a model that does not know the extra fields is asked again without them, and from then on only so', async (t) => {
+  const plain = ['model', 'messages'];
+  const exact = [...plain, 'max_completion_tokens', 'response_format'];
   for (const status of [400, 404, 422]) {
-    const { ai, requests } = await startService(t, [refused(status), written({ items: [milk] }), written({ items: [] })]);
+    const { ai, requests } = await startService(t, [refused(status), written({ items: [milk] }), written({ items: [] }), written({ dishes: [] })]);
     assert.deepEqual(await ai.readPantry(scan), [milk]);
     assert.deepEqual(await ai.readPantry(scan), []);
-    assert.deepEqual(requests.map(({ body }) => Object.keys(body)), [
-      ['model', 'messages', 'max_completion_tokens', 'response_format'],
-      ['model', 'messages'],
-      ['model', 'messages'],
-    ]);
+    await ai.readWish({ text: 'x', recipes: [], now: 'x' });
+    // The last one goes to the other model.
+    assert.deepEqual(requests.map(({ body }) => Object.keys(body)), [exact, plain, plain, exact]);
   }
 });
 
@@ -272,7 +272,7 @@ test('the adapter tells apart why there is no answer', async (t) => {
   }
   const silent = await startService(t, [], { timeoutMs: 200 });
   await assert.rejects(silent.ai.readPantry(scan), (problem) => problem instanceof AiError && problem.reason === 'unreachable');
-  const nobody = createChatAi({ baseUrl: 'http://127.0.0.1:1', apiKey: null, model: 'x' });
+  const nobody = createChatAi({ baseUrl: 'http://127.0.0.1:1', apiKey: null, model: 'x', visionModel: 'x' });
   await assert.rejects(nobody.readPantry(scan), (problem) => problem instanceof AiError && problem.reason === 'unreachable');
 });
 
