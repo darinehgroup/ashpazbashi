@@ -1,11 +1,14 @@
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import type { SessionInfo } from '../../../core/api.ts';
 import { nameKey } from '../../../core/normalize.ts';
 import { localDay } from '../../../core/quiet.ts';
 import { useActions } from '../actions.tsx';
 import { Button } from '../components/Button.tsx';
 import { ConnectionBar } from '../components/ConnectionBar.tsx';
-import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon, PotIcon } from '../components/icons.tsx';
+import { Avatar, Bashi, Wordmark } from '../components/brand.tsx';
+import { BashiSheet } from '../components/BashiSheet.tsx';
+import { BasketIcon, ChevronBackIcon, FridgeIcon, PlusIcon, PotIcon, TodayIcon } from '../components/icons.tsx';
 import { KeepPlace } from '../components/KeepPlace.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { RejectedNotice } from '../components/RejectedNotice.tsx';
@@ -14,14 +17,17 @@ import { replaceHash, useCut, useFocusOnMount, useMediaQuery, useTitle } from '.
 import { local } from '../local.ts';
 import { NO_FILTERS } from '../meals.ts';
 import { rowStatus } from '../news.ts';
-import { MEMBERS_PATH, parseRoute, placeOf, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
+import { fa } from '../format.ts';
+import { MEMBERS_PATH, MORE_PATH, newPlanPath, parseRoute, placeOf, PUT_AWAY_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES, WRITE_RECIPE_PATH } from '../route.ts';
 import { createStore } from '../store.ts';
+import { dropTimers, useTimers } from '../timers.ts';
 import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
 import { useNews } from '../useNews.ts';
 import { forgetReadings } from '../useRead.ts';
 import { useSms } from '../useSms.ts';
 import { useSync } from '../useSync.ts';
 import { Cook } from './Cook.tsx';
+import { CookPlan, CookRecipe, OtherTimers } from './Cooking.tsx';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
 import { Home } from './Home.tsx';
@@ -37,13 +43,21 @@ import { PutAway } from './PutAway.tsx';
 import { RecipeView } from './RecipeView.tsx';
 import { Shop } from './Shop.tsx';
 import type { Farewell } from './SignedOut.tsx';
+import { Today } from './Today.tsx';
 import { WriteRecipe } from './WriteRecipe.tsx';
 
-const TABS: { tab: Tab; icon: ReactNode }[] = [
-  { tab: 'shop', icon: <BasketIcon /> },
-  { tab: 'home', icon: <HouseIcon /> },
-  { tab: 'cook', icon: <PotIcon /> },
-  { tab: 'more', icon: <MoreIcon /> },
+type TabItem = { tab: Tab; label: string; icon: ReactNode };
+
+/** Two on each side of the cook. */
+const TABS: [TabItem[], TabItem[]] = [
+  [
+    { tab: 'today', label: 'امروز', icon: <TodayIcon /> },
+    { tab: 'cook', label: 'غذاها', icon: <PotIcon /> },
+  ],
+  [
+    { tab: 'shop', label: 'خرید', icon: <BasketIcon /> },
+    { tab: 'home', label: 'آشپزخانه', icon: <FridgeIcon /> },
+  ],
 ];
 
 /** How this device has just got in. */
@@ -58,23 +72,26 @@ const WELCOMES: Record<Welcome, string> = {
 const NEWS_WHEN_BACK = 'تنظیم خبرها با وصل شدن دوباره باز می‌شود.';
 
 const SUBPAGE_TITLES = {
+  more: 'خانه‌ی ما',
   history: 'تاریخچه',
   members: 'اعضا و دعوت',
   device: 'وصل کردن دستگاه دیگر',
   install: 'راهنمای نصب',
   notifications: 'خبرها',
   keys: 'دسترسی از بیرون',
-  'put-away': 'افزودن به انبار',
+  'put-away': 'افزودن به موجودی',
   item: 'موجودی',
   recipe: 'رسپی',
   'write-recipe': 'رسپی تازه',
   'new-plan': 'برنامه‌ی پخت تازه',
   'edit-plan': 'تغییر برنامه',
   plan: 'برنامه‌ی پخت',
+  'cook-recipe': 'حالت پخت',
+  'cook-plan': 'حالت پخت',
 };
 
 /** Pages that are still useful with what was read last, when the server only answers with an error. */
-const WITH_STATE = new Set<Route['name']>(['shop', 'home', 'members', 'item']);
+const WITH_STATE = new Set<Route['name']>(['today', 'shop', 'home', 'members', 'item']);
 
 type Props = {
   route: Exclude<Route, { name: 'setup' | 'join' }>;
@@ -108,11 +125,18 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const page = route.name;
   const { tab, back } = placeOf(route);
   const sub = back !== null;
+  const cooking = page === 'cook-recipe' || page === 'cook-plan';
+  /** The pages that bring their own header, with a picture. */
+  const bare = cooking || page === 'recipe';
   /** Two pages of the same kind, such as two recipes, are still two pages. */
   const place = 'id' in route ? `${page}/${route.id}` : page;
   /** What a recipe or a plan is called is known only once it has been read. */
   const [named, setNamed] = useState({ place: '', title: '' });
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [asking, setAsking] = useState(false);
+  /** What the cook in the bar was asked for, on its way to the page of a new plan. */
+  const [wish, setWish] = useState('');
+  const fab = useRef<HTMLButtonElement>(null);
   const { timezone } = info.home;
   const today = localDay(store.now(), timezone);
   const codeFor = route.name === 'member-code' ? state?.members.find((member) => member.id === route.id) : undefined;
@@ -145,7 +169,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
     if (listHadFailed.current && !listFailed) void news.refresh();
     listHadFailed.current = listFailed;
   }, [listFailed]);
-  // What happened to the news meanwhile shows on the row under "more"; no change of the home tells it.
+  // What happened to the news meanwhile shows on its row on the page of the home; no change of the home tells it.
   useEffect(() => {
     if (page === 'more') void news.refresh();
   }, [page]);
@@ -170,6 +194,22 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   useEffect(() => {
     if (tapped && page === 'shop') heading.current?.focus();
   }, [tapped, page]);
+
+  // A clock rings wherever the cook is in the app.
+  const timers = useTimers();
+  const rung = timers.filter((timer) => timer.rung).at(-1);
+  useEffect(() => {
+    if (rung) actions.setToast({ text: `تایمر «${rung.label}» تمام شد`, duration: 15_000 });
+  }, [rung?.id]);
+  useEffect(() => () => dropTimers(), []);
+
+  // The sheet leads to a page, and that page starts at its own top.
+  useEffect(() => setAsking(false), [place]);
+  function closeSheet() {
+    // Nothing outside of the sheet takes the focus while it is still open.
+    flushSync(() => setAsking(false));
+    fab.current?.focus();
+  }
 
   // Focus stays on the chosen tab; the new title is spoken instead.
   useEffect(() => setAnnouncement(title), [title]);
@@ -201,48 +241,39 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   }
 
   const retry = () => void store.load();
+  const toBuy = state?.items.filter(({ wanted }) => wanted).length ?? 0;
   const items = { state, loadError, actions, onRetry: retry };
 
   return (
-    <div className="shell">
+    <div className="shell" data-page={page}>
       <a className="skip-link" href="#content" onClick={skip}>
         رفتن به محتوای صفحه
       </a>
 
-      <nav className="tabs" aria-label="بخش‌های آشپزباشی">
-        <p className="brand">
-          <BrandMark />
-          <span>آشپزباشی</span>
-        </p>
-        <ul>
-          {TABS.map((item) => (
-            <li key={item.tab}>
-              <a href={TAB_PATHS[item.tab]} aria-current={item.tab === tab ? 'page' : undefined}>
-                {item.icon}
-                <span>{TAB_TITLES[item.tab]}</span>
-              </a>
+      {!cooking && (
+        <nav className="tabs" aria-label="بخش‌های آشپزباشی">
+          <a className="rail-brand" href={TAB_PATHS.today} tabIndex={-1} aria-hidden="true">
+            <Wordmark />
+          </a>
+          <ul>
+            {TABS[0].map((item) => (
+              <TabLink key={item.tab} {...item} current={tab} />
+            ))}
+            <li className="fab-slot">
+              <button type="button" className="fab" ref={fab} aria-haspopup="dialog" onClick={() => setAsking(true)}>
+                <Bashi />
+                <span>چی بپزیم؟</span>
+              </button>
             </li>
-          ))}
-        </ul>
-      </nav>
+            {TABS[1].map((item) => (
+              <TabLink key={item.tab} {...item} current={tab} />
+            ))}
+          </ul>
+        </nav>
+      )}
 
       <KeepPlace mark={`${snapshot.remote.seq} ${snapshot.leaving.length} ${snapshot.rejected.length} ${cutOff} ${snapshot.queued > 0}`}>
       <div className="column">
-        <header className={page === 'notifications' ? 'topbar topbar-news' : sub ? 'topbar topbar-sub' : 'topbar'}>
-          {back && <Back {...back} short={page === 'notifications' ? 'بیشتر' : 'بازگشت'} />}
-          <h1 ref={heading} tabIndex={-1}>
-            {title}
-          </h1>
-          {page === 'members' && <div className="title-slot" ref={setTitleSlot} />}
-          {/* The pages of members and devices have only the way back and their title. */}
-          {(!sub || page === 'history') && (
-            <p className="brand brand-small">
-              <BrandMark />
-              <span>آشپزباشی</span>
-            </p>
-          )}
-        </header>
-
         <ConnectionBar
           queued={snapshot.queued}
           stuck={snapshot.stuck}
@@ -257,6 +288,39 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
             void store.load();
           }}
         />
+        {page === 'today' && (
+          <TodayBar>
+            <h1 className="visually-hidden" ref={heading} tabIndex={-1}>
+              {title}
+            </h1>
+            <Profile info={info} />
+          </TodayBar>
+        )}
+        {page !== 'today' && !bare && (
+          <header className={sub ? 'topbar topbar-sub' : 'topbar'}>
+            {back && <Back {...back} />}
+            <div className="topbar-title">
+              <h1 ref={heading} tabIndex={-1}>
+                {title}
+              </h1>
+              {page === 'shop' && toBuy > 0 && <p>{fa(toBuy)} قلم مانده برای خرید</p>}
+            </div>
+            {page === 'members' && <div className="title-slot" ref={setTitleSlot} />}
+            {page === 'cook' && (
+              <a className="button button-primary button-small" href={WRITE_RECIPE_PATH}>
+                <PlusIcon />
+                <span>رسپی تازه</span>
+              </a>
+            )}
+            {page === 'home' && (
+              <a className="button button-primary button-small" href={PUT_AWAY_PATH} aria-label="افزودن به موجودی">
+                <PlusIcon />
+                <span>افزودن</span>
+              </a>
+            )}
+            {!sub && <Profile info={info} />}
+          </header>
+        )}
         <RejectedNotice
           rejected={snapshot.rejected}
           onClose={() => {
@@ -279,6 +343,19 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
         )}
 
         <main id="content" ref={main} tabIndex={-1}>
+          {page === 'today' && (
+            <Today
+              state={state}
+              name={info.member.name}
+              now={store.now}
+              timeZone={timezone}
+              today={today}
+              onFind={(filters) => {
+                setFilters(filters);
+                location.hash = TAB_PATHS.cook;
+              }}
+            />
+          )}
           {page === 'shop' && <Shop {...items} sync={snapshot} now={store.now()} />}
           {page === 'home' && <Home {...items} marked={snapshot.marked} today={today} from={from.name === 'item' ? from.id : null} />}
           {page === 'put-away' && (
@@ -319,12 +396,33 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
               items={state?.items ?? []}
               today={today}
               actions={actions}
+              heading={heading}
+              back={<Back {...back!} />}
               onTitle={(title) => setNamed({ place, title })}
+            />
+          )}
+          {page === 'cook-recipe' && (
+            <CookRecipe
+              key={route.id}
+              id={route.id}
+              servings={route.servings}
+              heading={heading}
+              onTitle={(title) => setNamed({ place, title })}
+            />
+          )}
+          {page === 'cook-plan' && (
+            <CookPlan
+              key={route.id}
+              id={route.id}
+              heading={heading}
+              actions={actions}
+              onTitle={(title) => setNamed({ place, title })}
+              onChanged={retry}
             />
           )}
           {page === 'write-recipe' && <WriteRecipe actions={actions} onStored={retry} />}
           {page === 'new-plan' && (
-            <NewPlanPage draft={route.draft} rev={state?.rev} now={store.now} timeZone={timezone} actions={actions} onStored={retry} />
+            <NewPlanPage draft={route.draft} wish={wish} onWishTaken={() => setWish('')} rev={state?.rev} now={store.now} timeZone={timezone} actions={actions} onStored={retry} />
           )}
           {page === 'edit-plan' && (
             <EditPlanPage key={route.id} id={route.id} rev={state?.rev} now={store.now} timeZone={timezone} actions={actions} onStored={retry} />
@@ -345,6 +443,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           {page === 'more' && (
             <More
               info={info}
+              members={state?.members.filter(({ removed }) => !removed) ?? []}
               from={from.name}
               unsent={store.unsent()}
               news={rowStatus(news.settings, news.device)}
@@ -409,7 +508,25 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           )}
         </main>
 
+        {asking && (
+          <BashiSheet
+            rev={state?.rev}
+            onReady={() => {
+              setFilters({ ...NO_FILTERS, ready: true });
+              setAsking(false);
+              location.hash = TAB_PATHS.cook;
+            }}
+            onWish={(text) => {
+              setWish(text);
+              setAsking(false);
+              location.hash = newPlanPath();
+            }}
+            onClose={closeSheet}
+          />
+        )}
+
         <Toast message={actions.toast} onDone={() => actions.setToast(null)}>
+          {!cooking && timers.length > 0 && <OtherTimers timers={timers} linked />}
           {actions.problem && (
             <div className="problem">
               <Notice
@@ -447,13 +564,48 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   );
 }
 
-/** The way back from a page to the one above it; with room, it says where to. */
-function Back({ href, label, short }: { href: string; label: string; short: string }) {
+/** The way back from a page to the one above it. */
+function Back({ href, label }: { href: string; label: string }) {
   return (
-    <a className="back" href={href} aria-label={label}>
-      <BackIcon />
-      <span className="back-short">{short}</span>
-      <span className="back-long">{label}</span>
+    <a className="round-button" href={href} aria-label={label}>
+      <ChevronBackIcon />
     </a>
+  );
+}
+
+function TabLink({ tab, label, icon, current }: TabItem & { current: Tab | null }) {
+  return (
+    <li>
+      <a href={TAB_PATHS[tab]} aria-current={tab === current ? 'page' : undefined}>
+        {icon}
+        <span>{label}</span>
+      </a>
+    </li>
+  );
+}
+
+function Profile({ info: { member } }: { info: SessionInfo }) {
+  return (
+    <a className="profile" href={MORE_PATH} aria-label={`خانه‌ی ما و تنظیمات، ${member.name}`}>
+      <Avatar id={member.id} name={member.name} />
+    </a>
+  );
+}
+
+/** The header of the first page: the name in large, which gets smaller once the page moves under it. */
+function TodayBar({ children }: { children: ReactNode }) {
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    // Two marks, so that it does not flutter around one.
+    const onScroll = () => setSmall((old) => window.scrollY > (old ? 12 : 48));
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return (
+    <header className={small ? 'today-bar today-bar-small' : 'today-bar'}>
+      <Wordmark />
+      {children}
+    </header>
   );
 }

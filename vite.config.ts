@@ -23,7 +23,8 @@ function assetManifest(): Plugin {
       const hash = createHash('sha256');
       for (const path of paths) hash.update(path).update(readFileSync(join(dir, path)));
       const build = hash.digest('hex').slice(0, 16);
-      const files = paths.filter((path) => path !== 'sw.js').map((path) => `/${path}`);
+      // Photos of dishes are too heavy to fetch ahead; without one its drawn plate is shown.
+      const files = paths.filter((path) => path !== 'sw.js' && !/^assets\/.*\.(jpe?g|webp|avif|png)$/.test(path)).map((path) => `/${path}`);
       writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ build, files }));
       const worker = join(dir, 'sw.js');
       writeFileSync(worker, readFileSync(worker, 'utf8').replace('__BUILD__', build));

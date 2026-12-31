@@ -1,0 +1,831 @@
+/* ---------- News: step-5.html, and the frame of step-6.html ---------- */
+
+.row-news {
+  gap: 12px;
+}
+
+.row-lines {
+  display: grid;
+  min-width: 0;
+}
+
+.row-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.row-warning {
+  color: var(--color-warning-text);
+}
+
+.row-sub .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.news h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.25rem;
+  line-height: 1.7;
+}
+
+.news h2 .icon {
+  color: var(--color-text);
+}
+
+.news h2 label {
+  cursor: pointer;
+}
+
+.news h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.news .button-secondary:not(.is-off, [aria-disabled='true']) {
+  border-color: var(--color-text);
+}
+
+.news-intro,
+.news > .waiting {
+  margin-bottom: 24px;
+}
+
+.news-failed {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.news-small {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-small:empty {
+  display: none;
+}
+
+.news-error {
+  color: var(--color-warning-text);
+  font-weight: 700;
+}
+
+/* The one sheet with its parts. */
+.news-sheet {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.news-part {
+  min-width: 0;
+  padding: 24px var(--page-pad);
+}
+
+.news-part + .news-part {
+  border-top: 1px solid var(--color-border);
+}
+
+/* The sign and the title, and the switch at the other end. */
+.news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+}
+
+.news-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.news-label b {
+  display: block;
+  font-weight: 700;
+}
+
+.news-label .news-small {
+  display: block;
+}
+
+/* The word and the switch are one target. */
+.news-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-inline-start: auto;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.news-toggle:has(input:not(:checked)) {
+  color: var(--color-text-muted);
+}
+
+.news-switch {
+  position: relative;
+  flex: none;
+  /* In pixels: larger text must not take the room of its own title. */
+  width: 52px;
+  height: 30px;
+  margin: 0;
+  border: 1px solid var(--color-field);
+  border-radius: 15px;
+  background: var(--color-surface);
+  cursor: pointer;
+  appearance: none;
+}
+
+/* Off: the knob is on the left. On: it is on the right. */
+.news-switch::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-field);
+  content: '';
+}
+
+.news-switch:checked {
+  border-color: var(--color-text);
+  background: var(--color-text);
+}
+
+.news-switch:checked::before {
+  left: auto;
+  right: 3px;
+  background: var(--color-bg);
+}
+
+/* Not to be used: no transparency, which would break the contrast. */
+.news-toggle:has(input:disabled, input[aria-disabled='true']) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.news-switch:disabled,
+.news-switch[aria-disabled='true'] {
+  border: 1px solid var(--color-field);
+  background: var(--color-surface-subtle);
+  cursor: default;
+}
+
+.news-switch[aria-disabled='true'] {
+  border-width: 2px;
+  border-style: dashed;
+}
+
+.news-switch[aria-disabled='true']::before {
+  top: 2px;
+}
+
+.news-switch:disabled::before,
+.news-switch[aria-disabled='true']::before {
+  background: var(--color-text-muted);
+}
+
+/* Off: the sample comes first, then the one thing to do. */
+.news-sample {
+  margin: 4px 0;
+}
+
+.news-sample figcaption {
+  margin-bottom: 6px;
+}
+
+.news-example {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-example .app-icon {
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  color: var(--color-text);
+}
+
+.news-main {
+  width: 100%;
+  min-height: 56px;
+}
+
+.news-after {
+  margin-top: -4px;
+}
+
+.news-blocked {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.news-blocked a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* The test, under the switch or inside the warning. */
+.news-test {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.news-question {
+  font-weight: 700;
+}
+
+.news-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.news-pair .button {
+  flex: 1 1 7rem;
+  background: var(--color-surface);
+}
+
+.news-good {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.news-good .icon {
+  margin-top: 2px;
+  color: var(--color-basil-text);
+}
+
+.news-question:focus:not(:focus-visible),
+.news-not h3:focus:not(:focus-visible),
+.news-good:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.news-not h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.news-not ul {
+  margin: 8px 0 12px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.news-not li {
+  padding-block: 4px;
+}
+
+.news-not li::marker {
+  color: var(--color-warning-text);
+}
+
+.news-not .button {
+  margin-top: 14px;
+}
+
+/* The warning that the last news did not arrive. */
+.news-alert {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--color-warning-text);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+}
+
+.news-alert-done {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+.news-alert-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.news-alert-title .icon {
+  margin-top: 2px;
+  color: var(--color-warning-text);
+}
+
+.news .news-alert-title h2 {
+  font-size: 1rem;
+  line-height: 1.75rem;
+}
+
+.news-alert-body {
+  margin-inline-start: 32px;
+}
+
+.news-alert-body .news-small {
+  color: var(--color-text);
+}
+
+.news-reason {
+  margin: 4px 0 14px;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-alert .news-test .button {
+  background: transparent;
+}
+
+/* The quiet hours: the night is one piece on a ruler from noon to noon. */
+.news-ruler {
+  margin-top: 8px;
+}
+
+.news-ruler-line {
+  position: relative;
+  height: 1.25rem;
+  border-bottom: 2px solid var(--color-field);
+  background: repeating-linear-gradient(to left, var(--color-field) 0 1px, transparent 1px 12.5%) bottom / 100% 0.375rem
+    no-repeat;
+}
+
+.news-ruler-line i {
+  position: absolute;
+  bottom: 0;
+  height: 0.875rem;
+  border-radius: 3px 3px 0 0;
+  background: var(--color-text);
+}
+
+.news-marks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.news-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.news-times label {
+  flex: 1 1 6.5rem;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.news-select {
+  position: relative;
+  display: block;
+  margin-top: 4px;
+}
+
+.news-select::after {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 18px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--color-text-muted);
+  border-width: 0 2px 2px 0;
+  pointer-events: none;
+  content: '';
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.news-select select {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 8px 16px;
+  border: 1px solid var(--color-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 2rem;
+  cursor: pointer;
+  appearance: none;
+}
+
+.news-select select:disabled {
+  border-style: dashed;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  opacity: 1;
+  cursor: default;
+}
+
+.news-now {
+  font-weight: 700;
+}
+
+.news-saved {
+  color: var(--color-basil-text);
+  font-weight: 700;
+}
+
+.news-unsaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+/* ---------- SMS: step-6.html ---------- */
+
+/* What is kept empty to be spoken into takes no room, but stays rendered. */
+.sms .news-controls > [role='status']:empty,
+.sms .sms-actions > [role='status']:empty {
+  position: absolute;
+  display: block;
+}
+
+.sms-offline {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.sms-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 27.5rem;
+  min-width: 0;
+}
+
+.news-controls > .sms-form {
+  margin-top: 8px;
+}
+
+.sms-number {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sms-code-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+/* Five places, and over them the one field that takes the typing. */
+.sms-code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-height: 4.5rem;
+  padding-block: 8px;
+  border: 1px solid var(--color-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-code:focus-within {
+  outline: 3px solid var(--color-text);
+  outline-offset: 3px;
+}
+
+.sms-code:has([aria-invalid='true']) {
+  border-color: var(--color-warning-text);
+}
+
+.sms-code span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.sms-code span + span {
+  border-left: 1px solid var(--color-border);
+}
+
+.sms-code span.is-empty::after {
+  width: 1rem;
+  max-width: 65%;
+  height: 2px;
+  margin-top: 1.25rem;
+  border-radius: 2px;
+  background: var(--color-field);
+  content: '';
+}
+
+.sms-code span.is-current::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--color-text);
+  content: '';
+}
+
+.sms-code span.is-current:not(.is-empty)::before {
+  top: auto;
+  bottom: 0;
+  left: 25%;
+  width: 50%;
+  height: 2px;
+}
+
+.sms-code span.is-current.is-empty::after {
+  background: var(--color-text);
+}
+
+.sms-code span.is-selected {
+  background: var(--color-saffron-soft);
+}
+
+.sms-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.sms-code input::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.sms-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block: 4px 8px;
+}
+
+.sms-time span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.sms-time .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sms-time bdi {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sms-time.is-hurry bdi,
+.sms-time.is-hurry .icon {
+  color: var(--color-warning-text);
+}
+
+.sms-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.sms-links > div {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sms-change {
+  margin-inline-start: auto;
+}
+
+/* The two ways under the code look like links, also while they cannot be used. */
+.sms-links .sms-link {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.sms-links .sms-link[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .sms-links .sms-link:not([aria-disabled='true']):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25rem;
+  }
+}
+
+.sms-verified {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.sms-verified span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-basil-text);
+  font-weight: 700;
+}
+
+.sms-cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-weight: 700;
+}
+
+.sms-cap .icon {
+  margin-top: 2px;
+}
+
+/* The test on the right and deleting at the other end; what the test leads to comes between them. */
+.sms-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 27.5rem;
+}
+
+.sms-result {
+  align-self: stretch;
+}
+
+.sms-actions .news-pair {
+  margin-top: 0;
+}
+
+.sms-delete {
+  padding-inline: 0;
+}
+
+.sms-guide {
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--color-field);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.sms-guide h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sms-guide h3:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sms-guide ul {
+  margin: 8px 0 12px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+/* The way to SMS at the end of the guide of a test that did not arrive. */
+.news-suggest {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.news-not .news-suggest .button {
+  margin-top: 8px;
+}
+
+@media (max-width: 19rem) {
+  .sms-code span + span {
+    border-left: 0;
+  }
+}
+
+@media (min-width: 600px) {
+  .sms-verified {
+    justify-content: flex-start;
+  }
+
+  .sms-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sms-actions > .news-error,
+  .sms-actions .sms-result {
+    flex-basis: 100%;
+  }
+}
+
+@media (min-width: 900px) {
+    .news-part {
+    padding: 28px 32px;
+  }
+
+  .news-controls > .news-main {
+    width: auto;
+    min-width: 16rem;
+    justify-self: start;
+  }
+
+  .news-ruler,
+  .news-times {
+    max-width: 30rem;
+  }
+
+  .news-pair .button {
+    flex: 0 1 11rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .news-switch {
+    border-color: ButtonText;
+  }
+
+  .news-switch::before {
+    background: ButtonText;
+  }
+
+  .news-switch:checked {
+    background: Highlight;
+  }
+
+  .sms-code:focus-within {
+    outline-color: Highlight;
+  }
+
+  .sms-code span.is-current::before,
+  .sms-code span.is-selected {
+    outline: 1px solid Highlight;
+  }
+
+  .news-ruler-line i {
+    background: CanvasText;
+  }
+}

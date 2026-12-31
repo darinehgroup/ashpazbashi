@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, Page, Route } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const CUT = 'اینترنت قطع است. آخرین فهرست را می‌بینید.';
@@ -62,15 +63,11 @@ async function freshBrowser(browser: Browser, problems: string[], width = 390) {
 }
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
-async function open(page: Page, tab: string, row?: string) {
-  await page.getByRole('navigation').getByRole('link', { name: tab }).click();
-  if (row) await page.getByRole('main').getByRole('link', { name: row }).click();
-  await heading(page, row ?? tab).waitFor();
-}
+const open = openPage;
 
 const exactly = (text: string) => new RegExp(`^${text}$`);
 const row = (page: Page, list: string, name: string) =>
-  page.locator(list).filter({ has: page.locator('h3 > bdi', { hasText: exactly(name) }) });
+  page.locator(list).filter({ has: page.locator('h3 > bdi, h4 > bdi', { hasText: exactly(name) }) });
 const shopRow = (page: Page, name: string) => row(page, 'li.item', name);
 const recentRow = (page: Page, name: string) => row(page, 'li.recent-item', name);
 const addBox = (page: Page) => page.getByRole('combobox', { name: 'افزودن به فهرست' });
@@ -110,7 +107,7 @@ async function fits(page: Page, selector: string, where: string) {
 const storageKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).sort());
 
 async function history(page: Page): Promise<string[]> {
-  await open(page, 'بیشتر', 'تاریخچه');
+  await open(page, 'خانه‌ی ما', 'تاریخچه');
   await page.locator('li.event').first().waitFor();
   const lines = await page.locator('li.event p:first-child').allTextContents();
   await open(page, 'خرید');
@@ -130,19 +127,21 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await openPage(a, 'خرید');
   await add(a, 'شیر');
   await buy(a, 'شیر').click();
   await recentRow(a, 'شیر').waitFor();
-  await open(a, 'بیشتر', 'اعضا و دعوت');
+  await open(a, 'خانه‌ی ما', 'اعضا و دعوت');
   await a.getByRole('button', { name: 'ساختن پیوند دعوت' }).click();
   const invite = (await a.locator('.invite-card .link').textContent())!;
   await a.getByRole('button', { name: 'کپی' }).click();
   await b.goto(invite);
   await b.getByLabel('نام شما').fill('علی');
   await b.getByRole('button', { name: 'ورود به خانه' }).click();
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'امروز').waitFor();
+  await openPage(b, 'خرید');
   await a.goto(`${program.url}/#/home`);
-  await heading(a, 'خانه').waitFor();
+  await heading(a, 'آشپزخانه').waitFor();
 
   const loadsAtStart = bLoads;
 
@@ -154,8 +153,8 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   // 2: and the other way round.
   await buy(b, 'شیر').click();
   await recentRow(a, 'شیر').getByText('علی').waitFor(soon);
-  await open(a, 'خانه');
-  await a.getByRole('region', { name: /^داریم/ }).getByRole('heading', { name: /^شیر/ }).waitFor(soon);
+  await open(a, 'آشپزخانه');
+  await a.locator('li.home-item[data-stock=have]').getByRole('heading', { name: /^شیر/ }).waitFor(soon);
   await open(a, 'خرید');
 
   // 3: what is being typed stays, and so does the focus.
@@ -218,7 +217,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   assert.equal(await undo.getAttribute('aria-label'), `برگردان، شیر، ${NEEDS_NET}`);
   await undo.click({ force: true });
   await toast(b).getByText(NEEDS_NET).waitFor();
-  await open(b, 'خانه');
+  await open(b, 'آشپزخانه');
   const out = stock(b, 'شیر', 'تمام شد');
   assert.equal(await out.getAttribute('aria-disabled'), 'true');
   assert.equal(await stock(b, 'شیر', 'داریم').getAttribute('aria-disabled'), null, 'the current state is not dimmed');
@@ -233,7 +232,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   assert.equal(await b.evaluate(() => fetch('/api/health').then(() => 'answered', () => 'no network')), 'no network');
   const [offlineWorker] = bContext.serviceWorkers();
   assert.equal(await offlineWorker!.evaluate(() => fetch('/api/health').then(() => 'answered', () => 'no network')), 'no network');
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'فهرست خرید').waitFor();
   await bar(b).getByText(CUT).waitFor();
   await bar(b).getByText('۳ کار در انتظار ارسال').waitFor();
   await bar(b).getByText(/آخرین به‌روزرسانی: امروز [۰-۹]{2}:[۰-۹]{2}/).waitFor();
@@ -279,7 +278,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
     assert.equal(await recentRow(page, 'نان').count(), 1);
   }
   // And the touch on "finished" without a network has changed nothing, now or later.
-  await open(a, 'خانه');
+  await open(a, 'آشپزخانه');
   assert.equal(await stock(a, 'شیر', 'داریم').getAttribute('aria-pressed'), 'true');
   await open(a, 'خرید');
   assert.deepEqual(await storageKeys(b), ['sabad.signedIn', 'sabad.state.v1']);
@@ -290,7 +289,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await bar(b).getByText(CUT).waitFor();
   await buy(b, 'پنیر').click();
   await recentRow(b, 'پنیر').getByText(PENDING).waitFor();
-  await open(a, 'خانه');
+  await open(a, 'آشپزخانه');
   await stock(a, 'پنیر', 'داریم').click();
   await a.getByRole('group', { name: 'وضعیت پنیر در خانه' }).locator('[aria-pressed="true"]', { hasText: 'داریم' }).waitFor();
   await stock(a, 'پنیر', 'تمام شد').click();
@@ -318,7 +317,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   assert.equal(bLoads, loadsBeforeStop, 'without loading the page again');
 
   // 10: the guide, the manifest and the service worker.
-  await open(b, 'بیشتر', 'راهنمای نصب');
+  await open(b, 'خانه‌ی ما', 'راهنمای نصب');
   await b.getByRole('heading', { level: 2, name: 'اندروید (Chrome)' }).waitFor();
   await b.getByRole('heading', { level: 2, name: 'آیفون (Safari)' }).waitFor();
   assert.equal(await b.locator('.install ol').count(), 2);
@@ -354,7 +353,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   assert.equal(kept.paths.filter((path) => path.startsWith('/api')).length, 0, 'nothing of /api is kept');
 
   // 11: after signing out nothing of the home stays.
-  await open(b, 'بیشتر');
+  await open(b, 'خانه‌ی ما');
   await b.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await b.getByRole('dialog').getByRole('button', { name: 'خارج می‌شوم' }).click();
   await b.getByText('از این دستگاه خارج شدید.').waitFor();
@@ -374,6 +373,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await openPage(a, 'خرید');
   await add(a, 'شیر');
   await buy(a, 'شیر').waitFor();
   await a.evaluate(() => navigator.serviceWorker.ready);
@@ -393,7 +393,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   await a.unroute('**/api/ops');
   await a.reload();
   await refused.getByText('افزودن «نان سنگک» فرستاده نشد').waitFor();
-  await open(a, 'خانه');
+  await open(a, 'آشپزخانه');
   await refused.getByRole('button', { name: 'بستن' }).click();
   await refused.waitFor({ state: 'detached' });
   assert.equal(await a.evaluate(() => document.activeElement?.tagName), 'H1');
@@ -407,7 +407,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   await a.waitForLoadState('networkidle').catch(() => {});
   await sleep(500);
   await a.evaluate(() => window.scrollTo(0, 300));
-  const top = async () => Math.round((await shopRow(a, 'برنج').boundingBox())!.y);
+  const top = async () => Math.round((await shopRow(a, 'پنیر').boundingBox())!.y);
   const before = await top();
   await context.setOffline(true);
   await bar(a).waitFor();
@@ -424,7 +424,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   await a.setViewportSize({ width: 1440, height: 844 });
 
   // A question that is open when the network goes keeps open, and cannot be confirmed.
-  await open(a, 'بیشتر');
+  await open(a, 'خانه‌ی ما');
   await a.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await context.setOffline(true);
   const dialog = a.getByRole('dialog');
@@ -469,7 +469,8 @@ test('step 4: the button of the browser installs from the guide', { timeout: 120
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
-  await open(a, 'بیشتر', 'راهنمای نصب');
+  await openPage(a, 'خرید');
+  await open(a, 'خانه‌ی ما', 'راهنمای نصب');
   const button = a.getByRole('button', { name: 'نصب آشپزباشی' });
   assert.equal(await button.count(), 0, 'no button, not even an inactive one, without an offer');
 

@@ -10,6 +10,7 @@ import type { Browser, Page } from 'playwright-core';
 import type { PushMessage, SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { newSubscription, openSql, startTestServer } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const WINDOW_MS = 3000;
 const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [1000, 2000], outageDelaysMs: [] };
@@ -61,7 +62,7 @@ async function canSubscribe(browser: Browser, url: string): Promise<string> {
 }
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
-const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name }).click();
+const tab = openPage;
 const newsRow = (page: Page) => page.getByRole('main').getByRole('link', { name: /^خبرها/ });
 const turnOn = (page: Page) => page.getByRole('button', { name: 'خبرم کن', exact: true });
 const pushSwitch = (page: Page) => page.getByRole('switch', { name: 'نوتیفیکیشن' });
@@ -69,10 +70,10 @@ const quietSwitch = (page: Page) => page.getByRole('switch', { name: 'ساعت �
 const quietTime = (page: Page, which: 'شروع' | 'پایان') => page.getByRole('combobox', { name: `${which} ساعت سکوت` });
 const warning = (page: Page) => page.getByRole('heading', { name: /^آخرین خبر شما فرستاده نشد/ });
 const shopRow = (page: Page, name: string) =>
-  page.locator('li.item').filter({ has: page.locator('h3 > bdi', { hasText: new RegExp(`^${name}$`) }) });
+  page.locator('li.item').filter({ has: page.locator('h3 > bdi, h4 > bdi', { hasText: new RegExp(`^${name}$`) }) });
 
 async function openNews(page: Page) {
-  await tab(page, 'بیشتر');
+  await tab(page, 'خانه‌ی ما');
   await newsRow(page).click();
   await heading(page, 'خبرها').waitFor();
 }
@@ -161,8 +162,9 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
-  await heading(a, 'خرید').waitFor();
-  await tab(a, 'بیشتر');
+  await heading(a, 'امروز').waitFor();
+  await openPage(a, 'خرید');
+  await tab(a, 'خانه‌ی ما');
   await a.getByRole('main').getByRole('link', { name: 'اعضا و دعوت' }).click();
   await a.getByRole('button', { name: 'ساختن پیوند دعوت' }).click();
   const invite = (await a.locator('.invite-card .link').textContent())!;
@@ -172,7 +174,8 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
   await b.goto(`${url}/${new URL(invite).hash}`);
   await b.getByLabel('نام شما').fill('علی');
   await b.getByRole('button', { name: 'ورود به خانه' }).click();
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'امروز').waitFor();
+  await openPage(b, 'خرید');
 
   await t.test('1: "notify me" turns the switch on, and nothing asked for permission before', async () => {
     await openNews(a);
@@ -297,13 +300,13 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
       [{ body: 'لازم: قند', attempts: 3 }],
     );
     assert.equal(server.push.attempts.length, before + 3);
-    await tab(a, 'بیشتر');
-    await a.getByRole('main').getByRole('link', { name: 'خبرها، آخرین خبر فرستاده نشد' }).waitFor();
+    await tab(a, 'خانه‌ی ما');
+    await a.getByRole('main').getByRole('link', { name: 'خبرهای آشپزخانه، آخرین خبر فرستاده نشد' }).waitFor();
     await newsRow(a).locator('.row-warning svg').waitFor();
     await newsRow(a).click();
     await warning(a).waitFor();
 
-    await tab(b, 'بیشتر');
+    await tab(b, 'خانه‌ی ما');
     await newsRow(b).waitFor();
     await sleep(1000);
     assert.equal(await newsRow(b).locator('.row-warning').count(), 0);

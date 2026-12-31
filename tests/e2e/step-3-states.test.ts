@@ -4,6 +4,7 @@ import { type TestContext, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { cookieOf, DAY, fakeClock, setupHome, startTestServer, type TestServer } from '../helpers/server.ts';
+import { openPage, tabLink } from '../helpers/pages.ts';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -291,7 +292,7 @@ test('the welcome message shows once, also after a look at an invite link', asyn
   await page.evaluate(() => (location.hash = '#/join/AAAA-BBBB-CCCC'));
   await title(page, 'شما با نام علی وارد هستید');
   await press(page, 'رفتن به فهرست');
-  await title(page, 'خرید');
+  await title(page, 'فهرست خرید');
   await page.waitForTimeout(300);
   assert.equal(await page.getByText('به خانه پیوستید.').count(), 0);
   assert.deepEqual(problems, []);
@@ -303,7 +304,7 @@ async function uncopiedLink(t: TestContext, others: string[] = []) {
   for (const name of others) await join(context.server, context.admin, name);
   const page = await context.open(context.admin);
   await page.goto(context.server.url);
-  await page.getByRole('navigation').getByRole('link', { name: 'بیشتر' }).click();
+  await openPage(page, 'خانه‌ی ما');
   await page.getByRole('main').getByRole('link', { name: 'اعضا و دعوت' }).click();
   await press(page, 'ساختن پیوند دعوت');
   await page.locator('.invite-card .link').waitFor();
@@ -367,7 +368,7 @@ test('leaving an uncopied link, or staying, leaves the history as it would be wi
   const { page, problems } = await uncopiedLink(t);
   const length = () => page.evaluate(() => history.length);
   const before = await length();
-  const toHome = () => page.getByRole('navigation').getByRole('link', { name: 'خانه' }).click();
+  const toHome = () => tabLink(page, 'آشپزخانه').click();
 
   // Staying: back still leads to the page before this one.
   await toHome();
@@ -375,7 +376,7 @@ test('leaving an uncopied link, or staying, leaves the history as it would be wi
   assert.equal(address(page), '#/more/members');
   await back(page);
   await asksToClose(page).getByRole('button', { name: 'بستن پیوند' }).click();
-  await title(page, 'بیشتر');
+  await title(page, 'خانه‌ی ما');
   assert.equal(address(page), '#/more');
   await forward(page);
   await title(page, 'اعضا و دعوت');
@@ -385,12 +386,12 @@ test('leaving an uncopied link, or staying, leaves the history as it would be wi
   await page.locator('.invite-card .link').waitFor();
   await toHome();
   await asksToClose(page).getByRole('button', { name: 'بستن پیوند' }).click();
-  await title(page, 'خانه');
+  await title(page, 'آشپزخانه');
   assert.equal(await length(), before + 1);
   await back(page);
   await title(page, 'اعضا و دعوت');
   await back(page);
-  await title(page, 'بیشتر');
+  await title(page, 'خانه‌ی ما');
   assert.deepEqual(problems, []);
 });
 

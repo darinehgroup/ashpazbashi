@@ -4,12 +4,13 @@ import type { PlanTask } from '../../../core/plan.ts';
 import { localDay } from '../../../core/quiet.ts';
 import { MINUTE } from '../../../core/time.ts';
 import { dayName, durationLabel, timeLabel } from '../format.ts';
+import { moodOf } from '../dish.ts';
 import { byDay, KIND_LABELS } from '../meals.ts';
-import { ClockIcon, FreezerIcon, PotIcon, WarningIcon } from './icons.tsx';
+import { ClockIcon, FlameIcon, FreezerIcon, SparkIcon, WarningIcon } from './icons.tsx';
 
 const ICONS: Record<PlanTask['kind'], ReactNode> = {
   hands: null,
-  heat: <PotIcon />,
+  heat: <FlameIcon />,
   rest: <ClockIcon />,
   thaw: <FreezerIcon />,
 };
@@ -41,10 +42,12 @@ export function Timeline<T extends PlanTask>({ tasks, serveAt, now, timeZone, si
               const about = [single ? '' : task.dish, task.part].filter(Boolean).join(' · ');
               const text = <span className="step-text">{task.text}</span>;
               return (
-                <li key={task.key} className="step" data-state={state} data-kind={task.kind}>
+                <li key={task.key} className="step" data-state={state} data-kind={task.kind} data-mood={task.dish ? moodOf(task.dish) : undefined}>
+                  <div className="step-line">
                   <time dateTime={new Date(task.startsAt).toISOString()}>{timeLabel(task.startsAt, timeZone)}</time>
-                  <div className="step-body">
                     {about && <p className="step-dish">{about}</p>}
+                  </div>
+                  <div className="step-body">
                     {wrap ? wrap(task, text) : <p>{text}</p>}
                     <p className="meta step-meta">
                       {ICONS[task.kind]}
@@ -69,10 +72,11 @@ export function Timeline<T extends PlanTask>({ tasks, serveAt, now, timeZone, si
       ))}
       <p className="serve">
         <time dateTime={new Date(serveAt).toISOString()}>{timeLabel(serveAt, timeZone)}</time>
-        <span>
+        <strong>
           {localDay(serveAt, timeZone) === days.at(-1)?.day ? '' : `${dayName(localDay(serveAt, timeZone), today)} · `}
-          غذا سر سفره
-        </span>
+          سر سفره!
+        </strong>
+        <SparkIcon />
       </p>
     </div>
   );

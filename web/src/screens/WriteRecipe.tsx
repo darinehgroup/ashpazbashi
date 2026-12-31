@@ -20,6 +20,7 @@ import { ITEM_NAME_MAX } from '../../../core/text.ts';
 import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
+import { DishPhoto } from '../components/DishPhoto.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { AmountField, options, readNumber, Select, Stepper, writeNumber } from '../components/fields.tsx';
 import { CheckIcon, PlusIcon, SparkIcon } from '../components/icons.tsx';
@@ -183,9 +184,9 @@ export function WriteRecipe({ actions, onStored }: Props) {
   }
 
   return (
-    <div className="paper kitchen">
+    <div className="page">
       {ai.configured && (
-        <form className="part" onSubmit={(event) => void ask(event)}>
+        <form className="card wish" onSubmit={(event) => void ask(event)}>
           <label className="field-label" htmlFor="recipe-wish">
             نام غذا، توضیح، یا متن یک رسپی
           </label>
@@ -198,7 +199,7 @@ export function WriteRecipe({ actions, onStored }: Props) {
             value={wish}
             onChange={(event) => setWish(event.target.value)}
           />
-          <Button variant="secondary" type="submit" busy={ai.busy} offline={offline} inactive={ai.left === 0}>
+          <Button variant="primary" type="submit" busy={ai.busy} offline={offline} inactive={ai.left === 0}>
             <SparkIcon />
             <span>{ai.busy ? 'در حال نوشتن رسپی' : 'هوش مصنوعی بنویسد'}</span>
           </Button>
@@ -211,11 +212,14 @@ export function WriteRecipe({ actions, onStored }: Props) {
         </form>
       )}
 
-      <form onSubmit={(event) => void store(event)} noValidate>
-        <section className="part">
+      <form className="write-form" onSubmit={(event) => void store(event)} noValidate>
+        <section className="card">
           <h2 ref={review} tabIndex={-1}>
             {written ? 'رسپی را ببینید و درست کنید' : 'مشخصات غذا'}
           </h2>
+          <div className="write-photo">
+            <DishPhoto id={null} name={head.name} course={head.course} />
+          </div>
           <TextField label="نام غذا" dir="auto" autoComplete="off" maxLength={ITEM_NAME_MAX} value={head.name} onChange={(event) => changeHead({ name: event.target.value })} />
           <TextField label="توضیح کوتاه" dir="auto" autoComplete="off" maxLength={LIMITS.about} value={head.about} onChange={(event) => changeHead({ about: event.target.value })} />
           <div className="filters">
@@ -335,7 +339,7 @@ export function WriteRecipe({ actions, onStored }: Props) {
           )}
         </section>
 
-        <div className="part save-bar">
+        <div className="save-bar">
           {error && <Notice tone="problem">{error}</Notice>}
           <Button variant="primary" type="submit" className="wide" busy={busy} offline={offline}>
             {busy ? 'در حال ثبت' : 'ثبت رسپی'}

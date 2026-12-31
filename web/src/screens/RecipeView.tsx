@@ -1,5 +1,5 @@
 // One recipe: what goes in and what of it is at home, the steps, and the way to a plan.
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import type { Item, RecipePage } from '../../../core/api.ts';
 import { amountLabel } from '../../../core/amounts.ts';
 import { type HomeItem, stockOf } from '../../../core/plan.ts';
@@ -15,16 +15,20 @@ import {
 } from '../../../core/recipes.ts';
 import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
-import { Button } from '../components/Button.tsx';
+import { Bashi } from '../components/brand.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { DishPhoto } from '../components/DishPhoto.tsx';
 import { Stepper } from '../components/fields.tsx';
-import { CheckIcon, ClockIcon, TrashIcon } from '../components/icons.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
+import { CalendarIcon, CheckIcon, ClockIcon, EditIcon, FlameIcon, FreezerIcon, PlayIcon, PlusIcon, TrashIcon } from '../components/icons.tsx';
+import { MissingBadge } from '../components/MissingBadge.tsx';
 import { NeedState } from '../components/NeedState.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
+import { moodOf } from '../dish.ts';
 import { durationLabel, fa } from '../format.ts';
 import { useCut } from '../hooks.ts';
 import { KIND_LABELS } from '../meals.ts';
-import { newPlanPath, TAB_PATHS } from '../route.ts';
+import { cookRecipePath, newPlanPath, TAB_PATHS } from '../route.ts';
 import { useRead } from '../useRead.ts';
 
 type Props = {
@@ -33,38 +37,50 @@ type Props = {
   items: Item[];
   today: string;
   actions: Actions;
+  /** This page has its own header: the picture, with the way back on it and the title under it. */
+  heading: Ref<HTMLHeadingElement>;
+  back: ReactNode;
   /** The title of the page is known only here. */
   onTitle(title: string): void;
 };
 
-export function RecipeView({ id, rev, items, today, actions, onTitle }: Props) {
+export function RecipeView({ id, rev, items, today, actions, heading, back, onTitle }: Props) {
   const page = useRead<RecipePage>(`/api/recipes/${id}`, rev);
   const name = page.data?.recipe.name;
   useEffect(() => {
     if (name) onTitle(name);
   }, [name]);
-  if (page.failure?.status === 404) {
-    return (
-      <div className="paper empty-list">
-        <p className="empty-title">این رسپی پیدا نشد؛ شاید حذف شده باشد.</p>
-      </div>
-    );
-  }
   if (!page.data) {
+    const isGone = page.failure?.status === 404;
     return (
-      <div className="paper kitchen">
-        {page.failure ? (
-          <LoadFailed title="رسپی بار نشد" failure={page.failure} onRetry={page.reload} />
-        ) : (
-          <Placeholder text="در حال دریافت رسپی…" shape="home" />
-        )}
-      </div>
+      <>
+        <header className="topbar topbar-sub">
+          {back}
+          <div className="topbar-title">
+            <h1 ref={heading} tabIndex={-1}>
+              رسپی
+            </h1>
+          </div>
+        </header>
+        <div className="page">
+          {isGone && (
+            <div className="empty-list">
+              <Bashi mood="oops" />
+              <p className="empty-title">این رسپی پیدا نشد؛ شاید حذف شده باشد.</p>
+            </div>
+          )}
+          {page.failure && !isGone && <LoadFailed title="رسپی بار نشد" failure={page.failure} onRetry={page.reload} />}
+          {!page.failure && <Placeholder text="در حال دریافت رسپی…" shape="dish" />}
+        </div>
+      </>
     );
   }
-  return <Loaded page={page.data} items={items} today={today} actions={actions} />;
+  return <Loaded page={page.data} items={items} today={today} actions={actions} heading={heading} back={back} />;
 }
 
-function Loaded({ page, items, today, actions }: { page: RecipePage; items: Item[]; today: string; actions: Actions }) {
+type LoadedProps = Pick<Props, 'items' | 'today' | 'actions' | 'heading' | 'back'> & { page: RecipePage };
+
+function Loaded({ page, items, today, actions, heading, back }: LoadedProps) {
   const { recipe, own, handsMinutes, totalMinutes } = page;
   const cutOff = useCut() !== null;
   const [servings, setServings] = useState(recipe.serves);
@@ -92,65 +108,117 @@ function Loaded({ page, items, today, actions }: { page: RecipePage; items: Item
     location.hash = TAB_PATHS.cook;
   }
 
+  const missing = stock.filter(({ status }) => status === 'buy').length;
+
   return (
-    <div className="paper kitchen">
-      <section className="part">
-        {recipe.about && <p>{recipe.about}</p>}
-        <p className="meta">
-          {[
-            own ? 'رسپی خودمان' : '',
-            `${CUISINE_LABELS[recipe.cuisine]} ${STYLE_LABELS[recipe.style]}`,
-            COURSE_LABELS[recipe.course],
-            PROTEIN_LABELS[recipe.protein],
-            ...recipe.tastes.map((taste) => TASTE_LABELS[taste]),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-        <dl className="facts">
-          <div>
-            <dt>از شروع تا سفره</dt>
-            <dd>{durationLabel(totalMinutes)}</dd>
-          </div>
-          <div>
-            <dt>کار دستی</dt>
-            <dd>{durationLabel(handsMinutes)}</dd>
-          </div>
-          <div>
-            <dt>سختی</dt>
-            <dd>{LEVEL_LABELS[recipe.level]}</dd>
-          </div>
-          <div>
-            <dt>ماندگاری</dt>
-            <dd>{keepsLabel(recipe)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="part" aria-labelledby="needs-title">
-        <div className="part-head">
-          <h2 id="needs-title">مواد لازم</h2>
-          <Stepper label="برای چند نفر" value={servings} max={RECIPE_LIMITS.servings} onChange={setServings} />
+    <>
+      <header className="recipe-hero">
+        <div className="recipe-nav">
+          {back}
+          {own && (
+            <button
+              type="button"
+              className={cutOff ? 'round-button is-off' : 'round-button'}
+              ref={opener}
+              aria-label="حذف این رسپی"
+              aria-haspopup="dialog"
+              aria-disabled={cutOff || undefined}
+              onClick={() => (cutOff ? actions.explain(NEEDS_NET) : setAsking(true))}
+            >
+              <TrashIcon />
+            </button>
+          )}
         </div>
-        <ul className="needs">
-          {needs.map(({ name, amount, unit, optional }, index) => (
-            <li key={name} className="need">
-              <span className="need-name">
-                {name}
-                {optional && <span className="meta"> (دلخواه)</span>}
-              </span>
-              <span className="need-amount">{amount !== null && unit ? amountLabel({ amount, unit }) : 'به دلخواه'}</span>
-              <NeedState status={stock[index]!.status} listed={stock[index]!.listed} />
-            </li>
-          ))}
-        </ul>
-      </section>
+        <DishPhoto id={recipe.id} name={recipe.name} course={recipe.course} />
+      </header>
 
-      <section className="part" aria-labelledby="plan-title">
-        <h2 id="plan-title">برای کی؟</h2>
+      <div className="page recipe">
+        <section className="recipe-head">
+          <p className="badges">
+            <MissingBadge missing={missing} />
+            {recipe.tastes.length > 0 && <span className="badge">ذائقه: {recipe.tastes.map((taste) => TASTE_LABELS[taste]).join(' و ')}</span>}
+          </p>
+          <h1 ref={heading} tabIndex={-1}>
+            {recipe.name}
+          </h1>
+          {recipe.about && <p className="recipe-about">{recipe.about}</p>}
+          <p className="meta">
+            {[
+              own ? 'رسپی خودمان' : '',
+              `${CUISINE_LABELS[recipe.cuisine]} ${STYLE_LABELS[recipe.style]}`,
+              COURSE_LABELS[recipe.course],
+              PROTEIN_LABELS[recipe.protein],
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <dl className="facts">
+            <div>
+              <ClockIcon />
+              <dt>از شروع تا سفره</dt>
+              <dd>{durationLabel(totalMinutes)}</dd>
+            </div>
+            <div>
+              <EditIcon />
+              <dt>کار دستی</dt>
+              <dd>{durationLabel(handsMinutes)}</dd>
+            </div>
+            <div>
+              <FlameIcon />
+              <dt>سختی</dt>
+              <dd>{LEVEL_LABELS[recipe.level]}</dd>
+            </div>
+            <div>
+              <FreezerIcon />
+              <dt>ماندگاری</dt>
+              <dd>{keepsLabel(recipe)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="needs-title">
+          <div className="section-head">
+            <h2 id="needs-title">مواد لازم</h2>
+            <Stepper label="برای چند نفر" value={servings} max={RECIPE_LIMITS.servings} onChange={setServings} />
+          </div>
+          <ul className="needs">
+            {needs.map(({ name, amount, unit, optional }, index) => (
+              <li key={name} className="need">
+                <FoodMark name={name} />
+                <span className="need-text">
+                  <span className="need-name">
+                    {name}
+                    {optional && <span className="meta"> (دلخواه)</span>}
+                  </span>
+                  <span className="need-amount">{amount !== null && unit ? amountLabel({ amount, unit }) : 'به دلخواه'}</span>
+                </span>
+                <NeedState status={stock[index]!.status} listed={stock[index]!.listed} />
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="steps-title">
+          <h2 id="steps-title">مراحل پخت</h2>
+          <ol className="recipe-steps">
+            {recipe.steps.map((step) => (
+              <li key={step.id}>
+                <div>
+                  {step.part && <p className="step-dish">{step.part}</p>}
+                  <p className="step-text">{step.text}</p>
+                  <p className="meta">
+                    {durationLabel(step.minutes)} · {KIND_LABELS[step.kind]}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
         {page.with.length > 0 && (
-          <>
-            <p>کنارش این‌ها را هم بپزید:</p>
+          <section aria-labelledby="with-title">
+            <h2 id="with-title">کنارش چه بپزیم؟</h2>
+            <p className="hint">هر کدام را بزنید، با همین غذا به برنامه می‌رود.</p>
             <div className="chips">
               {page.with.map(({ id, name }) => {
                 const isOn = sides.includes(id);
@@ -159,54 +227,31 @@ function Loaded({ page, items, today, actions }: { page: RecipePage; items: Item
                     key={id}
                     type="button"
                     className="chip"
+                    data-mood={moodOf(name, 'side')}
                     aria-pressed={isOn}
                     onClick={() => setSides(isOn ? sides.filter((other) => other !== id) : [...sides, id])}
                   >
-                    {isOn && <CheckIcon />}
+                    {isOn ? <CheckIcon /> : <PlusIcon />}
                     {name}
                   </button>
                 );
               })}
             </div>
-          </>
+          </section>
         )}
-        <a className="button button-primary" href={newPlanPath({ dishes })}>
-          <ClockIcon />
-          <span>برنامه‌ریزی برای روز و ساعت پخت</span>
+      </div>
+
+      <div className="sticky-actions">
+        <a className="button button-primary" href={cookRecipePath(recipe.id, servings === recipe.serves ? undefined : servings)}>
+          <PlayIcon />
+          <span>شروع پخت</span>
         </a>
-      </section>
+        <a className="button button-saffron" href={newPlanPath({ dishes })}>
+          <CalendarIcon />
+          <span>برای بعد بچین</span>
+        </a>
+      </div>
 
-      <section className="part" aria-labelledby="steps-title">
-        <h2 id="steps-title">طرز تهیه</h2>
-        <ol className="recipe-steps">
-          {recipe.steps.map((step) => (
-            <li key={step.id}>
-              <div>
-                {step.part && <p className="step-dish">{step.part}</p>}
-                <p>{step.text}</p>
-                <p className="meta">
-                  {durationLabel(step.minutes)} · {KIND_LABELS[step.kind]}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {own && (
-        <section className="part">
-          <Button
-            variant="danger"
-            ref={opener}
-            aria-haspopup="dialog"
-            offline={cutOff ? () => actions.explain(NEEDS_NET) : undefined}
-            onClick={() => setAsking(true)}
-          >
-            <TrashIcon />
-            <span>حذف این رسپی</span>
-          </Button>
-        </section>
-      )}
       {asking && (
         <ConfirmDialog
           title="حذف رسپی"
@@ -225,7 +270,7 @@ function Loaded({ page, items, today, actions }: { page: RecipePage; items: Item
           onConfirm={() => void remove()}
         />
       )}
-    </div>
+    </>
   );
 }
 

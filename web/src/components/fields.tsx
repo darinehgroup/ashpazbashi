@@ -4,7 +4,7 @@ import { AMOUNT_MAX, UNIT_LABELS, type Unit, UNITS } from '../../../core/amounts
 import { type Place, PLACE_LABELS, PLACES } from '../../../core/foods.ts';
 import { latinDigits } from '../../../core/text.ts';
 import { fa, fromPersian, MONTHS, type PersianDate, toPersian } from '../format.ts';
-import { FreezerIcon, FridgeIcon, ShelfIcon, WarningIcon } from './icons.tsx';
+import { CounterIcon, FreezerIcon, FridgeIcon, MinusIcon, PlusIcon, ShelfIcon, StoreroomIcon, WarningIcon } from './icons.tsx';
 
 type SelectProps = {
   label: string;
@@ -49,10 +49,15 @@ export function PlaceSelect({ value, onChange }: { value: Place; onChange(place:
   );
 }
 
-export function PlaceIcon({ place }: { place: Place }) {
-  if (place === 'fridge') return <FridgeIcon />;
-  return place === 'freezer' ? <FreezerIcon /> : <ShelfIcon />;
-}
+const PLACE_ICONS: Record<Place, ReactNode> = {
+  fridge: <FridgeIcon />,
+  freezer: <FreezerIcon />,
+  cabinet: <ShelfIcon />,
+  storeroom: <StoreroomIcon />,
+  counter: <CounterIcon />,
+};
+
+export const PlaceIcon = ({ place }: { place: Place }) => PLACE_ICONS[place];
 
 /** A number as people type it, with Persian digits too. Null for an empty box, NaN for anything else. */
 export function readNumber(text: string): number | null {
@@ -177,11 +182,11 @@ export function Stepper({ label, value, max, onChange }: { label: string; value:
   return (
     <div className="stepper" role="group" aria-label={label}>
       <button type="button" aria-label="یکی کمتر" aria-disabled={value <= 1 || undefined} onClick={() => value > 1 && onChange(value - 1)}>
-        −
+        <MinusIcon />
       </button>
       <output aria-live="polite">{fa(value)} نفر</output>
       <button type="button" aria-label="یکی بیشتر" aria-disabled={value >= max || undefined} onClick={() => value < max && onChange(value + 1)}>
-        +
+        <PlusIcon />
       </button>
     </div>
   );

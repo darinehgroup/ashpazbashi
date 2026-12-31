@@ -201,7 +201,7 @@ test('review 3: the limit of the test SMS goes when its time has passed', { time
 test('review 4: a code for a service that has been taken out leads to the state that says so', { timeout: 120_000 }, async (t) => {
   const { server, page, problems } = await newsPage(t);
   // Opened again, so that the page's own look every few seconds is on the clock of the test.
-  await page.getByRole('link', { name: 'بازگشت به بیشتر' }).click();
+  await page.getByRole('link', { name: 'بازگشت به خانه‌ی ما' }).click();
   await page.getByRole('main').getByRole('link', { name: /^خبرها/ }).click();
   await askForCode(page);
   await codeField(page).fill(lastCode(server));

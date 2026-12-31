@@ -127,7 +127,7 @@ test('step 6: from a number to news by SMS, and deleting it again', { timeout: 1
   assert.equal(await page.locator('.sms-code .is-selected').count(), 5);
 
   // A look at another page and back: the same code box.
-  await page.getByRole('link', { name: 'بازگشت به بیشتر' }).click();
+  await page.getByRole('link', { name: 'بازگشت به خانه‌ی ما' }).click();
   await page.getByRole('main').getByRole('link', { name: /^خبرها/ }).click();
   await codeField(page).waitFor();
   await text(page, '۰۹۱۲…۶۷۸۹').waitFor();

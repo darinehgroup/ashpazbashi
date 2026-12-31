@@ -63,7 +63,7 @@ async function start(t: TestContext) {
   await page.getByLabel('نام خانه').fill('خانه‌ی ما');
   await page.getByLabel('نام شما').fill('مریم');
   await page.getByRole('button', { name: 'ساختن خانه' }).click();
-  await page.getByRole('heading', { level: 1, name: 'خرید' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'امروز' }).waitFor();
   await page.goto(`${server.url}/#/more/notifications`);
   await turnOn(page).click();
   await connected(page).waitFor();

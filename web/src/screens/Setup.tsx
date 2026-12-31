@@ -4,7 +4,6 @@ import { type Failure, send } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { Gate } from '../components/Gate.tsx';
 import { ForwardIcon } from '../components/icons.tsx';
-import { GroceryBag } from '../components/illustrations.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { TextField } from '../components/TextField.tsx';
 import { Dots } from '../components/Waiting.tsx';
@@ -98,7 +97,7 @@ export function Setup({ code, onSignedIn, onHomeLearned }: Props) {
   }
 
   return (
-    <Gate art={<GroceryBag />}>
+    <Gate>
       <Welcome />
       {phase.name === 'checking' && (
         <div className="checking" role="status">
@@ -136,7 +135,7 @@ function Welcome() {
 function Message({ title, children, action }: { title: string; children: string; action?: ReactNode }) {
   const heading = useFocusOnMount<HTMLHeadingElement>();
   return (
-    <Gate art={<GroceryBag />}>
+    <Gate>
       <div className="intro">
         <h1 ref={heading} tabIndex={-1}>
           {title}

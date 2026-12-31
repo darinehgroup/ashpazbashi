@@ -166,12 +166,12 @@ export function App() {
   }, [failedOffline]);
 
   // The address follows the state, after it: changed first, it would show the wrong screen for a moment.
-  // A signed-in device has nothing to do with a setup link, and unknown addresses mean the shopping tab.
+  // A signed-in device has nothing to do with a setup link, and unknown addresses mean the page of today.
   // Signing out leaves no private page behind in the address.
   const justJoined = session.kind === 'in' && route.name === 'join' && route.code === session.usedInvite;
   useEffect(() => {
-    if (signedIn && (route.name === 'setup' || route.name === 'shop' || justJoined)) replaceHash(TAB_PATHS.shop);
-    if (session.kind === 'out' && !['shop', 'setup', 'join'].includes(route.name)) replaceHash(TAB_PATHS.shop);
+    if (signedIn && (route.name === 'setup' || route.name === 'today' || justJoined)) replaceHash(TAB_PATHS.today);
+    if (session.kind === 'out' && !['today', 'setup', 'join'].includes(route.name)) replaceHash(TAB_PATHS.today);
     if (justJoined) setSession((old) => (old.kind === 'in' ? { ...old, usedInvite: null } : old));
   });
 
@@ -197,7 +197,7 @@ export function App() {
     );
   }
   if (session.kind === 'in') {
-    const page = route.name === 'setup' || route.name === 'join' ? { name: 'shop' as const } : route;
+    const page = route.name === 'setup' || route.name === 'join' ? { name: 'today' as const } : route;
     return (
       <Shell
         key={session.info.member.id}

@@ -11,7 +11,7 @@ test('one line for each kind of change, and the only actor in the title', () => 
     title: 'آشپزباشی · علی',
     body: 'لازم: شیر، نان\nخریده شد: تخم‌مرغ\nبرداشته شد: برنج',
     tag: 'sabad-news',
-    url: '/',
+    url: '/#/shop',
   });
   assert.equal(newsMessage(digest).title, 'آشپزباشی');
   assert.equal(newsMessage({ ...NOTHING, bought: ['شیر'] }).body, 'خریده شد: شیر');

@@ -20,7 +20,10 @@ export class KeepPlace extends Component<{ mark: string; children: ReactNode }> 
     let elements: Element[] = [];
     if (window.scrollY > 0) {
       const covered = parseFloat(document.documentElement.style.getPropertyValue('--bar-height')) || 0;
-      elements = typing
+      // A box that sticks under the header stays where it is by itself; then the rows count.
+      const composer = active?.closest('.composer');
+      const sticks = composer ? getComputedStyle(composer).position === 'sticky' : false;
+      elements = typing && !sticks
         ? [active!]
         : [...document.querySelectorAll(ROWS)]
             .filter((row) => {

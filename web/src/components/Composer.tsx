@@ -4,7 +4,7 @@ import { displayName, isValidItemName } from '../../../core/normalize.ts';
 import { ITEM_NAME_MAX, NOTE_MAX, QUANTITY_MAX } from '../../../core/text.ts';
 import type { AddInput } from '../actions.tsx';
 import { suggestions } from '../lists.ts';
-import { ChevronDownIcon, WarningIcon } from './icons.tsx';
+import { ChevronDownIcon, PlusIcon, WarningIcon } from './icons.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 
 /** The box that adds to the shopping list, with suggestions from earlier names. */
@@ -70,7 +70,7 @@ export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInpu
 
   return (
     <form className={`composer${details ? ' composer-open' : ''}`} onSubmit={submit} noValidate>
-      <label className="field-label" htmlFor={`${id}-name`}>
+      <label className="visually-hidden" htmlFor={`${id}-name`}>
         افزودن به فهرست
       </label>
       <div className="compose-line">
@@ -92,7 +92,7 @@ export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInpu
             aria-activedescendant={open && current >= 0 ? `${id}-option-${current}` : undefined}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-error` : undefined}
-            placeholder="چه چیزی لازم است؟"
+            placeholder="چی بخریم؟ مثلاً لیمو عمانی"
             maxLength={ITEM_NAME_MAX}
             value={name}
             onChange={(event) => {
@@ -122,7 +122,8 @@ export function Composer({ items, onAdd }: { items: Item[]; onAdd(input: AddInpu
           </ul>
         </div>
         <button type="submit" className="button button-primary add-button">
-          افزودن
+          <PlusIcon />
+          <span>افزودن</span>
         </button>
       </div>
       {error && (

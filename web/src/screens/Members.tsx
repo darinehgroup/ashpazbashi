@@ -6,8 +6,7 @@ import { NEEDS_NET } from '../actions.tsx';
 import { call, type Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { ClockIcon } from '../components/icons.tsx';
-import { Envelope } from '../components/illustrations.tsx';
+import { ClockIcon, MailIcon } from '../components/icons.tsx';
 import { InviteCard } from '../components/InviteCard.tsx';
 import { Notice } from '../components/Notice.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
@@ -472,7 +471,7 @@ function InviteList({ invites, now, timeZone, onRevoke, offline }: InviteListPro
   } else if (!open.length) {
     content = (
       <div className="no-invites">
-        <Envelope />
+        <MailIcon />
         <p>دعوت بازی نیست</p>
       </div>
     );

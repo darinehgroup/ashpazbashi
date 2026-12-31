@@ -8,6 +8,7 @@ import { addDays } from '../../core/time.ts';
 import type { Ai } from '../../server/ai/ai.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { type Kitchen, startKitchen, TEHRAN } from '../helpers/kitchen.ts';
+import { openPage, tabLink } from '../helpers/pages.ts';
 
 const now = Date.now();
 const today = localDay(now, TEHRAN);
@@ -73,7 +74,6 @@ async function signedIn(t: TestContext, browser: Browser, kitchen: Kitchen, opti
 }
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
-const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name });
 const choice = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
 const toast = (page: Page, text: string) => page.locator('.toast').getByText(text);
 
@@ -82,11 +82,12 @@ test('photos fill the pantry, and the pantry shows what to use first', { timeout
   await kitchen.op({ type: 'add', name: 'شیر' });
   await kitchen.putAway({ name: 'اسفناج', amount: 500, unit: 'g', expiresOn: addDays(today, 1) });
   const page = await signedIn(t, await launchBrowser(t), kitchen);
-  await page.goto(`${kitchen.server.url}/#/home`);
+  await page.goto(kitchen.server.url);
   await page.getByRole('region', { name: /^زودتر مصرف کنید/ }).getByRole('link', { name: /^اسفناج/ }).waitFor();
+  await openPage(page, 'آشپزخانه');
 
-  await page.getByRole('link', { name: 'افزودن به انبار' }).click();
-  await heading(page, 'افزودن به انبار').waitFor();
+  await page.getByRole('link', { name: 'افزودن به موجودی' }).click();
+  await heading(page, 'افزودن به موجودی').waitFor();
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'bag.png', mimeType: 'image/png', buffer: PNG });
   await page.getByRole('img', { name: 'عکس ۱' }).waitFor();
   await page.getByText('ai.example.com').waitFor();
@@ -99,15 +100,15 @@ test('photos fill the pantry, and the pantry shows what to use first', { timeout
   await page.getByRole('button', { name: 'اصلاح ران مرغ' }).click();
   await page.getByLabel('مقدار').fill('۱٫۵');
   await page.getByRole('button', { name: 'برداشتن اسکاچ از این فهرست' }).click();
-  await page.getByLabel('با نام').fill('پنیر');
-  await page.getByLabel('با نام').press('Enter');
+  await page.getByLabel('یا با نام اضافه کنید').fill('پنیر');
+  await page.getByLabel('یا با نام اضافه کنید').press('Enter');
   await page.getByRole('button', { name: 'اصلاح پنیر' }).waitFor();
 
   // Leaving would lose it, so it asks first.
-  await tab(page, 'خرید').click();
+  await tabLink(page, 'خرید').click();
   await page.getByRole('dialog').getByRole('button', { name: 'می‌مانم' }).click();
   await page.getByRole('button', { name: 'ثبت ۳ قلم در خانه' }).click();
-  await heading(page, 'خانه').waitFor();
+  await heading(page, 'آشپزخانه').waitFor();
   await toast(page, '۳ قلم در خانه ثبت شد و ۱ قلم خریده شد.').waitFor();
 
   const chicken = (await kitchen.item('ران مرغ'))!;
@@ -135,12 +136,12 @@ test('from a sentence to a plan, its shopping, its steps and the empty pot', { t
   await kitchen.putAway({ name: 'برنج', amount: 5, unit: 'kg' }, { name: 'گوشت خورشتی', amount: 1, unit: 'kg', place: 'fridge', expiresOn: addDays(today, 3) });
   const page = await signedIn(t, await launchBrowser(t), kitchen);
   await page.goto(kitchen.server.url);
-  await tab(page, 'آشپزی').click();
+  await openPage(page, 'غذاها');
   await page.getByRole('link', { name: 'برنامه‌ی تازه' }).click();
-  await page.getByLabel('با یک جمله بگویید').fill('پس‌فردا ساعت ۸ شب برای ۶ نفر قورمه‌سبزی و سوشی');
-  await page.getByRole('button', { name: 'فرم را پر کن' }).click();
+  await page.getByLabel('بنویس چه می‌خواهی:').fill('پس‌فردا ساعت ۸ شب برای ۶ نفر قورمه‌سبزی و سوشی');
+  await page.getByRole('button', { name: 'بچینیم!' }).click();
   await page.getByText('در رسپی‌ها پیدا نشد: سوشی.').waitFor();
-  await page.getByRole('heading', { name: 'برنامه‌ی زمانی' }).waitFor();
+  await page.getByRole('heading', { name: 'خط زمانی پخت' }).waitFor();
   assert.equal(await choice(page, 'ساعت').inputValue(), '20:00');
 
   // A reload keeps the choices; one thing is taken from the shopping, and one that was only asked about goes on it.
@@ -162,10 +163,10 @@ test('from a sentence to a plan, its shopping, its steps and the empty pot', { t
   await page.getByRole('checkbox', { name: /لوبیا قرمز را بشویید/ }).check();
   await page.getByText('انجام شد، مریم').waitFor();
   await page.getByText(/^۱ از \S+ انجام شد$/).waitFor();
-  await tab(page, 'خرید').click();
+  await openPage(page, 'خرید');
   await page.getByText(/^برای قورمه‌سبزی؛ تا /).first().waitFor();
 
-  await tab(page, 'آشپزی').click();
+  await openPage(page, 'غذاها');
   await page.getByRole('link', { name: /^قورمه‌سبزی، چلوی زعفرانی/ }).click();
   await page.getByRole('button', { name: 'پخته شد' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'بله، پخته شد' }).click();
@@ -196,14 +197,14 @@ test('the recipe bank is searched and filtered, and a dish leads to a plan with 
   await page.getByRole('group', { name: 'برای چند نفر' }).getByRole('button', { name: 'یکی بیشتر' }).click();
   await page.getByText('۶۲۵ گرم').waitFor();
   await page.getByRole('button', { name: 'چلوی زعفرانی' }).click();
-  await page.getByRole('link', { name: 'برنامه‌ریزی برای روز و ساعت پخت' }).click();
+  await page.getByRole('link', { name: 'برای بعد بچین' }).click();
   await page.getByRole('group', { name: 'چلوی زعفرانی برای چند نفر' }).getByText('۵ نفر').waitFor();
-  assert.equal(await page.getByLabel('با یک جمله بگویید').count(), 0, 'without a key there is no box for the AI');
+  assert.equal(await page.getByLabel('بنویس چه می‌خواهی:').count(), 0, 'without a key there is no box for the AI');
 
   // The way back finds the list as it was left.
   await page.goBack();
   await heading(page, 'قورمه‌سبزی').waitFor();
-  await page.getByRole('link', { name: 'بازگشت به آشپزی' }).click();
+  await page.getByRole('link', { name: 'بازگشت به غذاها' }).click();
   assert.equal(await page.getByLabel('جست‌وجو در رسپی‌ها').inputValue(), 'قورمه');
 });
 

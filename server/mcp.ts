@@ -91,7 +91,7 @@ export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
       const member = key ? findMember(key) : undefined;
       if (!member) {
         reply.header('www-authenticate', 'Bearer realm="ashpazbashi"');
-        throw new HttpError(401, 'unauthenticated', 'کلید دسترسی نیست یا دیگر کار نمی‌کند؛ از «بیشتر» کلید تازه بسازید.');
+        throw new HttpError(401, 'unauthenticated', 'کلید دسترسی نیست یا دیگر کار نمی‌کند؛ از «خانه‌ی ما» کلید تازه بسازید.');
       }
       request.session = { tokenHash: '', member };
     },

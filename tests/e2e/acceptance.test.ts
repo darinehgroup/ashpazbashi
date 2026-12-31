@@ -8,6 +8,7 @@ import type { Page } from 'playwright-core';
 import type { PushMessage, SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { newSubscription, startTestServer } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const TIMING = { pushWindowMs: 4000, tickMs: 200 };
 /** What the product promises between two devices. */
@@ -41,16 +42,12 @@ async function newDevice(t: TestContext, url: string, problems: string[]): Promi
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const shopRow = (page: Page, name: string) =>
-  page.locator('li.item').filter({ has: page.locator('h3 > bdi', { hasText: new RegExp(`^${name}$`) }) });
+  page.locator('li.item').filter({ has: page.locator('h3 > bdi, h4 > bdi', { hasText: new RegExp(`^${name}$`) }) });
 
-async function open(page: Page, tab: string, row?: string) {
-  await page.getByRole('navigation').getByRole('link', { name: tab }).click();
-  if (row) await page.getByRole('main').getByRole('link', { name: new RegExp(`^${row}`) }).click();
-  await heading(page, row ?? tab).waitFor();
-}
+const open = openPage;
 
 async function turnOnNews(page: Page) {
-  await open(page, 'بیشتر', 'خبرها');
+  await open(page, 'خانه‌ی ما', 'خبرها');
   await button(page, 'خبرم کن').click();
   await page.getByText('این دستگاه وصل است.').waitFor();
   // On from the start; at night they would hold the news back until the morning.
@@ -60,7 +57,7 @@ async function turnOnNews(page: Page) {
 
 /** The history as the member reads it, newest first. */
 async function history(page: Page): Promise<{ text: string; at: number; shown: string }[]> {
-  await open(page, 'بیشتر', 'تاریخچه');
+  await open(page, 'خانه‌ی ما', 'تاریخچه');
   await page.locator('li.event').first().waitFor();
   return page.locator('li.event').evaluateAll((events) =>
     events.map((event) => {
@@ -94,8 +91,9 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
   await a.getByLabel('نام خانه').fill('خانه‌ی ما');
   await a.getByLabel('نام شما').fill('مریم');
   await button(a, 'ساختن خانه').click();
-  await heading(a, 'خرید').waitFor();
-  await open(a, 'بیشتر', 'اعضا و دعوت');
+  await heading(a, 'امروز').waitFor();
+  await openPage(a, 'خرید');
+  await open(a, 'خانه‌ی ما', 'اعضا و دعوت');
   await button(a, 'ساختن پیوند دعوت').click();
   const invite = (await a.locator('.invite-card .link').textContent())!;
   await button(a, 'کپی').click();
@@ -104,7 +102,8 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
   await b.goto(`${url}/${new URL(invite).hash}`);
   await b.getByLabel('نام شما').fill('علی');
   await button(b, 'ورود به خانه').click();
-  await heading(b, 'خرید').waitFor();
+  await heading(b, 'امروز').waitFor();
+  await openPage(b, 'خرید');
 
   await turnOnNews(a);
   await turnOnNews(b);
@@ -118,7 +117,7 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
   await shopRow(a, 'شیر').locator('.buy-button').click();
   await b.locator('li.recent-item', { hasText: 'شیر' }).waitFor();
   await shopRow(b, 'شیر').waitFor({ state: 'detached' });
-  await open(a, 'خانه');
+  await open(a, 'آشپزخانه');
   await a.getByRole('group', { name: 'وضعیت شیر در خانه' }).getByRole('button', { name: 'تمام شد' }).click();
 
   await shopRow(b, 'شیر').waitFor(soon);
@@ -127,8 +126,7 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
 
   // Ali buys it.
   await shopRow(b, 'شیر').locator('.buy-button').click();
-  const have = a.getByRole('region', { name: /^داریم/ });
-  await have.getByRole('heading', { name: /^شیر/ }).waitFor(soon);
+  await a.locator('li.home-item[data-stock=have]').getByRole('heading', { name: /^شیر/ }).waitFor(soon);
   await newsArrives(1, ['خریده شد: شیر']);
   assert.equal(newsOf(2).length, 1);
 

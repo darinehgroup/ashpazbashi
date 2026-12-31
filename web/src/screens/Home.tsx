@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Item, State } from '../../../core/api.ts';
-import { type Place, PLACE_LABELS, PLACES } from '../../../core/foods.ts';
+import { FOOD_KIND_LABELS, type Place, PLACE_LABELS, PLACES } from '../../../core/foods.ts';
 import { displayName, isValidItemName, nameKey } from '../../../core/normalize.ts';
 import type { Stock } from '../../../core/stock.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
 import { type Actions, NEEDS_NET, type Next } from '../actions.tsx';
 import type { Failure } from '../api.ts';
+import { Bashi } from '../components/brand.tsx';
 import { PlaceIcon } from '../components/fields.tsx';
-import { BasketIcon, CameraIcon, CheckIcon, SearchIcon, WarningIcon } from '../components/icons.tsx';
-import { EmptyShelf } from '../components/illustrations.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
+import { BasketIcon, CloseIcon, PlusIcon, SearchIcon } from '../components/icons.tsx';
 import { Jump, LoadFailed, Placeholder, RowMenu, useFlash } from '../components/rows.tsx';
 import { StatusBadge, StockIcon } from '../components/StatusBadge.tsx';
-import { count, expiryLabel, fa } from '../format.ts';
+import { count, fa } from '../format.ts';
 import { useCut } from '../hooks.ts';
-import { homeGroups } from '../lists.ts';
-import { expiring, lotLabel, urgency } from '../lots.ts';
+import { byKind, homeItems, placesOf } from '../lists.ts';
+import { lotLabel, urgency } from '../lots.ts';
 import { itemPath, PUT_AWAY_PATH } from '../route.ts';
-import { STOCK_LABELS } from '../sentences.ts';
 
 const BUTTONS: { stock: Stock; label: string }[] = [
   { stock: 'have', label: 'داریم' },
@@ -36,22 +36,45 @@ type Props = {
   from: number | null;
 };
 
+const ALWAYS: ReadonlySet<Place> = new Set(['fridge', 'freezer', 'cabinet']);
+
+/** Where the member looked last; the page is left and opened again all the time. */
+let lastPlace: Place = 'fridge';
+
 export function Home({ state, marked, loadError, actions, onRetry, today, from }: Props) {
   const off = useCut() !== null;
   const [query, setQuery] = useState('');
-  const [place, setPlace] = useState<Place | null>(null);
+  const items = state?.items ?? [];
+  const [chosen, setChosen] = useState<Place>(() => {
+    // Back from the page of an item, to the shelf it was taken from.
+    const left = items.find(({ id }) => id === from);
+    const places = left ? placesOf(left) : [];
+    return places.length && !places.includes(lastPlace) ? places[0]! : lastPlace;
+  });
   const [found, setFound] = useState('');
   const search = useRef<HTMLInputElement>(null);
-  const empty = state !== null && !state.items.some((item) => item.tracked);
-  const items = state?.items ?? [];
-  const places = PLACES.filter((each) => items.some(({ lots }) => lots?.some((lot) => lot.place === each)));
-  // The last thing of a place may be gone meanwhile.
-  const inPlace = place && places.includes(place) ? place : null;
-  const groups = homeGroups(inPlace ? items.filter(({ lots }) => lots?.some((lot) => lot.place === inPlace)) : items, query);
-  const shown = groups.flatMap((group) => group.items);
+  const all = homeItems(items);
+  const empty = state !== null && all.length === 0;
+  const inPlace = (each: Place) => all.filter((item) => placesOf(item).includes(each));
+  // The three of every kitchen, and the others where there is something in them.
+  const places = PLACES.filter((each) => ALWAYS.has(each) || inPlace(each).length > 0);
   const searching = nameKey(query) !== '';
+  const place = places.includes(chosen) ? chosen : 'fridge';
+  const shelves = byKind(searching ? homeItems(items, query) : inPlace(place));
+  const shown = shelves.flatMap((shelf) => shelf.items);
   const wanted = displayName(query);
-  const first = searching || inPlace ? [] : expiring(items, today);
+
+  function choose(next: Place) {
+    lastPlace = next;
+    setChosen(next);
+  }
+
+  // An item that an undo or another page has just brought back is shown where it is.
+  const flash = actions.flash?.key;
+  useEffect(() => {
+    const item = flash && all.find((each) => nameKey(each.name) === flash);
+    if (item && !searching && !placesOf(item).includes(place)) choose(placesOf(item)[0]!);
+  }, [flash]);
 
   useEffect(() => {
     if (from !== null) document.querySelector<HTMLElement>(`[data-item="${from}"]`)?.focus();
@@ -73,63 +96,58 @@ export function Home({ state, marked, loadError, actions, onRetry, today, from }
   }
 
   return (
-    <div className="paper">
+    <div className="page kitchen-page">
       {!empty && (
         <div className="search">
-          <label className="field-label" htmlFor="home-search">
+          <label className="visually-hidden" htmlFor="home-search">
             جست‌وجو در خانه
           </label>
-          <div className="search-box">
-            <div className="search-input">
-              <SearchIcon />
-              <input
-                id="home-search"
-                ref={search}
-                data-focus="search"
-                type="text"
-                inputMode="text"
-                autoCapitalize="off"
-                autoComplete="off"
-                enterKeyHint="search"
-                dir="auto"
-                placeholder="نام قلم را بنویسید"
-                maxLength={ITEM_NAME_MAX}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
+          <div className="search-input">
+            <SearchIcon />
+            <input
+              id="home-search"
+              ref={search}
+              data-focus="search"
+              type="text"
+              inputMode="text"
+              autoCapitalize="off"
+              autoComplete="off"
+              enterKeyHint="search"
+              dir="auto"
+              placeholder="در همه‌ی آشپزخانه بگرد"
+              maxLength={ITEM_NAME_MAX}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
             {query && (
               <button
                 type="button"
                 className="clear"
+                aria-label="پاک کردن"
                 onClick={() => {
                   setQuery('');
                   search.current?.focus();
                 }}
               >
-                پاک کردن
+                <CloseIcon />
               </button>
             )}
           </div>
           <Jump actions={actions} place="search" />
         </div>
       )}
-      {state && (
-        <div className="part home-tools">
-          <a className="button button-secondary" href={PUT_AWAY_PATH}>
-            <CameraIcon />
-            <span>افزودن به انبار</span>
-          </a>
-          {places.length > 1 && (
-            <div className="chips" role="group" aria-label="جای نگهداری">
-              {places.map((each) => (
-                <button key={each} type="button" className="chip" aria-pressed={inPlace === each} onClick={() => setPlace(inPlace === each ? null : each)}>
-                  {inPlace === each ? <CheckIcon /> : <PlaceIcon place={each} />}
-                  {PLACE_LABELS[each]}
-                </button>
-              ))}
-            </div>
-          )}
+      {state && !empty && !searching && (
+        <div className="zones" role="group" aria-label="جای نگهداری">
+          {places.map((each) => (
+            <button key={each} type="button" className="zone" aria-pressed={place === each} onClick={() => choose(each)}>
+              <PlaceIcon place={each} />
+              {PLACE_LABELS[each]}
+              <span className="zone-count">
+                {fa(inPlace(each).length)}
+                <span className="visually-hidden"> قلم</span>
+              </span>
+            </button>
+          ))}
         </div>
       )}
       <p className="visually-hidden" role="status">
@@ -141,34 +159,14 @@ export function Home({ state, marked, loadError, actions, onRetry, today, from }
 
       {empty && (
         <div className="empty-list">
-          <EmptyShelf />
+          <Bashi />
           <p className="empty-title">هنوز قلمی در خانه ثبت نشده است.</p>
-          <p>هر چه به فهرست خرید اضافه کنید اینجا هم می‌آید. چیزهایی را که از قبل دارید با «افزودن به انبار» ثبت کنید.</p>
-          <p className="hint">مگر اینکه پیگیری در خانه را خاموش کنید.</p>
+          <p>هر چه به فهرست خرید اضافه کنید اینجا هم می‌آید، مگر اینکه پیگیری در خانه را خاموش کنید.</p>
+          <a className="button button-primary" href={PUT_AWAY_PATH}>
+            <PlusIcon />
+            <span>ثبت چیزهایی که از قبل داریم</span>
+          </a>
         </div>
-      )}
-
-      {first.length > 0 && (
-        <section aria-labelledby="group-first" className="use-first">
-          <h2 className="group-heading status-low" id="group-first">
-            <WarningIcon />
-            <span>زودتر مصرف کنید</span>
-            <span className="visually-hidden">، </span>
-            <span className="section-note">{count(first.length)}</span>
-          </h2>
-          <ul>
-            {first.map(({ item, day }) => (
-              <li key={item.id}>
-                <a href={itemPath(item.id)}>
-                  <strong>
-                    <bdi dir="auto">{item.name}</bdi>
-                  </strong>
-                  <span>{expiryLabel(day, today)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
 
       {!empty && searching && shown.length === 0 && state && (
@@ -187,17 +185,25 @@ export function Home({ state, marked, loadError, actions, onRetry, today, from }
           )}
         </div>
       )}
+      {state && !empty && !searching && shown.length === 0 && (
+        <div className="empty-list">
+          <p className="empty-title">در {PLACE_LABELS[place]} چیزی ثبت نشده است</p>
+          <a className="button button-secondary" href={PUT_AWAY_PATH}>
+            <PlusIcon />
+            <span>افزودن به موجودی</span>
+          </a>
+        </div>
+      )}
 
-      {groups.map((group) => (
-        <section key={group.stock} aria-labelledby={`group-${group.stock}`}>
-          <h2 className={`group-heading status-${group.stock}`} id={`group-${group.stock}`}>
-            <StockIcon status={group.stock} />
-            <span>{STOCK_LABELS[group.stock]}</span>
+      {shelves.map((shelf) => (
+        <section key={shelf.kind} aria-labelledby={`shelf-${shelf.kind}`}>
+          <h2 className="shelf-title" id={`shelf-${shelf.kind}`}>
+            {FOOD_KIND_LABELS[shelf.kind]}
             <span className="visually-hidden">، </span>
-            <span className="section-note">{count(group.items.length)}</span>
+            <span className="section-note">{count(shelf.items.length)}</span>
           </h2>
-          <ul className="home-items">
-            {group.items.map((item) => (
+          <ul className="shelf">
+            {shelf.items.map((item) => (
               <HomeRow
                 key={nameKey(item.name)}
                 item={item}
@@ -226,8 +232,9 @@ function HomeRow({ item, marked, off, actions, today, next }: RowProps) {
   const key = nameKey(item.name);
   const ref = useFlash<HTMLLIElement>(actions, key);
   return (
-    <li className="home-item" ref={ref} data-marked={marked || undefined}>
-      <div className="home-info">
+    <li className="home-item" ref={ref} data-marked={marked || undefined} data-stock={item.stock}>
+      <div className="home-top">
+        <FoodMark name={item.name} />
         <div className="home-title">
           <h3>
             <bdi dir="auto">{item.name}</bdi>
@@ -236,58 +243,50 @@ function HomeRow({ item, marked, off, actions, today, next }: RowProps) {
               <StatusBadge status={item.stock} />
             </span>
           </h3>
-          <RowMenu
-            name={item.name}
-            label="از خانه بردار"
-            off={off}
-            onPick={(keyboard) => actions.untrack(item, keyboard, next())}
-          />
+          {item.wanted && (
+            <p className="on-list">
+              <BasketIcon />
+              <span>در فهرست خرید</span>
+            </p>
+          )}
         </div>
-        {item.wanted && (
-          <p className="on-list">
-            <BasketIcon />
-            <span>در فهرست خرید</span>
-          </p>
-        )}
-        {/* An item that is still on its way to the server has no page yet. */}
-        {item.id > 0 && item.stock !== 'out' && (
-          <a className="lots" href={itemPath(item.id)} data-item={item.id} data-state={state ?? undefined}>
-            {lots.length === 0 && 'ثبت جا و مقدار'}
-            {lots.slice(0, LOTS_SHOWN).map((lot) => (
-              <span key={lot.id} className="lot">
-                <PlaceIcon place={lot.place} />
-                {lotLabel(lot, today)}
-              </span>
-            ))}
-            {lots.length > LOTS_SHOWN && <span>و {fa(lots.length - LOTS_SHOWN)} جای دیگر</span>}
-            <span className="visually-hidden">، موجودی {item.name}</span>
-          </a>
-        )}
+        <RowMenu name={item.name} label="از خانه بردار" off={off} onPick={(keyboard) => actions.untrack(item, keyboard, next())} />
       </div>
-      <div className="stock-buttons">
-        <div role="group" aria-label={`وضعیت ${item.name} در خانه`}>
-          {BUTTONS.map(({ stock, label }) => {
-            // The state the item has stays in full color: it still has to be seen.
-            const dimmed = off && item.stock !== stock;
-            return (
-              <button
-                key={stock}
-                type="button"
-                className={`stock-button stock-${stock}${dimmed ? ' is-off' : ''}`}
-                data-focus={`stock:${key}:${stock}`}
-                aria-pressed={item.stock === stock}
-                aria-label={dimmed ? `${label}، ${item.name}، ${NEEDS_NET}` : undefined}
-                aria-disabled={dimmed || undefined}
-                onClick={(event) => actions.setStock(item, stock, event.detail === 0)}
-              >
-                <StockIcon status={stock} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-        <Jump actions={actions} place={`home:${key}`} />
+      {/* An item that is still on its way to the server has no page yet. */}
+      {item.id > 0 && item.stock !== 'out' && (
+        <a className="lots" href={itemPath(item.id)} data-item={item.id} data-state={state ?? undefined}>
+          {lots.length === 0 && 'ثبت جا و مقدار'}
+          {lots.slice(0, LOTS_SHOWN).map((lot) => (
+            <span key={lot.id} className="lot">
+              {lotLabel(lot, today)}
+            </span>
+          ))}
+          {lots.length > LOTS_SHOWN && <span>و {fa(lots.length - LOTS_SHOWN)} جای دیگر</span>}
+          <span className="visually-hidden">، موجودی {item.name}</span>
+        </a>
+      )}
+      <div className="stock-buttons" role="group" aria-label={`وضعیت ${item.name} در خانه`}>
+        {BUTTONS.map(({ stock, label }) => {
+          // The state the item has stays in full color: it still has to be seen.
+          const dimmed = off && item.stock !== stock;
+          return (
+            <button
+              key={stock}
+              type="button"
+              className={`stock-button stock-${stock}${dimmed ? ' is-off' : ''}`}
+              data-focus={`stock:${key}:${stock}`}
+              aria-pressed={item.stock === stock}
+              aria-label={dimmed ? `${label}، ${item.name}، ${NEEDS_NET}` : undefined}
+              aria-disabled={dimmed || undefined}
+              onClick={(event) => actions.setStock(item, stock, event.detail === 0)}
+            >
+              <StockIcon status={stock} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
+      <Jump actions={actions} place={`home:${key}`} />
     </li>
   );
 }

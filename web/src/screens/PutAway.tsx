@@ -10,7 +10,8 @@ import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { AmountField, DateField, PlaceIcon, PlaceSelect, readNumber, writeNumber } from '../components/fields.tsx';
+import { AmountField, DateField, PlaceSelect, readNumber, writeNumber } from '../components/fields.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
 import { BasketIcon, CameraIcon, PlusIcon, SparkIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { count, fa } from '../format.ts';
@@ -173,12 +174,10 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
   }, [rows]);
 
   return (
-    <div className="paper kitchen">
-      <section className="part" aria-labelledby="scan-title">
-        <h2 id="scan-title">
-          <CameraIcon />
-          از روی عکس
-        </h2>
+    <div className="page">
+      <section className={ai.configured ? 'camera-drop' : 'card'} aria-labelledby="scan-title">
+        <CameraIcon />
+        <h2 id="scan-title">از یخچال یا خریدها عکس بگیر</h2>
         {ai.configured === false && (
           <p className="hint">
             تشخیص از روی عکس روی این نصب روشن نیست. صاحب سرور می‌تواند با وصل کردن یک هوش مصنوعی روشنش کند؛ تا آن وقت قلم‌ها را
@@ -190,7 +189,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
             <p>از کیسه‌ی خرید، قفسه‌ی یخچال یا رسید فروشگاه عکس بگیرید. تا {fa(PHOTOS_MAX)} عکس با هم فرستاده می‌شود.</p>
             {photos.length < PHOTOS_MAX && !ai.busy && (
               <div className="photo-buttons">
-                <label className="button button-secondary only-touch">
+                <label className="button button-primary only-touch">
                   <CameraIcon />
                   <span>عکس گرفتن</span>
                   <input type="file" accept="image/*" capture="environment" onChange={(event) => void takePhotos(event.target)} />
@@ -237,9 +236,9 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         )}
       </section>
 
-      <form className="part" onSubmit={addByHand} noValidate>
+      <form className="card" onSubmit={addByHand} noValidate>
         <label className="field-label" htmlFor="put-away-name">
-          با نام
+          یا با نام اضافه کنید
         </label>
         <div className="compose-line">
           <input
@@ -269,7 +268,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         )}
       </form>
 
-      <section aria-labelledby="entries-title" className="part">
+      <section aria-labelledby="entries-title">
         <h2 id="entries-title" ref={list} tabIndex={-1}>
           آماده‌ی ثبت {rows.length > 0 && <span className="section-note">{count(rows.length)}</span>}
         </h2>
@@ -293,7 +292,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         </ul>
         {error && <Notice tone="problem">{error}</Notice>}
         {rows.length > 0 && (
-          <Button variant="primary" className="wide" busy={busy} offline={offline} onClick={() => void store()}>
+          <Button variant="basil" className="wide" busy={busy} offline={offline} onClick={() => void store()}>
             {busy ? 'در حال ثبت' : `ثبت ${count(rows.length)} در خانه`}
           </Button>
         )}
@@ -335,7 +334,7 @@ function Entry({ row, today, listed, onChange, onMove, onRemove }: EntryProps) {
   return (
     <li className="entry">
       <div className="entry-head">
-        <PlaceIcon place={row.place} />
+        <FoodMark name={row.name} />
         <div className="entry-text">
           <h3>
             <bdi dir="auto">{row.name || 'بدون نام'}</bdi>

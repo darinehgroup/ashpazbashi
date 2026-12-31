@@ -5,6 +5,7 @@ import { type TestContext, test } from 'node:test';
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { DAY, errorOf, fakeClock, setupHome, startTestServer, type TestServer, tempDir } from '../helpers/server.ts';
+import { openPage, OUR_HOME, profile } from '../helpers/pages.ts';
 
 /** A page with its own cookies. Problems it reports are checked when the test ends. */
 async function freshPage(t: TestContext, browser: Browser, options: BrowserContextOptions = {}) {
@@ -80,24 +81,24 @@ test('from the setup link to the shell, and out again', async (t) => {
   assert.equal(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'سبد')), true);
 
   await fillAndCreate(page);
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
   await page.getByText('خانه ساخته شد. شما مدیر خانه هستید.').waitFor();
   assert.equal(page.url(), `${server.url}/#/`);
-  assert.equal(await focused(page), 'خرید');
+  assert.equal(await focused(page), 'امروز');
   const tabs = page.getByRole('navigation', { name: 'بخش‌های آشپزباشی' }).getByRole('link');
-  assert.deepEqual(await tabs.allTextContents(), ['خرید', 'خانه', 'آشپزی', 'بیشتر']);
+  assert.deepEqual(await tabs.allTextContents(), ['امروز', 'غذاها', 'خرید', 'آشپزخانه']);
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), 'page');
 
-  await tabs.nth(1).click();
-  await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
-  assert.equal(await tabs.nth(1).getAttribute('aria-current'), 'page');
-  assert.equal(await tabs.nth(0).getAttribute('aria-current'), null);
-  assert.equal(await page.title(), 'خانه | آشپزباشی');
   await tabs.nth(3).click();
-  const card = page.getByRole('group', { name: 'اطلاعات خانه و عضویت' });
+  await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
+  assert.equal(await tabs.nth(3).getAttribute('aria-current'), 'page');
+  assert.equal(await tabs.nth(0).getAttribute('aria-current'), null);
+  assert.equal(await page.title(), 'آشپزخانه | آشپزباشی');
+  await profile(page).click();
+  const card = page.getByRole('region', { name: 'اطلاعات خانه و عضویت' });
   assert.match((await card.textContent())!, /خانه‌ی ما.*مریم.*مدیر/);
   await page.goBack();
-  await heading(page, 'خانه').waitFor();
+  await heading(page, 'آشپزخانه').waitFor();
 
   await page.reload();
   await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
@@ -110,12 +111,12 @@ test('from the setup link to the shell, and out again', async (t) => {
     await other.getByText('برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
     assert.equal(await other.locator('input, button').count(), 0);
   }
-  // A signed-in device goes straight to the shopping tab.
+  // A signed-in device goes straight to the page of today.
   await page.goto(link);
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
   assert.equal(page.url(), `${server.url}/#/`);
 
-  await tabs.nth(3).click();
+  await openPage(page, OUR_HOME);
   await logoutRow(page).click();
   await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از آشپزباشی در این دستگاه خارج می‌شوید؟').waitFor();
   await confirmLogout(page).click();
@@ -193,7 +194,7 @@ test('a slow request is sent only once', async (t) => {
   await busy.click({ force: true });
   await memberName(page).press('Enter');
   release();
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
   assert.equal(posts, 1);
 });
 
@@ -213,7 +214,7 @@ test('a lost connection keeps the values and allows another try', async (t) => {
   assert.equal(await memberName(page).inputValue(), 'مریم');
   await page.unroute('**/api/setup');
   await retry(page).click();
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
 });
 
 test('a lost answer is looked up before the home is made again', async (t) => {
@@ -230,7 +231,7 @@ test('a lost answer is looked up before the home is made again', async (t) => {
   await fillAndCreate(page);
   await page.getByRole('alert').waitFor();
   await retry(page).click();
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
   assert.equal(posts, 1);
 });
 
@@ -304,7 +305,7 @@ test('too many tries block the button until the server allows again', async (t) 
 
   await page.clock.runFor(61_000);
   await retry(page).click();
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
 });
 
 test('the first screen while and after the server does not answer', async (t) => {
@@ -335,13 +336,13 @@ test('the first screen while and after the server does not answer', async (t) =>
   await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
 });
 
-/** Opens the "more" tab of a new home. */
+/** Opens the page of a new home. */
 async function signedInPage(t: TestContext, browser: Browser, server: TestServer, options: BrowserContextOptions = {}) {
   const page = await freshPage(t, browser, options);
   await page.goto(`${server.url}/#/setup/${server.setupCode}`);
   await fillAndCreate(page);
-  await page.getByText('فهرست خرید خالی است').waitFor();
-  await page.getByRole('link', { name: 'بیشتر' }).click();
+  await heading(page, 'امروز').waitFor();
+  await openPage(page, OUR_HOME);
   return page;
 }
 
@@ -422,14 +423,16 @@ test('the whole way with the keyboard only', async (t) => {
   assert.equal(await page.locator('.field-error').count(), 0);
   await page.keyboard.type('مریم');
   await page.keyboard.press('Enter');
-  await page.getByText('فهرست خرید خالی است').waitFor();
+  await heading(page, 'امروز').waitFor();
 
   await tabTo('رفتن به محتوای صفحه');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'content');
   assert.equal(page.url(), `${server.url}/#/`);
 
-  await tabTo('بیشتر');
+  // The picture of the member stands in the header, before the content.
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(page), 'خانه‌ی ما و تنظیمات، مریم');
   await page.keyboard.press('Enter');
   await logoutRow(page).waitFor();
   await tabTo('خروج از آشپزباشی در این دستگاه');
@@ -465,11 +468,10 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     await enlarge();
     await noSidewaysScroll(page, 'setup errors, large text');
     await fillAndCreate(page, 'خ'.repeat(40), 'م'.repeat(30));
-    await page.getByText('فهرست خرید خالی است').waitFor();
-    await noSidewaysScroll(page, 'shop, large text');
-    for (const tab of ['خانه', 'آشپزی', 'بیشتر']) {
-      await page.getByRole('link', { name: tab, exact: true }).click();
-      await heading(page, tab).waitFor();
+    await heading(page, 'امروز').waitFor();
+    await noSidewaysScroll(page, 'today, large text');
+    for (const tab of ['غذاها', 'خرید', 'آشپزخانه', OUR_HOME]) {
+      await openPage(page, tab);
       await noSidewaysScroll(page, `${tab}, large text`);
     }
     // The message about the new home lies above the tabs for five seconds; with large text it covers the row.
@@ -492,17 +494,18 @@ test('the tabs move to a column on the right at exactly 900px', async (t) => {
   const page = await signedInPage(t, browser, server, { viewport: { width: 899, height: 800 } });
   const nav = page.getByRole('navigation');
   const bottom = (await nav.boundingBox())!;
-  assert.equal(bottom.width, 899);
-  assert.equal(Math.round(bottom.y + bottom.height), 800);
+  // A bar that floats a little above the end of the screen, in the middle.
+  assert.ok(bottom.width <= 374 && Math.abs(bottom.x + bottom.width / 2 - 899 / 2) <= 1);
+  assert.equal(Math.round(bottom.y + bottom.height), 788);
   assert.ok(bottom.height >= 72);
 
   await page.setViewportSize({ width: 900, height: 800 });
   const side = (await nav.boundingBox())!;
-  assert.equal(side.width, 208);
+  assert.equal(side.width, 248);
   const content = (await page.getByRole('main').boundingBox())!;
   assert.ok(side.x >= content.x + content.width, 'the tabs are to the right of the content');
   await page.setViewportSize({ width: 1440, height: 900 });
-  assert.ok((await page.getByRole('main').boundingBox())!.width <= 720);
+  assert.ok((await page.locator('.home-card').boundingBox())!.width <= 720);
 });
 
 test('dark mode and reduced motion follow the device', async (t) => {
@@ -511,8 +514,9 @@ test('dark mode and reduced motion follow the device', async (t) => {
   await page.route('**/api/session', () => {});
   await page.goto(server.url);
   await page.locator('.dots i').first().waitFor();
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(30, 27, 24)');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(24, 17, 29)');
   assert.equal(await page.locator('.dots i').first().evaluate((dot) => getComputedStyle(dot).animationName), 'none');
   await page.emulateMedia({ colorScheme: 'light' });
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(246, 241, 231)');
+  // The page hears of it at its next frame.
+  await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)');
 });

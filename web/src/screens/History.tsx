@@ -3,7 +3,7 @@ import type { History as Page, HistoryEvent } from '../../../core/api.ts';
 import { call, type Failure } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { WarningIcon } from '../components/icons.tsx';
-import { EmptyNote } from '../components/illustrations.tsx';
+import { Bashi } from '../components/brand.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { StockIcon } from '../components/StatusBadge.tsx';
@@ -104,7 +104,7 @@ export function History({ timeZone, rev }: { timeZone: string; rev: number | und
   }
 
   return (
-    <div className="paper history" ref={list}>
+    <div className="page history" ref={list}>
       <fieldset className="filter">
         <legend className="visually-hidden">نوع رویداد</legend>
         {FILTERS.map(({ value, label }) => (
@@ -126,7 +126,7 @@ export function History({ timeZone, rev }: { timeZone: string; rev: number | und
 
       {loaded && loaded.events.length === 0 && (
         <div className="empty-list">
-          <EmptyNote />
+          <Bashi />
           <p className="empty-title">{filter === 'all' ? 'هنوز کاری ثبت نشده است' : 'هنوز خریدی ثبت نشده است'}</p>
         </div>
       )}

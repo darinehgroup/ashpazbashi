@@ -1,0 +1,211 @@
+/* The colors, sizes and times of the design (ashpazbashi-handoff.html). Dark mode only changes the values. */
+:root {
+  color-scheme: light;
+
+  /* What the design leaves open: the line around a field has to be seen (3:1), and the bar without a
+     connection moves everything that sticks to the top. */
+  --color-field: #8a7596;
+  --bar-height: 0px;
+
+  /* Brand & Core Surfaces */
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F4F2F6;
+  --color-surface-raised: #FFFFFF;
+
+  --color-saffron: #FFB800;
+  --color-saffron-hover: #E5A600;
+  --color-saffron-soft: #FFF0C2;
+  --color-on-saffron: #2A1533;
+
+  --color-pomegranate: #D7263D;
+  --color-pomegranate-hover: #B81D31;
+  --color-pomegranate-soft: #FDE8EB;
+  --color-pomegranate-text: #9E1628;
+  --color-on-pomegranate: #FFFFFF;
+
+  --color-basil: #1B7A43;
+  --color-basil-hover: #146335;
+  --color-basil-soft: #E4F5EB;
+  --color-basil-text: #125930;
+  --color-on-basil: #FFFFFF;
+
+  --color-warning-bg: #FFF1CC;
+  --color-warning-text: #874300;
+  --color-warning-accent: #C76A00;
+
+  /* Text & Borders (Eggplant family) */
+  --color-text: #2A1533;
+  --color-text-muted: #5A4464;
+  --color-border: #E2D9E8;
+  --color-border-strong: #C6B6D1;
+  --color-focus: #2A1533;
+
+  /* Disabled states (>= 4.5:1 readable contrast) */
+  --color-disabled-bg: #EAE6EE;
+  --color-disabled-text: #5E5266;
+  --color-disabled-border: #D5CDD9;
+
+  /* Food Category Color Moods */
+  --cat-khoresh-bg: #E4F5EB;
+  --cat-khoresh-accent: #1B7A43;
+  --cat-khoresh-text: #125930;
+
+  --cat-polo-bg: #FFF0C2;
+  --cat-polo-accent: #FFB800;
+  --cat-polo-text: #2A1533;
+
+  --cat-fast-bg: #FDE8EB;
+  --cat-fast-accent: #D7263D;
+  --cat-fast-text: #9E1628;
+
+  --cat-salad-bg: #E2F5F3;
+  --cat-salad-accent: #0E7C73;
+  --cat-salad-text: #0B524C;
+
+  --cat-feast-bg: #F4E8F8;
+  --cat-feast-accent: #7A218A;
+  --cat-feast-text: #581663;
+
+  /* Overlays & Scrims */
+  --color-scrim: rgba(42, 21, 51, 0.56);
+  --color-toast-bg: #2A1533;
+  --color-toast-text: #FFFFFF;
+  --color-offline-bg: #2A1533;
+  --color-offline-text: #FFFFFF;
+
+  /* Typography */
+  --font-display: "Lalezar", "Vazirmatn Variable", "Tahoma", sans-serif;
+  --font-body: "Vazirmatn Variable", "Tahoma", system-ui, -apple-system, sans-serif;
+
+  --text-xs: 0.8125rem;    /* 13px - micro labels only */
+  --text-sm: 0.9375rem;    /* 15px - secondary meta */
+  --text-base: 1rem;       /* 16px - body minimum */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.375rem;     /* 22px */
+  --text-2xl: 1.75rem;     /* 28px */
+  --text-display: 2.125rem;/* 34px */
+  --text-hero: 2.625rem;   /* 42px */
+  --text-cook: 1.875rem;   /* 30px - readable from 1 meter */
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.4;
+  --leading-normal: 1.65;
+
+  /* Spacing Scale (4px grid) */
+  --space-1: 0.25rem;  /* 4px */
+  --space-2: 0.5rem;   /* 8px */
+  --space-3: 0.75rem;  /* 12px */
+  --space-4: 1rem;     /* 16px */
+  --space-5: 1.25rem;  /* 20px */
+  --space-6: 1.5rem;   /* 24px */
+  --space-8: 2rem;     /* 32px */
+  --space-10: 2.5rem;  /* 40px */
+
+  /* Radii */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  /* Elevation / Shadows (crisp, tactile, zero muddy blur) */
+  --shadow-sm: 0 2px 0 rgba(42, 21, 51, 0.08);
+  --shadow-md: 0 6px 18px rgba(42, 21, 51, 0.10);
+  --shadow-nav: 0 10px 28px rgba(42, 21, 51, 0.18);
+  --shadow-fab: 0 6px 0 #C98E00, 0 12px 20px rgba(42, 21, 51, 0.22);
+
+  /* Touch Targets */
+  --touch-min: 44px;
+  --touch-lg: 52px;
+  --touch-cook: 60px;
+
+  /* Layout */
+  --nav-height: 72px;
+  --rail-width: 248px;
+  --content-max: 1040px;
+
+
+  /* Motion */
+  --dur-fast: 150ms;
+  --dur-med: 280ms;
+  --dur-slow: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-field: #8f7aa0;
+  --color-bg: #18111D;
+  --color-surface: #241A2B;
+  --color-surface-subtle: #30233A;
+  --color-surface-raised: #2D2036;
+
+  --color-saffron: #FFB800;
+  --color-saffron-hover: #FFC733;
+  --color-saffron-soft: #3D2D0A;
+  --color-on-saffron: #1E0F25;
+
+  --color-pomegranate: #D7263D;
+  --color-pomegranate-hover: #E63950;
+  --color-pomegranate-soft: #3E141D;
+  --color-pomegranate-text: #FF8A98;
+  --color-on-pomegranate: #FFFFFF;
+
+  --color-basil: #1B7A43;
+  --color-basil-hover: #229151;
+  --color-basil-soft: #10321E;
+  --color-basil-text: #6BE89D;
+  --color-on-basil: #FFFFFF;
+
+  --color-warning-bg: #3B280B;
+  --color-warning-text: #FFC966;
+  --color-warning-accent: #FFB833;
+
+  --color-text: #FAF7FC;
+  --color-text-muted: #CFC0D9;
+  --color-border: #3E2E4A;
+  --color-border-strong: #584369;
+  --color-focus: #FFB800;
+
+  --color-disabled-bg: #33283B;
+  --color-disabled-text: #B5A7BF;
+  --color-disabled-border: #483A52;
+
+  --cat-khoresh-bg: #10321E;
+  --cat-khoresh-accent: #2EB86A;
+  --cat-khoresh-text: #6BE89D;
+
+  --cat-polo-bg: #3D2D0A;
+  --cat-polo-accent: #FFB800;
+  --cat-polo-text: #FFD15C;
+
+  --cat-fast-bg: #3E141D;
+  --cat-fast-accent: #E83E54;
+  --cat-fast-text: #FF8A98;
+
+  --cat-salad-bg: #0F2F2E;
+  --cat-salad-accent: #26B5A8;
+  --cat-salad-text: #6EE7DD;
+
+  --cat-feast-bg: #35173D;
+  --cat-feast-accent: #B45AC7;
+  --cat-feast-text: #E7A8F5;
+
+  --color-scrim: rgba(10, 6, 14, 0.76);
+  --color-toast-bg: #FAF7FC;
+  --color-toast-text: #18111D;
+  --color-offline-bg: #3D2D0A;
+  --color-offline-text: #FFD15C;
+
+  --shadow-sm: 0 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.42);
+  --shadow-nav: 0 12px 30px rgba(0, 0, 0, 0.55);
+  --shadow-fab: 0 6px 0 #B37E00, 0 12px 24px rgba(0, 0, 0, 0.5);
+}
+/* Until theme.ts has run. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    background: #18111d;
+  }
+}

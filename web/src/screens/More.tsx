@@ -1,20 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
-import type { SessionInfo } from '../../../core/api.ts';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { Member, SessionInfo } from '../../../core/api.ts';
 import { call } from '../api.ts';
+import { Avatar } from '../components/brand.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import {
   BellIcon,
   ChevronForwardIcon,
+  DeviceIcon,
   DevicesIcon,
   HistoryIcon,
-  HouseIcon,
   InstallIcon,
   KeyIcon,
   LogoutAllIcon,
   LogoutIcon,
+  MoonIcon,
   PeopleIcon,
+  SunIcon,
   WarningIcon,
 } from '../components/icons.tsx';
+import { fa } from '../format.ts';
 import { useCut } from '../hooks.ts';
 import type { RowStatus } from '../news.ts';
 import { dropSubscription, forgetDevice } from '../push.ts';
@@ -27,17 +31,26 @@ import {
   NOTIFICATIONS_PATH,
   type Route,
 } from '../route.ts';
+import { setTheme, type Theme, useTheme } from '../theme.ts';
 import type { Farewell } from './SignedOut.tsx';
 
 const ROLES = { admin: 'مدیر', member: 'عضو' };
 
 const PAGES = [
-  { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, label: 'اعضا و دعوت' },
-  { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, label: 'وصل کردن دستگاه دیگر' },
-  { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, label: 'تاریخچه' },
-  { page: 'keys', href: KEYS_PATH, icon: <KeyIcon />, label: 'دسترسی از بیرون (MCP)' },
-  { page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, label: 'راهنمای نصب' },
+  { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, mood: 'khoresh', label: 'اعضا و دعوت' },
+  { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, mood: 'salad', label: 'وصل کردن دستگاه دیگر' },
+  { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, mood: 'polo', label: 'تاریخچه' },
+  { page: 'keys', href: KEYS_PATH, icon: <KeyIcon />, mood: 'feast', label: 'دسترسی از بیرون (MCP)' },
+  { page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, mood: 'salad', label: 'راهنمای نصب' },
 ] as const;
+
+const OTHERS_SHOWN = 4;
+
+const THEMES: { theme: Theme; label: string; icon: ReactNode }[] = [
+  { theme: 'auto', label: 'مثل دستگاه', icon: <DeviceIcon /> },
+  { theme: 'light', label: 'روشن', icon: <SunIcon /> },
+  { theme: 'dark', label: 'تیره', icon: <MoonIcon /> },
+];
 
 type Scope = 'device' | 'all';
 
@@ -60,6 +73,7 @@ const EXITS = {
 
 type Props = {
   info: SessionInfo;
+  members: Member[];
   /** The page that was open before; coming back from one of these, the focus goes to its row. */
   from: Route['name'];
   /** How many changes have no answer from the server yet. */
@@ -71,7 +85,7 @@ type Props = {
   onLoggedOut(farewell: Farewell): void;
 };
 
-export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props) {
+export function More({ info, members, from, unsent, news, onLeaving, onLoggedOut }: Props) {
   const offline = useCut() !== null;
   const [asking, setAsking] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,17 +134,30 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
   );
 
   return (
-    <div className="more">
-      <div className="card" role="group" aria-label="اطلاعات خانه و عضویت">
-        <p className="card-home">
-          <HouseIcon />
-          <bdi>{info.home.name}</bdi>
-        </p>
-        <p className="card-member">
-          <bdi>{info.member.name}</bdi>
-          <span className="role">{ROLES[info.member.role]}</span>
-        </p>
-      </div>
+    <div className="page more">
+      <section className="home-card" aria-label="اطلاعات خانه و عضویت">
+        <Avatar id={info.member.id} name={info.member.name} className="avatar-large" />
+        <div>
+          <p className="home-name">
+            <bdi>{info.home.name}</bdi>
+          </p>
+          <p className="home-member">
+            <bdi>{info.member.name}</bdi>
+            <span className="role">{ROLES[info.member.role]}</span>
+          </p>
+        </div>
+        {members.length > 1 && (
+          <p className="home-others">
+            {members
+              .filter(({ id }) => id !== info.member.id)
+              .slice(0, OTHERS_SHOWN)
+              .map(({ id, name }) => (
+                <Avatar key={id} id={id} name={name} />
+              ))}
+            <span className="visually-hidden">{fa(members.length)} عضو</span>
+          </p>
+        )}
+      </section>
 
       <ul className="rows" ref={rows}>
         <li>
@@ -138,11 +165,13 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
             className="row row-news"
             href={NOTIFICATIONS_PATH}
             data-row="notifications"
-            aria-label={news ? `خبرها، ${news.text}` : 'خبرها'}
+            aria-label={news ? `خبرهای آشپزخانه، ${news.text}` : 'خبرهای آشپزخانه'}
           >
-            <BellIcon />
+            <span className="tile-icon" data-mood="fast">
+              <BellIcon />
+            </span>
             <span className="row-lines">
-              <span>خبرها</span>
+              <span>خبرهای آشپزخانه</span>
               {news && (
                 <span className={news.warning ? 'row-sub row-warning' : 'row-sub'}>
                   {news.warning && <WarningIcon />}
@@ -158,7 +187,9 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
         {PAGES.map((row) => (
           <li key={row.page}>
             <a className="row" href={row.href} data-row={row.page}>
-              {row.icon}
+              <span className="tile-icon" data-mood={row.mood}>
+                {row.icon}
+              </span>
               <span>{row.label}</span>
               <span className="row-end">
                 <ChevronForwardIcon />
@@ -167,6 +198,8 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
           </li>
         ))}
       </ul>
+      <Appearance />
+
       <ul className="rows">
         <li>
           <button
@@ -227,5 +260,23 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
         />
       )}
     </div>
+  );
+}
+
+function Appearance() {
+  const theme = useTheme();
+  return (
+    <fieldset className="appearance">
+      <legend>پوسته‌ی ظاهری</legend>
+      <div className="zones">
+        {THEMES.map((each) => (
+          <label key={each.theme} className="zone">
+            <input type="radio" name="theme" checked={theme === each.theme} onChange={() => setTheme(each.theme)} />
+            {each.icon}
+            {each.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

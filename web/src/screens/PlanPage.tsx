@@ -6,14 +6,17 @@ import { type Actions, NEEDS_NET } from '../actions.tsx';
 import { call } from '../api.ts';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { BasketIcon, CheckIcon, ChevronDownIcon, PlusIcon, WarningIcon } from '../components/icons.tsx';
+import { DishPhoto } from '../components/DishPhoto.tsx';
+import { FoodMark } from '../components/FoodMark.tsx';
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronForwardIcon, PlayIcon, PlusIcon, WarningIcon } from '../components/icons.tsx';
 import { NeedState } from '../components/NeedState.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { Timeline } from '../components/Timeline.tsx';
 import { count, fa, whenLabel } from '../format.ts';
 import { useCut } from '../hooks.ts';
 import { byLabel, reasonLabel, toBuyLabel } from '../meals.ts';
-import { editPlanPath, newPlanPath, recipePath, TAB_PATHS } from '../route.ts';
+import { cookPlanPath, editPlanPath, newPlanPath, recipePath, TAB_PATHS } from '../route.ts';
+import { dropTimers } from '../timers.ts';
 import { useRead } from '../useRead.ts';
 
 /** How often "now" moves on. */
@@ -72,13 +75,13 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
   if (!plan) {
     if (page.failure?.status === 404) {
       return (
-        <div className="paper empty-list">
+        <div className="page empty-list">
           <p className="empty-title">این برنامه پیدا نشد.</p>
         </div>
       );
     }
     return (
-      <div className="paper kitchen">
+      <div className="page">
         {page.failure ? (
           <LoadFailed title="برنامه بار نشد" failure={page.failure} onRetry={page.reload} />
         ) : (
@@ -124,6 +127,7 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
     onChanged();
     actions.setToast({ text: ENDINGS[ending].done });
     setEnding(null);
+    dropTimers(`plan/${id} `);
     location.hash = TAB_PATHS.cook;
   }
 
@@ -135,37 +139,50 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
 
   const needRow = (need: PlanNeed) => (
     <li key={need.key} className="need">
-      <span className="need-name">
-        {need.name}
-        <span className="meta need-why">{reasonLabel(need)}</span>
-      </span>
-      <span className="need-amount">{toBuyLabel(need)}</span>
-      <span className="need-end">
-        <NeedState status={need.status} listed={need.listed} />
+      <FoodMark name={need.name} />
+      <span className="need-text">
+        <span className="need-name">{need.name}</span>
+        <span className="need-amount">{[toBuyLabel(need), reasonLabel(need)].filter(Boolean).join(' · ')}</span>
         {need.status === 'buy' && (
-          <span className={need.buyBy < at ? 'fact fact-warning' : 'meta'}>
+          <span className={need.buyBy < at ? 'fact fact-warning' : 'fact'}>
             {need.buyBy < at && <WarningIcon />}
-            {byLabel(need.buyBy, at, timeZone)}
+            خرید: {byLabel(need.buyBy, at, timeZone)}
           </span>
         )}
       </span>
+      <NeedState status={need.status} listed={need.listed} />
     </li>
   );
 
   return (
-    <div className="paper kitchen">
-      <section className="part">
-        <p className="serve-at">{whenLabel(serveAt, at, timeZone)}</p>
+    <div className="page plan-page">
+      <section className="card plan-head">
+        <p className="serve-at">
+          <CalendarIcon />
+          سر سفره: {whenLabel(serveAt, at, timeZone)}
+        </p>
         <ul className="plan-dishes">
           {dishes.map(({ recipeId, name, servings }) => (
             <li key={recipeId}>
-              <a href={recipePath(recipeId)}>{name}</a> <span className="meta">برای {fa(servings)} نفر</span>
+              <a className="plan-dish" href={recipePath(recipeId)}>
+                <DishPhoto id={recipeId} name={name} size="thumb" />
+                <span>
+                  <strong>{name}</strong>
+                  <span className="meta">برای {fa(servings)} نفر</span>
+                </span>
+                <ChevronForwardIcon />
+              </a>
             </li>
           ))}
         </ul>
-        {!isOpen && (
+        {isOpen ? (
+          <a className="button button-primary" href={cookPlanPath(id)}>
+            <PlayIcon />
+            <span>{done ? 'ادامه‌ی پخت' : 'شروع پخت طبق خط زمانی'}</span>
+          </a>
+        ) : (
           <>
-            <p className={status === 'cooked' ? 'fact fact-good' : 'fact'}>
+            <p className={status === 'cooked' ? 'badge badge-have' : 'badge'}>
               {status === 'cooked' && <CheckIcon />}
               {status === 'cooked' ? 'پخته شد' : 'لغو شد'}
             </p>
@@ -177,10 +194,18 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
       </section>
 
       {isOpen && (
-        <section className="part" aria-labelledby="shopping-title">
-          <h2 id="shopping-title">
-            خرید <span className="section-note">{buy.length ? `${count(buy.length)} مانده` : 'همه چیز هست'}</span>
-          </h2>
+        <section aria-labelledby="shopping-title">
+          <div className="section-head">
+            <h2 id="shopping-title">
+              خرید <span className="section-note">{buy.length ? `${count(buy.length)} مانده` : 'همه چیز هست'}</span>
+            </h2>
+            {buy.length > 0 && (
+              <a className="more-link" href={TAB_PATHS.shop}>
+                فهرست خرید
+                <ChevronForwardIcon />
+              </a>
+            )}
+          </div>
           {buy.length > 0 && (
             <>
               <ul className="needs">{buy.map(needRow)}</ul>
@@ -196,10 +221,6 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
                   <span>افزودن {count(unlisted.length)} به فهرست خرید</span>
                 </Button>
               )}
-              <a className="button button-secondary" href={TAB_PATHS.shop}>
-                <BasketIcon />
-                <span>رفتن به فهرست خرید</span>
-              </a>
             </>
           )}
           {check.length > 0 && (
@@ -220,9 +241,9 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
         </section>
       )}
 
-      <section className="part" aria-labelledby="timeline-title">
+      <section aria-labelledby="timeline-title">
         <h2 id="timeline-title">
-          مرحله‌ها{' '}
+          خط زمانی پخت{' '}
           <span className="section-note">
             {fa(done)} از {fa(tasks.length)} انجام شد
           </span>
@@ -258,8 +279,8 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
       </section>
 
       {isOpen && (
-        <div className="part plan-actions">
-          <Button variant="primary" offline={offline} aria-haspopup="dialog" onClick={() => openEnding('cooked')}>
+        <div className="plan-actions">
+          <Button variant="basil" offline={offline} aria-haspopup="dialog" onClick={() => openEnding('cooked')}>
             <CheckIcon />
             <span>پخته شد</span>
           </Button>

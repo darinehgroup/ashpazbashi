@@ -2,6 +2,8 @@ import type { PushMessage } from './api.ts';
 import type { Digest } from './digest.ts';
 
 const TITLE = 'آشپزباشی';
+/** What the news is about: the shopping list. */
+const SHOP_URL = '/#/shop';
 const MAX_NAMES = 5;
 const MAX_STEPS = 3;
 
@@ -36,7 +38,7 @@ export function shoppingReminder(planId: number, title: string, names: string[],
     title: `خرید تا ساعت ${persianDigits(time)}`,
     body: `${line('لازم', names)}\nبرای ${title}`,
     tag: `sabad-shopping-${planId}`,
-    url: '/',
+    url: SHOP_URL,
   };
 }
 
@@ -45,7 +47,7 @@ function persianDigits(text: string): string {
 }
 
 function message(title: string, body: string): PushMessage {
-  return { title, body, tag: 'sabad-news', url: '/' };
+  return { title, body, tag: 'sabad-news', url: SHOP_URL };
 }
 
 function line(label: string, names: string[]): string {

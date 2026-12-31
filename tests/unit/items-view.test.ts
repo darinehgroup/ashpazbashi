@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Item, ItemEvent } from '../../core/api.ts';
 import { NEW_ITEM } from '../../core/stock.ts';
 import { count, dayLabel, recentLabel, timeLabel } from '../../web/src/format.ts';
-import { homeGroups, shoppingList, suggestions } from '../../web/src/lists.ts';
+import { byKind, homeItems, placesOf, shoppingList, suggestions } from '../../web/src/lists.ts';
 import { sentence } from '../../web/src/sentences.ts';
 
 let id = 0;
@@ -28,7 +28,7 @@ test('the shopping list has the newest request first', () => {
   assert.deepEqual(names(shoppingList(items)), ['پ', 'الف']);
 });
 
-test('the home page groups tracked items and sorts each group in Persian order', () => {
+test('the kitchen shows tracked items by their names in Persian order', () => {
   const items = [
     item('یخ'),
     item('پنیر'),
@@ -36,18 +36,34 @@ test('the home page groups tracked items and sorts each group in Persian order',
     item('شیر', { stock: 'out', wanted: true }),
     item('هدیه', { tracked: false, wanted: true }),
   ];
+  // پ comes before ت in the Persian alphabet, though not in Unicode.
+  assert.deepEqual(names(homeItems(items)), ['پنیر', 'تخم مرغ', 'شیر', 'یخ']);
+  // The search ignores what nameKey ignores, and matches inside a name.
+  assert.deepEqual(names(homeItems(items, 'خممر')), ['تخم مرغ']);
+  assert.deepEqual(names(homeItems(items, 'شي')), ['شیر']);
+  assert.deepEqual(homeItems(items, 'زعفران'), []);
+});
+
+test('things of a kind stand together, and each stands where its lots are', () => {
+  const items = [item('ران مرغ'), item('پیاز'), item('اسکاچ'), item('سیب‌زمینی'), item('شیر')];
   assert.deepEqual(
-    homeGroups(items).map((group) => [group.stock, names(group.items)]),
+    byKind(items).map(({ kind, items }) => [kind, names(items)]),
     [
-      ['out', ['شیر']],
-      // پ comes before ت in the Persian alphabet, though not in Unicode.
-      ['have', ['پنیر', 'تخم مرغ', 'یخ']],
+      ['produce', ['پیاز', 'سیب‌زمینی']],
+      ['meat', ['ران مرغ']],
+      ['dairy', ['شیر']],
+      ['other', ['اسکاچ']],
     ],
   );
-  // The search ignores what nameKey ignores, and matches inside a name.
-  assert.deepEqual(names(homeGroups(items, 'خممر').flatMap((group) => group.items)), ['تخم مرغ']);
-  assert.deepEqual(names(homeGroups(items, 'شي').flatMap((group) => group.items)), ['شیر']);
-  assert.deepEqual(homeGroups(items, 'زعفران'), []);
+  const lot = { id: 1, amount: null, unit: null, expiresOn: null, guessed: false, addedAt: 0 };
+  const lots = [
+    { ...lot, place: 'freezer' as const },
+    { ...lot, id: 2, place: 'fridge' as const },
+  ];
+  assert.deepEqual(placesOf(item('ران مرغ', { lots })), ['fridge', 'freezer']);
+  // What is gone, or was never put away, is looked for where such things usually are.
+  assert.deepEqual(placesOf(item('شیر', { stock: 'out', lots: lots.slice(0, 1) })), ['fridge']);
+  assert.deepEqual(placesOf(item('شیر')), ['fridge']);
 });
 
 test('suggestions: not on the list, known, names that start with the text first, five at most', () => {

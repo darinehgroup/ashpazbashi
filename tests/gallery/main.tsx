@@ -1,5 +1,5 @@
 // A page for the tests only: the shared components that no screen of this step shows yet.
-import '../../web/src/styles.css';
+import '../../web/src/css/index.css';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StatusBadge } from '../../web/src/components/StatusBadge.tsx';

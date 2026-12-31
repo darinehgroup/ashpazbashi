@@ -9,6 +9,7 @@ import { type TestContext, test } from 'node:test';
 import type { Browser, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
+import { openPage, OUR_HOME } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const NOT_SET_UP = 'این خانه هنوز راه‌اندازی نشده است.';
@@ -88,7 +89,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
   const problems: string[] = [];
   const hosts = new Set<string>();
 
-  async function openPage(browser: Browser, width = 390, height = 844) {
+  async function newPage(browser: Browser, width = 390, height = 844) {
     const context = await browser.newContext({ viewport: { width, height } });
     context.on('request', (request) => hosts.add(new URL(request.url()).host));
     context.on('weberror', (error) => problems.push(error.error().message));
@@ -107,7 +108,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
   const ownHosts = [`localhost:${port}`];
   const program = await startProgram(t, dataDir, port);
   const browser = await launchBrowser(t);
-  const page = await openPage(browser);
+  const page = await newPage(browser);
   const link = program.link ?? '';
 
   await t.test('1. a setup link is printed, and the plain address says there is no home yet', async () => {
@@ -122,9 +123,11 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
     await homeName(page).fill('خانه‌ی ما');
     await memberName(page).fill('مریم');
     await createHome(page).click();
+    await heading(page, 'امروز').waitFor();
+    assert.deepEqual(await tabs(page).allTextContents(), ['امروز', 'غذاها', 'خرید', 'آشپزخانه']);
+    await tabs(page).nth(2).click();
     await page.getByText(EMPTY_LIST).waitFor();
-    assert.deepEqual(await tabs(page).allTextContents(), ['خرید', 'خانه', 'آشپزی', 'بیشتر']);
-    await tabs(page).nth(3).click();
+    await openPage(page, OUR_HOME);
     for (const text of ['خانه‌ی ما', 'مریم', 'مدیر']) {
       await page.getByRole('main').getByText(text, { exact: true }).waitFor();
     }
@@ -139,7 +142,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
   await t.test('4. the used link and a made-up one give no form in a fresh browser', async (t) => {
     const other = await launchBrowser(t);
     for (const address of [link, program.url + MADE_UP]) {
-      const visitor = await openPage(other);
+      const visitor = await newPage(other);
       await visitor.goto(address);
       await heading(visitor, ALREADY_BUILT).waitFor();
       assert.equal(await fields(visitor).count(), 0);
@@ -150,7 +153,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
     const freshPort = await freePort();
     ownHosts.push(`localhost:${freshPort}`);
     const fresh = await startProgram(t, tempDir(t), freshPort);
-    const visitor = await openPage(browser);
+    const visitor = await newPage(browser);
 
     // Before there is a home, a made-up code gives no form either (point 4).
     await visitor.goto(fresh.url + MADE_UP);
@@ -162,7 +165,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       { home: 'خانه‌ی ما', member: '', field: memberName, message: 'نام خود را بنویسید.' },
     ];
     for (const { home, member, field, message } of cases) {
-      const form = await openPage(browser);
+      const form = await newPage(browser);
       await form.goto(fresh.link!);
       await homeName(form).fill(home);
       await memberName(form).fill(member);
@@ -205,7 +208,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       const ownPort = await freePort();
       ownHosts.push(`localhost:${ownPort}`);
       const own = await startProgram(t, tempDir(t), ownPort);
-      const user = await openPage(browser, width, height);
+      const user = await newPage(browser, width, height);
       const press = (key: 'Enter' | 'Escape') => user.keyboard.press(key);
 
       await user.goto(own.url);
@@ -225,16 +228,19 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       await user.keyboard.type('مریم');
       await tabTo(user, 'ساختن خانه');
       await press('Enter');
+      await heading(user, 'امروز').waitFor();
+      await checkLayout(user, 'today');
+      await openPage(user, 'خرید');
       await user.getByText(EMPTY_LIST).waitFor();
       await checkLayout(user, 'shopping tab');
 
-      await tabTo(user, 'خانه');
+      await tabTo(user, 'آشپزخانه');
       await press('Enter');
-      await heading(user, 'خانه').waitFor();
+      await heading(user, 'آشپزخانه').waitFor();
       await checkLayout(user, 'home tab');
-      await tabTo(user, 'بیشتر');
+      await tabTo(user, 'خانه‌ی ما و تنظیمات، مریم');
       await press('Enter');
-      await heading(user, 'بیشتر').waitFor();
+      await heading(user, 'خانه‌ی ما').waitFor();
       await checkLayout(user, 'more tab');
 
       const dialog = user.getByRole('dialog');

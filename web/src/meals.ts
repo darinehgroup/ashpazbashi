@@ -7,10 +7,24 @@ import { localDay, localTime } from '../../core/quiet.ts';
 import type { Course, Cuisine, Keeping, Level, Protein, Style, Taste, TimeRange } from '../../core/recipes.ts';
 import { keepingOf, timeRange } from '../../core/recipes.ts';
 import { addDays } from '../../core/time.ts';
+import { plateOf } from './dish.ts';
 import { dayName, timeLabel } from './format.ts';
+
+/** What is looked for most, one tap away. */
+export type Group = 'rice' | 'fresh' | 'feast';
+
+export const GROUP_LABELS: Record<Group, string> = { rice: 'پلو و چلو', fresh: 'سالاد و ماست', feast: 'مهمانی' };
+
+/** For guests: a main dish with meat or fish that asks for more than a quick hand. */
+const inGroup: Record<Group, (card: RecipeCard) => boolean> = {
+  rice: ({ name, course }) => plateOf(name, course) === 'rice',
+  fresh: ({ name, course }) => ['side', 'main'].includes(course) && ['salad', 'dip'].includes(plateOf(name, course)),
+  feast: ({ course, level, protein, totalMinutes }) => course === 'main' && level !== 'easy' && protein !== 'none' && totalMinutes >= 90,
+};
 
 export type Filters = {
   query: string;
+  group: Group | '';
   course: Course | '';
   cuisine: Cuisine | '';
   style: Style | '';
@@ -29,6 +43,7 @@ export type Filters = {
 
 export const NO_FILTERS: Filters = {
   query: '',
+  group: '',
   course: '',
   cuisine: '',
   style: '',
@@ -44,7 +59,7 @@ export const NO_FILTERS: Filters = {
 };
 
 /** How many of the choices behind the button "filters" are in use. */
-export function filterCount({ query: _, sort: __, ready: ___, rescue: ____, own: _____, ...rest }: Filters): number {
+export function filterCount({ query: _, group: ______, sort: __, ready: ___, rescue: ____, own: _____, ...rest }: Filters): number {
   return Object.values(rest).filter(Boolean).length;
 }
 
@@ -54,10 +69,11 @@ const RANGES: TimeRange[] = ['30', '60', '120', 'long'];
 
 export function findRecipes(recipes: readonly RecipeCard[], filters: Filters): RecipeCard[] {
   const words = filters.query.split(/\s+/).map(nameKey).filter(Boolean);
-  const { course, cuisine, style, taste, time, keeping, protein, level } = filters;
+  const { group, course, cuisine, style, taste, time, keeping, protein, level } = filters;
   const found = recipes.filter((card) => {
     const range = timeRange(card.totalMinutes);
     return (
+      (!group || inGroup[group](card)) &&
       (!course || card.course === course) &&
       (!cuisine || card.cuisine === cuisine) &&
       (!style || card.style === style) &&

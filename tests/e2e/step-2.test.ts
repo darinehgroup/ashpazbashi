@@ -9,6 +9,7 @@ import { type TestContext, test } from 'node:test';
 import type { Locator, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
+import { openPage } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const INJECTION = '<img src=x onerror=alert(1)>';
@@ -44,18 +45,13 @@ const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\
 
 /** The row of one item, in the list that the selector names. */
 const row = (page: Page, selector: string, name: string) =>
-  page.locator(selector).filter({ has: page.locator('h3 > bdi', { hasText: exactly(name) }) });
+  page.locator(selector).filter({ has: page.locator('h3 > bdi, h4 > bdi', { hasText: exactly(name) }) });
 const shopRow = (page: Page, name: string) => row(page, 'li.item', name);
 const homeRow = (page: Page, name: string) => row(page, 'li.home-item', name);
 const recentRow = (page: Page, name: string) => row(page, 'li.recent-item', name);
-const group = (page: Page, title: string) => page.getByRole('region', { name: new RegExp(`^${title}`) });
 
 const addBox = (page: Page) => page.getByRole('combobox', { name: 'افزودن به فهرست' });
-/** Opens a tab and waits for it; the address changes a moment before the screen does. */
-async function open(page: Page, name: string) {
-  await page.getByRole('navigation').getByRole('link', { name }).click();
-  await page.getByRole('heading', { level: 1, name }).waitFor();
-}
+const open = openPage;
 const toast = (page: Page) => page.locator('.toast');
 const toastUndo = (page: Page) => toast(page).getByRole('button', { name: 'برگردان' });
 const buy = (page: Page, name: string) => page.getByRole('button', { name: `خریدم، ${name}`, exact: true });
@@ -96,7 +92,7 @@ async function noSidewaysScroll(page: Page, where: string) {
 
 /** The whole name is readable: nothing of it is cut off, and it does not run under the buttons of its row. */
 async function nameFits(item: Locator, button: Locator, what: string) {
-  const title = item.locator('h3');
+  const title = item.locator('h3, h4');
   const name = (await title.locator('bdi').first().boundingBox())!;
   const outer = (await item.boundingBox())!;
   const other = (await button.boundingBox())!;
@@ -118,14 +114,14 @@ async function inside(locator: Locator, width: number, what: string) {
   assert.ok(box.x >= 0 && box.x + box.width <= width + 0.5, `${what} is outside the window`);
 }
 
-async function tabTo(page: Page, name: string) {
+async function tabTo(page: Page, name: string | RegExp) {
   for (let i = 0; i < 120; i++) {
     await page.keyboard.press('Tab');
     const focused = await page.evaluate(() => {
       const element = document.activeElement as HTMLInputElement;
       return (element.ariaLabel ?? element.labels?.[0]?.textContent ?? element.textContent ?? '').trim();
     });
-    if (focused === name) return;
+    if (typeof name === 'string' ? focused === name : name.test(focused)) return;
   }
   assert.fail(`Tab never reached "${name}"`);
 }
@@ -151,9 +147,11 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
   await page.getByLabel('نام خانه').fill('خانه‌ی ما');
   await page.getByLabel('نام شما').fill('مریم');
   await page.getByRole('button', { name: 'ساختن خانه' }).click();
+  await openPage(page, 'خرید');
 
-  const inGroup = (title: string, name: string) =>
-    group(page, title).locator('h3 > bdi', { hasText: exactly(name) });
+  /** The card of an item in the kitchen while it has this state. */
+  const STOCKS = { داریم: 'have', 'رو به اتمام': 'low', 'تمام شده': 'out' };
+  const inGroup = (title: keyof typeof STOCKS, name: string) => row(page, `li.home-item[data-stock=${STOCKS[title]}]`, name);
   const timesOf = (name: string) =>
     recentRow(page, name).locator('time').evaluateAll((all) => all.map((time) => time.getAttribute('datetime')));
 
@@ -192,7 +190,7 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
     await type(page, 'هدیه‌ی تولد');
     await shopRow(page, 'هدیه‌ی تولد').waitFor();
     await settled(page);
-    await open(page, 'خانه');
+    await open(page, 'آشپزخانه');
     await homeRow(page, 'ماست').waitFor();
     assert.equal(await homeRow(page, 'هدیه‌ی تولد').count(), 0);
   });
@@ -203,7 +201,7 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
     await recentRow(page, 'شیر').getByText('مریم').waitFor();
     await settled(page);
     assert.equal(await shopRow(page, 'شیر').count(), 0);
-    await open(page, 'خانه');
+    await open(page, 'آشپزخانه');
     await inGroup('داریم', 'شیر').waitFor();
   });
 
@@ -218,7 +216,7 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
         await page.reload();
         await shopRow(page, 'شیر').getByText('تمام شده').waitFor();
       }
-      await open(page, 'خانه');
+      await open(page, 'آشپزخانه');
     }
   });
 
@@ -267,14 +265,14 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
   await t.test('9. the history has every purchase with buyer, time and day, the undone one apart', async () => {
     const bought: number[] = [];
     for (let i = 0; i < 3; i++) {
-      await open(page, 'خانه');
+      await open(page, 'آشپزخانه');
       await stock(page, 'شیر', 'تمام شد').click();
       await open(page, 'خرید');
       bought.unshift(Date.now());
       await buy(page, 'شیر').click();
       await settled(page);
     }
-    await open(page, 'بیشتر');
+    await open(page, 'خانه‌ی ما');
     await page.getByRole('link', { name: 'تاریخچه' }).click();
     await page.getByRole('heading', { level: 1, name: 'تاریخچه' }).waitFor();
     // Until this answer the list of the other filter may still be there.
@@ -310,10 +308,11 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
     await shopRow(page, INJECTION).waitFor();
     await settled(page);
     assert.equal(await page.locator('img').count(), 0);
-    await open(page, 'خانه');
+    await open(page, 'آشپزخانه');
+    await page.getByRole('button', { name: /^کابینت/ }).click();
     await homeRow(page, INJECTION).waitFor();
     assert.equal(await page.locator('img').count(), 0);
-    await open(page, 'بیشتر');
+    await open(page, 'خانه‌ی ما');
     await page.getByRole('link', { name: 'تاریخچه' }).click();
     await page.locator('li.event').filter({ hasText: INJECTION }).waitFor();
     assert.equal(await page.locator('img').count(), 0);
@@ -321,7 +320,7 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
   });
 
   await t.test('11. the search finds by a part of the name, and offers to add what is missing', async () => {
-    await open(page, 'خانه');
+    await open(page, 'آشپزخانه');
     const search = page.getByLabel('جست‌وجو در خانه');
     await search.fill('ماس');
     await homeRow(page, 'ماست').waitFor();
@@ -377,7 +376,9 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
       await settled(page);
       assert.equal(await shopRow(page, name).count(), 0);
 
-      await tabTo(page, 'خانه');
+      await tabTo(page, 'آشپزخانه');
+      await press('Enter');
+      await tabTo(page, /^کابینت/);
       await press('Enter');
       await inGroup('داریم', name).waitFor();
       await noSidewaysScroll(page, `home ${width}`);
@@ -393,9 +394,9 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
       await inGroup('تمام شده', name).waitFor();
       await settled(page);
 
-      await tabTo(page, 'بیشتر');
+      await tabTo(page, 'خانه‌ی ما و تنظیمات، مریم');
       await press('Enter');
-      await page.getByRole('heading', { level: 1, name: 'بیشتر' }).waitFor();
+      await page.getByRole('heading', { level: 1, name: 'خانه‌ی ما' }).waitFor();
       await noSidewaysScroll(page, `more ${width}`);
       await tabTo(page, 'تاریخچه');
       await press('Enter');

@@ -100,7 +100,7 @@ test('three additions in 20 seconds are one notification, a minute after the fir
     title: 'آشپزباشی · علی',
     body: 'لازم: شیر، نان، پنیر',
     tag: 'sabad-news',
-    url: '/',
+    url: '/#/shop',
   });
   const { endpoint, keys } = home.subscription;
   assert.deepEqual({ ...attempt!.target }, { endpoint, ...keys });

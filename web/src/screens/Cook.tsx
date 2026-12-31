@@ -1,4 +1,4 @@
-// The "cooking" tab: the meals that are planned, and the recipe bank.
+// The tab of the dishes: the meals that are planned, and the recipe bank.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { PlanCard, Plans, RecipeCard, Recipes } from '../../../core/api.ts';
 import {
@@ -12,12 +12,28 @@ import {
   TIME_LABELS,
 } from '../../../core/recipes.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
+import { Bashi } from '../components/brand.tsx';
+import { DishPhoto } from '../components/DishPhoto.tsx';
 import { options, Select } from '../components/fields.tsx';
-import { BasketIcon, CheckIcon, ChevronDownIcon, ChevronForwardIcon, ClockIcon, PlusIcon, PotIcon, SearchIcon, WarningIcon } from '../components/icons.tsx';
+import {
+  BasketIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronForwardIcon,
+  ClockIcon,
+  FilterIcon,
+  PotIcon,
+  SearchIcon,
+  TickIcon,
+  WarningIcon,
+} from '../components/icons.tsx';
+import { MissingBadge } from '../components/MissingBadge.tsx';
 import { LoadFailed, Placeholder } from '../components/rows.tsx';
+import { moodOf } from '../dish.ts';
 import { durationLabel, fa, whenLabel } from '../format.ts';
-import { byLabel, filterCount, type Filters, findRecipes, NO_FILTERS } from '../meals.ts';
-import { newPlanPath, planPath, recipePath, WRITE_RECIPE_PATH } from '../route.ts';
+import { byLabel, filterCount, type Filters, findRecipes, type Group, GROUP_LABELS, NO_FILTERS } from '../meals.ts';
+import { newPlanPath, planPath, recipePath } from '../route.ts';
 import { useRead } from '../useRead.ts';
 
 type Props = {
@@ -39,15 +55,19 @@ export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
   const over = all.filter(({ status }) => status !== 'open');
 
   return (
-    <div className="paper kitchen">
-      <section className="part" aria-labelledby="plans-title">
-        <h2 id="plans-title">برنامه‌ی پخت</h2>
-        <p>بگویید چه غذایی را برای چه ساعتی می‌خواهید؛ خرید و وقت شروع هر مرحله حساب می‌شود.</p>
-        <a className="button button-primary" href={newPlanPath()}>
-          <PlusIcon />
-          <span>برنامه‌ی تازه</span>
-        </a>
+    <div className="page">
+      <section aria-labelledby="plans-title">
+        <div className="section-head">
+          <h2 id="plans-title">برنامه‌ی پخت</h2>
+          <a className="button button-saffron button-small" href={newPlanPath()}>
+            <CalendarIcon />
+            <span>برنامه‌ی تازه</span>
+          </a>
+        </div>
         {plans.failure && <LoadFailed title="برنامه‌ها بار نشدند" failure={plans.failure} onRetry={plans.reload} />}
+        {plans.data && open.length === 0 && (
+          <p className="hint">بگویید چه غذایی را برای چه ساعتی می‌خواهید؛ خرید و وقت شروع هر مرحله حساب می‌شود.</p>
+        )}
         {open.length > 0 && (
           <ul className="plans">
             {open.map((plan) => (
@@ -70,15 +90,10 @@ export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
         )}
       </section>
 
-      <section className="part" aria-labelledby="recipes-title">
-        <div className="part-head">
-          <h2 id="recipes-title">رسپی‌ها</h2>
-          <a className="text-action" href={WRITE_RECIPE_PATH}>
-            افزودن رسپی خودتان
-          </a>
-        </div>
+      <section aria-labelledby="recipes-title">
+        <h2 id="recipes-title">رسپی‌ها</h2>
         {recipes.failure && <LoadFailed title="رسپی‌ها بار نشدند" failure={recipes.failure} onRetry={recipes.reload} />}
-        {!recipes.data && !recipes.failure && <Placeholder text="در حال دریافت رسپی‌ها…" shape="home" />}
+        {!recipes.data && !recipes.failure && <Placeholder text="در حال دریافت رسپی‌ها…" shape="dish" />}
         {recipes.data && <Bank recipes={recipes.data.recipes} filters={filters} onFilters={onFilters} from={from} />}
       </section>
     </div>
@@ -88,11 +103,12 @@ export function Cook({ rev, now, timeZone, filters, onFilters, from }: Props) {
 const STATUS = { open: '', cooked: 'پخته شد', cancelled: 'لغو شد' };
 
 function PlanRow({ plan, now, timeZone }: { plan: PlanCard; now: number; timeZone: string }) {
-  const { id, title, serveAt, status, toBuy, buyBy, next } = plan;
+  const { id, title, serveAt, status, dishes, toBuy, buyBy, next } = plan;
   const isLate = buyBy !== null && buyBy < now;
   return (
     <li>
-      <a className="plan-row" href={planPath(id)}>
+      <a className="plan-row" data-status={status} href={planPath(id)}>
+        <DishPhoto id={dishes[0]?.recipeId ?? null} name={dishes[0]?.name ?? title} size="thumb" />
         <span className="plan-lines">
           <strong>{title}</strong>
           <span className="meta">
@@ -137,7 +153,7 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
     setShown(STEP);
   };
   const inUse = filterCount(filters);
-  const isFiltered = inUse > 0 || filters.query !== '' || filters.ready || filters.rescue || filters.own;
+  const isFiltered = inUse > 0 || filters.group !== '' || filters.query !== '' || filters.ready || filters.rescue || filters.own;
 
   useEffect(() => {
     const row = from && list.current?.querySelector<HTMLElement>(`[data-recipe="${from}"]`);
@@ -159,12 +175,16 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
       {labels}
     </Select>
   );
-  const toggle = (key: 'ready' | 'rescue' | 'own', label: string) => (
-    <button type="button" className="chip" aria-pressed={filters[key]} onClick={() => change({ [key]: !filters[key] })}>
-      {filters[key] && <CheckIcon />}
+  const chip = (label: string, isOn: boolean, onClick: () => void, mood?: string, icon?: ReactNode) => (
+    <button type="button" className="chip" data-mood={mood} aria-pressed={isOn} onClick={onClick}>
+      {isOn ? <CheckIcon /> : icon}
       {label}
     </button>
   );
+  const toggle = (key: 'ready' | 'rescue' | 'own', label: string, mood?: string, icon?: ReactNode) =>
+    chip(label, filters[key], () => change({ [key]: !filters[key] }), mood, icon);
+  const group = (key: Group, mood: string) =>
+    chip(GROUP_LABELS[key], filters.group === key, () => change({ group: filters.group === key ? '' : key }), mood);
 
   return (
     <>
@@ -185,14 +205,26 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
           onChange={(event) => change({ query: event.target.value })}
         />
       </div>
-      <div className="chips">
-        <button type="button" className="chip" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <ChevronDownIcon />
+      <div className="chip-row" role="group" aria-label="دسته‌ی غذا">
+        {toggle('ready', 'همه را داری', 'khoresh', <TickIcon />)}
+        {recipes.some(({ rescues }) => rescues.length > 0) && toggle('rescue', 'نزدیک انقضا', 'warning', <WarningIcon />)}
+        {group('rice', 'polo')}
+        {chip('زیر نیم ساعت', filters.time === '30', () => change({ time: filters.time === '30' ? '' : '30' }), 'fast')}
+        {group('fresh', 'salad')}
+        {group('feast', 'feast')}
+        {recipes.some(({ own }) => own) && toggle('own', 'رسپی‌های خودمان')}
+      </div>
+      <div className="found-line">
+        <button type="button" className="text-action filter-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <FilterIcon />
           فیلترها{inUse > 0 && ` (${fa(inUse)})`}
         </button>
-        {toggle('ready', 'بدون خرید')}
-        {recipes.some(({ rescues }) => rescues.length > 0) && toggle('rescue', 'مصرف مواد نزدیک انقضا')}
-        {recipes.some(({ own }) => own) && toggle('own', 'رسپی‌های خودمان')}
+        <p className="section-note">{fa(found.length)} غذا</p>
+        {isFiltered && (
+          <button type="button" className="text-action" onClick={() => change({ ...NO_FILTERS, sort: filters.sort })}>
+            پاک کردن فیلترها
+          </button>
+        )}
       </div>
       {open && (
         <div className="filters">
@@ -209,26 +241,19 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
           </Select>
         </div>
       )}
-      <div className="part-head found">
-        <p className="section-note">{fa(found.length)} غذا</p>
-        {isFiltered && (
-          <button type="button" className="text-action" onClick={() => change({ ...NO_FILTERS, sort: filters.sort })}>
-            پاک کردن فیلترها
-          </button>
-        )}
-      </div>
       <p className="visually-hidden" role="status">
         {spoken}
       </p>
       {found.length === 0 && (
         <div className="empty-list">
+          <Bashi mood="thinking" />
           <p className="empty-title">غذایی با این مشخصات نیست</p>
           <p className="hint">یکی از فیلترها را بردارید، یا رسپی خودتان را اضافه کنید.</p>
         </div>
       )}
       <ul className="recipes" ref={list}>
-        {found.slice(0, shown).map((card) => (
-          <RecipeRow key={card.id} card={card} />
+        {found.slice(0, shown).map((card, index) => (
+          <RecipeRow key={card.id} card={card} featured={index === 0} />
         ))}
       </ul>
       {found.length > shown && (
@@ -240,35 +265,28 @@ function Bank({ recipes, filters, onFilters, from }: BankProps) {
   );
 }
 
-function RecipeRow({ card }: { card: RecipeCard }) {
-  const { id, name, about, cuisine, style, tastes, totalMinutes, missing, rescues, own } = card;
+/** The first one, with the least to buy, is the largest. */
+function RecipeRow({ card, featured }: { card: RecipeCard; featured: boolean }) {
+  const { id, name, course, totalMinutes, missing, rescues, own } = card;
   return (
-    <li>
-      <a className="recipe-row" href={recipePath(id)} data-recipe={id}>
-        <span className="plan-lines">
+    <li className={featured ? 'featured' : undefined}>
+      <a className="recipe-row" href={recipePath(id)} data-recipe={id} data-mood={featured ? moodOf(name, course) : undefined}>
+        <DishPhoto id={id} name={name} course={course} />
+        <span className="recipe-info">
           <strong>{name}</strong>
-          {about && <span>{about}</span>}
-          <span className="meta">
-            {[own ? 'رسپی خودمان' : `${CUISINE_LABELS[cuisine]} ${STYLE_LABELS[style]}`, ...tastes.map((taste) => TASTE_LABELS[taste])].join(' · ')}
+          <span className="recipe-time">
+            <ClockIcon />
+            {durationLabel(totalMinutes)}
+            {own && ' · رسپی خودمان'}
           </span>
-          <span className="facts-line">
-            <span className="fact">
-              <ClockIcon />
-              {durationLabel(totalMinutes)}
+          <MissingBadge missing={missing} />
+          {rescues.length > 0 && (
+            <span className="badge badge-low badge-wrap">
+              <WarningIcon />
+              {rescues.slice(0, 2).join('، ')} را مصرف می‌کند
             </span>
-            <span className={missing ? 'fact' : 'fact fact-good'}>
-              {missing ? <BasketIcon /> : <CheckIcon />}
-              {missing ? `${fa(missing)} خرید لازم دارد` : 'خرید لازم ندارد'}
-            </span>
-            {rescues.length > 0 && (
-              <span className="fact fact-warning">
-                <WarningIcon />
-                {rescues.join('، ')} را مصرف می‌کند
-              </span>
-            )}
-          </span>
+          )}
         </span>
-        <ChevronForwardIcon />
       </a>
     </li>
   );
