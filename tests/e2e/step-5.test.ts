@@ -153,7 +153,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await until('the news of three items', () => server.push.attempts.length === 1);
   await sleep(1000);
   assert.equal(server.push.attempts.length, 1);
-  assert.equal(sent()[0]!.title, 'سبد خانه · علی');
+  assert.equal(sent()[0]!.title, 'آشپزباشی · علی');
   assert.equal(sent()[0]!.body, 'لازم: شیر، نان، پنیر');
   assert.equal(subscriptions('علی'), 0);
 
@@ -217,8 +217,8 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
       return (await registration.getNotifications()).map(({ title, body, dir, lang }) => ({ title, body, dir, lang }));
     });
   };
-  await push(JSON.stringify({ title: 'سبد خانه', body: 'لازم: شیر', tag: 'sabad-news', url: '/' }));
-  assert.deepEqual(await notifications(), [{ title: 'سبد خانه', body: 'لازم: شیر', dir: 'rtl', lang: 'fa' }]);
+  await push(JSON.stringify({ title: 'آشپزباشی', body: 'لازم: شیر', tag: 'sabad-news', url: '/' }));
+  assert.deepEqual(await notifications(), [{ title: 'آشپزباشی', body: 'لازم: شیر', dir: 'rtl', lang: 'fa' }]);
   await push('not json');
   const bodies = (await notifications()).map((one) => one.body);
   assert.ok(bodies.includes('فهرست خرید عوض شد'), 'the general notification');
@@ -386,7 +386,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
 
   // Signing out takes the device off, on the server and in the browser.
   await a.getByRole('link', { name: 'بازگشت به بیشتر' }).click();
-  await a.getByRole('button', { name: 'خروج از سبد خانه در این دستگاه' }).click();
+  await a.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await a.getByRole('button', { name: 'خارج می‌شوم' }).click();
   await until('signed out', async () => (await a.getByRole('navigation').count()) === 0);
   assert.equal(subscriptions('مریم'), 0);

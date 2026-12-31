@@ -15,7 +15,7 @@ const NOT_SET_UP = 'این خانه هنوز راه‌اندازی نشده اس
 const ALREADY_BUILT = 'این خانه قبلاً ساخته شده است';
 const ASK_FOR_INVITE = 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.';
 const EMPTY_LIST = 'فهرست خرید خالی است';
-const LOGOUT = 'خروج از سبد خانه در این دستگاه';
+const LOGOUT = 'خروج از آشپزباشی در این دستگاه';
 const MADE_UP = '/#/setup/AAAA-AAAA-AAAA';
 
 async function freePort(): Promise<number> {

@@ -1,5 +1,5 @@
 # The volumes are named after this, so that the data stays when the folder gets another name.
-name: sabad-khaneh
+name: ashpazbashi
 
 services:
   app:

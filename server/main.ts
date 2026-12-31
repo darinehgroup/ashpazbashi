@@ -36,5 +36,5 @@ try {
 }
 // Not earlier: a start that fails because the port is taken must not claim the place of the running server.
 writePid(config.dataDir);
-console.log(`سبد خانه روی ${baseUrl(config)} آماده است`);
+console.log(`آشپزباشی روی ${baseUrl(config)} آماده است`);
 if (setupLink) console.log(`پیوند راه‌اندازی (یک‌بارمصرف): ${setupLink}`);

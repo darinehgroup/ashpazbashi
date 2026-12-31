@@ -18,7 +18,7 @@
 
 4. اسکریپت‌های CLI (owner-code، backup و restore) فایل .env را نمی‌خوانند و در نصب بدون Docker به مسیر اشتباه DATA_DIR می‌روند (minor)
    angel/playbook.json (milestones[1].steps[0].backend و milestones[3].steps[0].backend):42
-   Proof: در خط ۱۴ افزودن `dotenv` ممنوع شده و فقط برای `start` پرچم `node --env-file-if-exists=.env server/main.ts` تعیین شده است. در خط ۴۲ (`npm run owner-code`) و خط ۹۸ (`npm run backup` و `npm run restore`) این پرچم نیامده است. در استقرار بدون Docker با systemd (پشتیبانی‌شده در خط ۹۸) که `DATA_DIR` در `.env` قرار دارد (مثلاً `/var/lib/sabad-khaneh`)، اجرای دستی این سه فرمان از مسیر پیش‌فرض `./data` می‌خواند؛ در نتیجه `owner-code` خطای «خانه هنوز راه‌اندازی نشده است» می‌دهد و `backup`/`restore` روی پایگاه داده‌ی اشتباه کار می‌کنند.
+   Proof: در خط ۱۴ افزودن `dotenv` ممنوع شده و فقط برای `start` پرچم `node --env-file-if-exists=.env server/main.ts` تعیین شده است. در خط ۴۲ (`npm run owner-code`) و خط ۹۸ (`npm run backup` و `npm run restore`) این پرچم نیامده است. در استقرار بدون Docker با systemd (پشتیبانی‌شده در خط ۹۸) که `DATA_DIR` در `.env` قرار دارد (مثلاً `/var/lib/ashpazbashi`)، اجرای دستی این سه فرمان از مسیر پیش‌فرض `./data` می‌خواند؛ در نتیجه `owner-code` خطای «خانه هنوز راه‌اندازی نشده است» می‌دهد و `backup`/`restore` روی پایگاه داده‌ی اشتباه کار می‌کنند.
    Suggested: در گام ۳ و گام ۷ تصریح شود که اسکریپت‌های `owner-code`، `backup` و `restore` نیز مانند `start` با `node --env-file-if-exists=.env ...` اجرا شوند.
 
 5. ترتیب بند ۹ و بند ۱۱ در exitTest گام ۶ با طراحی رابط صفحه‌ی پیامک ناسازگار است (minor)

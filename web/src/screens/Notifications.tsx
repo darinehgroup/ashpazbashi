@@ -461,7 +461,7 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
                           <BrandMark />
                           <div>
                             <p>
-                              <b>سبد خانه · علی</b>
+                              <b>آشپزباشی · علی</b>
                             </p>
                             <p>لازم: شیر، نان</p>
                             <p>خریده شد: تخم‌مرغ</p>

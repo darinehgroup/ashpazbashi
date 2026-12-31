@@ -209,10 +209,10 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
         رفتن به محتوای صفحه
       </a>
 
-      <nav className="tabs" aria-label="بخش‌های سبد خانه">
+      <nav className="tabs" aria-label="بخش‌های آشپزباشی">
         <p className="brand">
           <BrandMark />
-          <span>سبد خانه</span>
+          <span>آشپزباشی</span>
         </p>
         <ul>
           {TABS.map((item) => (
@@ -238,7 +238,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           {(!sub || page === 'history') && (
             <p className="brand brand-small">
               <BrandMark />
-              <span>سبد خانه</span>
+              <span>آشپزباشی</span>
             </p>
           )}
         </header>

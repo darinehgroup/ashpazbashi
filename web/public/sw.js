@@ -76,7 +76,7 @@ function readMessage(data) {
   } catch {
     // No data, or not the JSON of a message.
   }
-  return { title: 'سبد خانه', body: 'فهرست خرید عوض شد', tag: 'sabad-news', url: '/' };
+  return { title: 'آشپزباشی', body: 'فهرست خرید عوض شد', tag: 'sabad-news', url: '/' };
 }
 
 /** An address of our own origin; anything else becomes the start of the app. */

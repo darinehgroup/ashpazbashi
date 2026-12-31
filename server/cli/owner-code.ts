@@ -23,7 +23,7 @@ function makeCode(dataDir: string): string | null {
 const code = makeCode(readConfig().dataDir);
 if (code) {
   console.log(`کد ورود مدیر: ${code}`);
-  console.log('سبد خانه را در دستگاه خود باز کنید و این کد را تا ۱۰ دقیقه‌ی دیگر در «کد ورود» بنویسید.');
+  console.log('آشپزباشی را در دستگاه خود باز کنید و این کد را تا ۱۰ دقیقه‌ی دیگر در «کد ورود» بنویسید.');
 } else {
   console.error('خانه هنوز راه‌اندازی نشده است؛ سرور را اجرا و پیوند راه‌اندازی را باز کنید');
   process.exitCode = 1;

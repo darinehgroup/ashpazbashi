@@ -207,7 +207,7 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
     await sleep(AFTER_WINDOW_MS);
     assert.deepEqual(
       deliveries('مریم').map(({ title, body, status }) => ({ title, body, status })),
-      [{ title: 'سبد خانه · علی', body: 'لازم: شیر، نان، پنیر', status: 'sent' }],
+      [{ title: 'آشپزباشی · علی', body: 'لازم: شیر، نان، پنیر', status: 'sent' }],
     );
     assert.equal(server.push.attempts.length, 1);
     assert.deepEqual(bodies('علی'), []);
@@ -319,7 +319,7 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
     await a.getByText(/رسید؟$/).waitFor();
     assert.deepEqual(
       deliveries('مریم', 'test').map(({ title, body, status }) => ({ title, body, status })),
-      [{ title: 'سبد خانه', body: 'این یک خبر آزمایشی است', status: 'sent' }],
+      [{ title: 'آشپزباشی', body: 'این یک خبر آزمایشی است', status: 'sent' }],
     );
     await a.getByRole('button', { name: 'نه، نرسید' }).click();
     await a.getByRole('heading', { name: 'این‌ها را ببینید' }).waitFor();
@@ -336,7 +336,7 @@ test('step 5, exit: news and notifications for two members', { timeout: 300_000 
     });
     await cdp.send('ServiceWorker.enable');
     await until('the registration', () => registrationId !== '');
-    const message = { title: 'سبد خانه', body: 'لازم: شیر، نان\nخریده شد: تخم‌مرغ' };
+    const message = { title: 'آشپزباشی', body: 'لازم: شیر، نان\nخریده شد: تخم‌مرغ' };
     const data = JSON.stringify({ ...message, tag: 'sabad-news', url: '/' });
     await cdp.send('ServiceWorker.deliverPushMessage', { origin: url, registrationId, data });
     // Headless, a list that is read at once after showing comes back empty, and stays so.

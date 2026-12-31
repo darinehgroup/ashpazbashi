@@ -1,15 +1,15 @@
-# For running without Docker: copy it to /etc/systemd/system/. The program is in /opt/sabad-khaneh, and
-# its .env says DATA_DIR=/var/lib/sabad-khaneh, the only folder this service may write to.
+# For running without Docker: copy it to /etc/systemd/system/. The program is in /opt/ashpazbashi, and
+# its .env says DATA_DIR=/var/lib/ashpazbashi, the only folder this service may write to.
 [Unit]
-Description=Sabad Khaneh
+Description=AshpazBashi
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 User=sabad
 Group=sabad
-WorkingDirectory=/opt/sabad-khaneh
-EnvironmentFile=/opt/sabad-khaneh/.env
+WorkingDirectory=/opt/ashpazbashi
+EnvironmentFile=/opt/ashpazbashi/.env
 Environment=NODE_ENV=production
 ExecStart=/usr/bin/node server/main.ts
 Restart=on-failure
@@ -17,7 +17,7 @@ RestartSec=5
 # The app may need 10 seconds to finish what it is sending.
 TimeoutStopSec=20
 
-StateDirectory=sabad-khaneh
+StateDirectory=ashpazbashi
 StateDirectoryMode=0700
 UMask=0077
 NoNewPrivileges=true

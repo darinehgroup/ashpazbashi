@@ -1,8 +1,8 @@
-# سبد خانه
+# آشپزباشی
 
-## ۱. سبد خانه چیست
+## ۱. آشپزباشی چیست
 
-«سبد خانه» یک وب‌اپ فارسی برای یک خانواده یا چند هم‌خانه است که نشان می‌دهد چه چیزی در خانه هست، چه چیزی رو به اتمام است و چه چیزی باید خریده شود. هر عضو از گوشی خودش قلم اضافه می‌کند یا «خریدم» می‌زند، و بقیه تغییر را زنده می‌بینند و با نوتیفیکیشن یا پیامک خبر می‌گیرند.
+«آشپزباشی» یک وب‌اپ فارسی برای یک خانواده یا چند هم‌خانه است که نشان می‌دهد چه چیزی در خانه هست، چه چیزی رو به اتمام است و چه چیزی باید خریده شود. هر عضو از گوشی خودش قلم اضافه می‌کند یا «خریدم» می‌زند، و بقیه تغییر را زنده می‌بینند و با نوتیفیکیشن یا پیامک خبر می‌گیرند.
 
 کنار فهرست خرید:
 
@@ -72,12 +72,12 @@ PORT=3100 npm start
 
 ## ۴. اجرا بدون Docker (systemd و Caddy)
 
-Node.js 26 را چنان نصب کنید که `/usr/bin/node` باشد (اگر جای دیگری است، خط `ExecStart` را در `deploy/sabad-khaneh.service` عوض کنید) و [Caddy](https://caddyserver.com/docs/install) را هم نصب کنید. سپس:
+Node.js 26 را چنان نصب کنید که `/usr/bin/node` باشد (اگر جای دیگری است، خط `ExecStart` را در `deploy/ashpazbashi.service` عوض کنید) و [Caddy](https://caddyserver.com/docs/install) را هم نصب کنید. سپس:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/sabad-khaneh --shell /usr/sbin/nologin sabad
-sudo git clone نشانی-این-مخزن /opt/sabad-khaneh
-cd /opt/sabad-khaneh
+sudo useradd --system --home-dir /var/lib/ashpazbashi --shell /usr/sbin/nologin sabad
+sudo git clone نشانی-این-مخزن /opt/ashpazbashi
+cd /opt/ashpazbashi
 sudo npm ci
 sudo npm run build
 sudo install -o sabad -g sabad -m 600 .env.example .env
@@ -88,16 +88,16 @@ sudo nano .env
 
 ```
 PUBLIC_URL=https://sabad.example.com
-DATA_DIR=/var/lib/sabad-khaneh
+DATA_DIR=/var/lib/ashpazbashi
 TRUST_PROXY=1
 ```
 
 بعد سرویس را روشن کنید و پیوند راه‌اندازی را از لاگ بردارید:
 
 ```sh
-sudo cp deploy/sabad-khaneh.service /etc/systemd/system/
-sudo systemctl enable --now sabad-khaneh
-sudo journalctl -u sabad-khaneh
+sudo cp deploy/ashpazbashi.service /etc/systemd/system/
+sudo systemctl enable --now ashpazbashi
+sudo journalctl -u ashpazbashi
 ```
 
 برای HTTPS، نمونه‌ی `deploy/Caddyfile` را کپی کنید و دامنه‌ی خودتان را در آن بنویسید. اگر Caddy سایت دیگری هم دارد، به جای کپی کردن، متن نمونه را به فایل موجود اضافه کنید.
@@ -118,19 +118,19 @@ sudo systemctl reload caddy
    قالب کد:
 
    ```
-   سبد خانه
+   آشپزباشی
    کد تأیید: #CODE#
    ```
 
    قالب خبر:
 
    ```
-   سبد خانه
+   آشپزباشی
    لازم: #ADDED#
    خریده شد: #BOUGHT#
    ```
 
-3. این سه متغیر را در ‎`.env` فعال و پر کنید و سرور را دوباره اجرا کنید (با Docker: `docker compose up -d`، بدون Docker: `sudo systemctl restart sabad-khaneh`):
+3. این سه متغیر را در ‎`.env` فعال و پر کنید و سرور را دوباره اجرا کنید (با Docker: `docker compose up -d`، بدون Docker: `sudo systemctl restart ashpazbashi`):
 
    - `SMSIR_API_KEY`: کلید API. این مقدار محرمانه است و فقط در ‎`.env` می‌ماند.
    - `SMSIR_TEMPLATE_CODE`: شناسه‌ی عددی قالب کد
@@ -229,9 +229,9 @@ docker compose start app
 بدون Docker:
 
 ```sh
-sudo systemctl stop sabad-khaneh
-sudo -H -u sabad npm run restore -- /var/lib/sabad-khaneh/backups/sabad-20261228-000000.db
-sudo systemctl start sabad-khaneh
+sudo systemctl stop ashpazbashi
+sudo -H -u sabad npm run restore -- /var/lib/ashpazbashi/backups/sabad-20261228-000000.db
+sudo systemctl start ashpazbashi
 ```
 
 - پشتیبان پیش از جایگزینی بررسی می‌شود؛ فایل خراب یا نامربوط رد می‌شود و چیزی تغییر نمی‌کند.
@@ -255,15 +255,15 @@ sudo -H -u sabad npm run backup
 sudo git pull
 sudo npm ci
 sudo npm run build
-sudo systemctl restart sabad-khaneh
+sudo systemctl restart ashpazbashi
 ```
 
 ### جای داده‌ها
 
 همه‌چیز (فایل `sabad.db`، کلیدهای نوتیفیکیشن درون آن، و پوشه‌ی `backups`) در یک پوشه است:
 
-- با Docker: volume به نام `sabad-khaneh_app-data` که درون ظرف `/data` است. `docker compose down` آن را نگه می‌دارد، ولی `docker compose down -v` **همه‌ی داده‌ها و پشتیبان‌ها را پاک می‌کند**.
-- با systemd: پوشه‌ی `/var/lib/sabad-khaneh`
+- با Docker: volume به نام `ashpazbashi_app-data` که درون ظرف `/data` است. `docker compose down` آن را نگه می‌دارد، ولی `docker compose down -v` **همه‌ی داده‌ها و پشتیبان‌ها را پاک می‌کند**.
+- با systemd: پوشه‌ی `/var/lib/ashpazbashi`
 - با `npm start` و بدون تنظیم `DATA_DIR`: پوشه‌ی `data` کنار برنامه
 
 ## ۱۰. پشتیبان‌ها
@@ -276,13 +276,13 @@ sudo systemctl restart sabad-khaneh
 کپی گرفتن بیرون از سرور با شماست. `umask 077` در نمونه‌ها برای این است که فایل کپی را فقط خود شما بتوانید بخوانید. روی رایانه‌ی خودتان و با Docker روی سرور:
 
 ```sh
-(umask 077; ssh user@sabad.example.com 'cd sabad-khaneh && docker compose exec -T app tar cf - -C /data backups' > sabad-backups.tar)
+(umask 077; ssh user@sabad.example.com 'cd ashpazbashi && docker compose exec -T app tar cf - -C /data backups' > sabad-backups.tar)
 ```
 
 بدون Docker (کاربر ssh باید بتواند پوشه‌ی داده را بخواند؛ اینجا root):
 
 ```sh
-(umask 077; ssh root@sabad.example.com 'tar cf - -C /var/lib/sabad-khaneh backups' > sabad-backups.tar)
+(umask 077; ssh root@sabad.example.com 'tar cf - -C /var/lib/ashpazbashi backups' > sabad-backups.tar)
 ```
 
 برای بازگرداندن یکی از این کپی‌ها روی سرور تازه، برنامه را طبق بخش ۳ آماده کنید، فایل را به سرور ببرید و پیش از `docker compose up -d` این را اجرا کنید:

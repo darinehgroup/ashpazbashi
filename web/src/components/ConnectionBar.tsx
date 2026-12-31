@@ -12,7 +12,7 @@ const SENDING_MS = 600;
 
 const TITLES: Record<Exclude<Cut, null>, string> = {
   device: 'اینترنت قطع است.',
-  server: 'به سبد خانه وصل نمی‌شویم.',
+  server: 'به آشپزباشی وصل نمی‌شویم.',
 };
 
 const ABOUT_THE_LIST = 'آخرین فهرست را می‌بینید.';

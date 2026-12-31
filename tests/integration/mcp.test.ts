@@ -86,7 +86,7 @@ test('forgotten keys do not count towards the limit, which would leave nothing t
 test('an assistant can say hello and finds every tool with a schema', async (t) => {
   const mcp = await startMcp(t);
   const hello = await mcp.rpc('initialize', { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-  assert.equal(hello.serverInfo.name, 'sabad-khaneh');
+  assert.equal(hello.serverInfo.name, 'ashpazbashi');
   assert.match(hello.instructions, /get_home/);
   const { tools } = await mcp.rpc('tools/list');
   assert.deepEqual(tools.map(({ name }: { name: string }) => name).sort(), [

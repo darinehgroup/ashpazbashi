@@ -126,7 +126,7 @@ function Welcome() {
   return (
     <div className="intro">
       <h1 ref={heading} tabIndex={-1} id="welcome-title">
-        به سبد خانه خوش آمدید
+        به آشپزباشی خوش آمدید
       </h1>
       <p id="welcome-text">شما مدیر این خانه می‌شوید.</p>
     </div>

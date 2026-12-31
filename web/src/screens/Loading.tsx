@@ -21,14 +21,14 @@ export function Loading({ failure, onRetry }: { failure: Failure | null; onRetry
   let message = '';
   if (failure?.status === 0) {
     message = online
-      ? 'سبد خانه باز نشد. دوباره امتحان کنید.'
-      : 'اینترنت قطع است. برای باز کردن سبد خانه به اینترنت وصل شوید.';
+      ? 'آشپزباشی باز نشد. دوباره امتحان کنید.'
+      : 'اینترنت قطع است. برای باز کردن آشپزباشی به اینترنت وصل شوید.';
   } else if (failure) message = failure.message;
 
   return (
     <main className="loading">
       <BrandMark />
-      <h1>سبد خانه</h1>
+      <h1>آشپزباشی</h1>
       {failure ? (
         <>
           <p role="alert">{message}</p>
@@ -38,7 +38,7 @@ export function Loading({ failure, onRetry }: { failure: Failure | null; onRetry
         </>
       ) : (
         <div className="loading-wait" role="status">
-          <span className="visually-hidden">در حال آماده‌سازی سبد خانه</span>
+          <span className="visually-hidden">در حال آماده‌سازی آشپزباشی</span>
           <Dots />
           {slow && <p aria-hidden="true">در حال آماده‌سازی…</p>}
         </div>

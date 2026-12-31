@@ -231,7 +231,7 @@ test('coming back to the app shows what others changed; a failed load can be tri
   // One that does not answer at all is said by the bar.
   await page.route('**/api/state', (route) => route.abort());
   await comeBack();
-  await bar.getByText('به سبد خانه وصل نمی‌شویم. آخرین فهرست را می‌بینید.').waitFor({ timeout: 10_000 });
+  await bar.getByText('به آشپزباشی وصل نمی‌شویم. آخرین فهرست را می‌بینید.').waitFor({ timeout: 10_000 });
   assert.equal(await row('شیر').count(), 1);
   await onlyAfterTap();
   await bar.getByRole('button', { name: 'تلاش دوباره' }).click();
