@@ -83,10 +83,10 @@ export function InstallGuide({ wide, onExplain }: { wide: boolean; onExplain(tex
       {installed && (
         <p className="install-done">
           <TickIcon />
-          <span>سبد خانه روی این دستگاه نصب است</span>
+          <span>آشپزباشی روی این دستگاه نصب است</span>
         </p>
       )}
-      <p>سبد خانه را مثل یک برنامه روی صفحه‌ی اصلی گوشی بگذارید.</p>
+      <p>آشپزباشی را مثل یک برنامه روی صفحه‌ی اصلی گوشی بگذارید.</p>
       {wide && <p className="install-hint">نصب از روی گوشی انجام می‌شود. این صفحه را در گوشی باز کنید.</p>}
       {installed && <p className="install-others">نصب روی گوشی‌های دیگر</p>}
       {/* The part for this phone comes first. */}
@@ -100,7 +100,7 @@ function Offer({ state, offline }: { state: InstallState; offline: (() => void) 
   if (state === 'none') return null;
   return (
     <div className="install-offer">
-      <p role="status">{state === 'installed' && 'سبد خانه نصب شد. از صفحه‌ی اصلی گوشی بازش کنید.'}</p>
+      <p role="status">{state === 'installed' && 'آشپزباشی نصب شد. از صفحه‌ی اصلی گوشی بازش کنید.'}</p>
       {state !== 'installed' && (
         <>
           <Button
@@ -110,7 +110,7 @@ function Offer({ state, offline }: { state: InstallState; offline: (() => void) 
             offline={offline}
             onClick={() => void install()}
           >
-            {state === 'installing' ? 'در حال نصب…' : 'نصب سبد خانه'}
+            {state === 'installing' ? 'در حال نصب…' : 'نصب آشپزباشی'}
           </Button>
           <p>یا خودتان این گام‌ها را بروید:</p>
         </>

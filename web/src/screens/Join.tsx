@@ -177,7 +177,7 @@ function JoinForm({ code, onSignedIn, onEnd }: FormProps) {
   return (
     <section className="content" aria-labelledby="welcome-title">
       <h1 ref={heading} tabIndex={-1} id="welcome-title">
-        به سبد خانه خوش آمدید
+        به آشپزباشی خوش آمدید
       </h1>
       <form className="join-form" noValidate onSubmit={submit} aria-labelledby="welcome-title">
         {problem?.kind === 'error' && <Notice tone="problem">{problem.message}</Notice>}

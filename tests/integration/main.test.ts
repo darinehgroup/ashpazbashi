@@ -52,7 +52,7 @@ test('main prints the setup link until there is a home, and stops cleanly', { ti
   await untilReady(first.child, `http://127.0.0.1:${port}`);
   const lines = first.output.stdout.trimEnd().split('\n');
   assert.equal(lines.length, 2);
-  assert.equal(lines[0], `سبد خانه روی ${url} آماده است`);
+  assert.equal(lines[0], `آشپزباشی روی ${url} آماده است`);
   const prefix = `پیوند راه‌اندازی (یک‌بارمصرف): ${url}/#/setup/`;
   assert.ok(lines[1]!.startsWith(prefix));
   const code = lines[1]!.slice(prefix.length);
@@ -75,7 +75,7 @@ test('main prints the setup link until there is a home, and stops cleanly', { ti
 
   const second = run(t, env);
   await untilReady(second.child, `http://127.0.0.1:${port}`);
-  assert.equal(second.output.stdout, `سبد خانه روی ${url} آماده است\n`);
+  assert.equal(second.output.stdout, `آشپزباشی روی ${url} آماده است\n`);
   await stop(second.child, 'SIGINT');
 });
 

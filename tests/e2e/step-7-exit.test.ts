@@ -56,7 +56,7 @@ test('README.md, on your own computer: a fresh copy runs with three commands and
   const section = README.split(/^## /m).find((part) => part.startsWith('۲. '))!;
   assert.deepEqual(section.match(/```sh\n([^]*?)```/)![1]!.trim().split('\n'), ['npm ci', 'npm run build', 'npm start']);
 
-  const dir = join(tempDir(t), 'sabad-khaneh');
+  const dir = join(tempDir(t), 'ashpazbashi');
   await succeed(`git clone --quiet "${ROOT}" "${dir}"`);
   // A browser that a package downloads would end up here.
   const browsers = tempDir(t);

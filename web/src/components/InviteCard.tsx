@@ -56,7 +56,7 @@ export function InviteCard({ invite, homeName, now, onSpent, onOver, onClose }: 
 
   async function share() {
     try {
-      await navigator.share({ text: `برای پیوستن به «${homeName}» در سبد خانه، این پیوند را باز کنید.`, url: invite.link });
+      await navigator.share({ text: `برای پیوستن به «${homeName}» در آشپزباشی، این پیوند را باز کنید.`, url: invite.link });
       setMessage('');
       onSpent();
     } catch (error) {

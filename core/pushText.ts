@@ -1,7 +1,7 @@
 import type { PushMessage } from './api.ts';
 import type { Digest } from './digest.ts';
 
-const TITLE = 'سبد خانه';
+const TITLE = 'آشپزباشی';
 const MAX_NAMES = 5;
 const MAX_STEPS = 3;
 

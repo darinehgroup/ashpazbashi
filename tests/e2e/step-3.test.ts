@@ -147,7 +147,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await b.close();
   const b2 = await newPage(b.context(), problems);
   await b2.goto(first);
-  await heading(b2, 'به سبد خانه خوش آمدید').waitFor();
+  await heading(b2, 'به آشپزباشی خوش آمدید').waitFor();
   await nameBox(b2).fill('علی');
   await joinButton(b2).click();
   await b2.getByText('به خانه پیوستید.').waitFor();

@@ -75,14 +75,14 @@ function startWorker({ windows = [], notifyPush = true }: Around = {}) {
   };
 }
 
-const MESSAGE = { title: 'سبد خانه · علی', body: 'لازم: شیر، نان', tag: 'sabad-news', url: '/' };
+const MESSAGE = { title: 'آشپزباشی · علی', body: 'لازم: شیر، نان', tag: 'sabad-news', url: '/' };
 
 test('a push shows the message, in Persian and from right to left', async () => {
   const worker = startWorker();
   await worker.push(JSON.stringify(MESSAGE));
   assert.deepEqual(JSON.parse(JSON.stringify(worker.shown)), [
     {
-      title: 'سبد خانه · علی',
+      title: 'آشپزباشی · علی',
       body: 'لازم: شیر، نان',
       tag: 'sabad-news',
       dir: 'rtl',
@@ -107,7 +107,7 @@ test('a push that cannot be read still says that the list has changed', async ()
     const worker = startWorker();
     await worker.push(data);
     assert.equal(worker.shown.length, 1, String(data));
-    assert.equal(worker.shown[0]!.title, 'سبد خانه');
+    assert.equal(worker.shown[0]!.title, 'آشپزباشی');
     assert.equal(worker.shown[0]!.body, 'فهرست خرید عوض شد');
   }
 });

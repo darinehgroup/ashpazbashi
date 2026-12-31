@@ -54,7 +54,7 @@ const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: fals
 export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
   const { db, clock, publicUrl } = ctx;
   const handler = createMcpHandler(({ authInfo }) => {
-    const server = new McpServer({ name: 'sabad-khaneh', title: 'سبد خانه', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+    const server = new McpServer({ name: 'ashpazbashi', title: 'آشپزباشی', version: '1.0.0' }, { instructions: INSTRUCTIONS });
     addTools(server, ctx, scope.log, db.findMember(Number(authInfo!.clientId))!);
     return server;
   });
@@ -90,7 +90,7 @@ export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
       const key = readKey(request);
       const member = key ? findMember(key) : undefined;
       if (!member) {
-        reply.header('www-authenticate', 'Bearer realm="sabad-khaneh"');
+        reply.header('www-authenticate', 'Bearer realm="ashpazbashi"');
         throw new HttpError(401, 'unauthenticated', 'کلید دسترسی نیست یا دیگر کار نمی‌کند؛ از «بیشتر» کلید تازه بسازید.');
       }
       request.session = { tokenHash: '', member };

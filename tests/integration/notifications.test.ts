@@ -97,7 +97,7 @@ test('three additions in 20 seconds are one notification, a minute after the fir
   const [attempt] = home.server().push.attempts;
   assert.equal(home.server().push.attempts.length, 1);
   assert.deepEqual(attempt!.delivery.payload, {
-    title: 'سبد خانه · علی',
+    title: 'آشپزباشی · علی',
     body: 'لازم: شیر، نان، پنیر',
     tag: 'sabad-news',
     url: '/',
@@ -120,7 +120,7 @@ test('nobody gets news of their own changes', async (t) => {
   const [attempt, ...more] = home.server().push.attempts;
   assert.equal(more.length, 0);
   assert.equal(attempt!.delivery.memberId, 2);
-  assert.equal(attempt!.delivery.payload.title, 'سبد خانه · مریم');
+  assert.equal(attempt!.delivery.payload.title, 'آشپزباشی · مریم');
   assert.equal(home.cursor(), home.sql.prepare('SELECT max(id) AS id FROM events').get()!.id);
 });
 
@@ -410,7 +410,7 @@ test('a test goes out at once, also in the quiet hours, three times in ten minut
   assert.deepEqual(await home.sendTest(), { ok: true });
   const [attempt] = home.server().push.attempts;
   assert.equal(attempt!.delivery.memberId, 1);
-  assert.partialDeepStrictEqual(attempt!.delivery.payload, { title: 'سبد خانه', body: 'این یک خبر آزمایشی است' });
+  assert.partialDeepStrictEqual(attempt!.delivery.payload, { title: 'آشپزباشی', body: 'این یک خبر آزمایشی است' });
 
   home.server().push.failNext(1, 'rejected');
   assert.deepEqual(await home.sendTest(), { ok: false, reason: 'rejected' });

@@ -89,7 +89,7 @@ test('the Dockerfile copies files that are there, runs as node and leaves the se
 });
 
 test('the systemd unit runs the program as a user of its own', () => {
-  const unit = read('deploy/sabad-khaneh.service').split('\n');
+  const unit = read('deploy/ashpazbashi.service').split('\n');
   assert.ok(exists(unit.find((line) => line.startsWith('ExecStart='))!.split(' ').at(-1)!));
   for (const line of ['User=sabad', 'Restart=on-failure', 'NoNewPrivileges=true', 'ProtectSystem=strict']) {
     assert.ok(unit.includes(line), line);

@@ -8,12 +8,12 @@ const NOTHING = { added: [], bought: [], removed: [] };
 test('one line for each kind of change, and the only actor in the title', () => {
   const digest = { added: ['شیر', 'نان'], bought: ['تخم‌مرغ'], removed: ['برنج'] };
   assert.deepEqual(newsMessage({ ...digest, actorName: 'علی' }), {
-    title: 'سبد خانه · علی',
+    title: 'آشپزباشی · علی',
     body: 'لازم: شیر، نان\nخریده شد: تخم‌مرغ\nبرداشته شد: برنج',
     tag: 'sabad-news',
     url: '/',
   });
-  assert.equal(newsMessage(digest).title, 'سبد خانه');
+  assert.equal(newsMessage(digest).title, 'آشپزباشی');
   assert.equal(newsMessage({ ...NOTHING, bought: ['شیر'] }).body, 'خریده شد: شیر');
 });
 
@@ -24,7 +24,7 @@ test('a line has five names at most and counts the rest', () => {
 });
 
 test('the test message', () => {
-  assert.deepEqual([TEST_MESSAGE.title, TEST_MESSAGE.body], ['سبد خانه', 'این یک خبر آزمایشی است']);
+  assert.deepEqual([TEST_MESSAGE.title, TEST_MESSAGE.body], ['آشپزباشی', 'این یک خبر آزمایشی است']);
 });
 
 test('the longest news still fits into a push message', () => {

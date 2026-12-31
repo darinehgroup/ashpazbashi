@@ -45,14 +45,14 @@ const EXITS = {
   device: {
     path: '/api/logout',
     title: 'خروج از حساب',
-    text: 'از سبد خانه در این دستگاه خارج می‌شوید؟',
+    text: 'از آشپزباشی در این دستگاه خارج می‌شوید؟',
     confirm: 'خارج می‌شوم',
     failed: 'خروج انجام نشد. اتصال اینترنت را بررسی کنید.',
   },
   all: {
     path: '/api/logout-all',
     title: 'خروج از همه‌ی دستگاه‌ها',
-    text: 'از سبد خانه در این دستگاه و همه‌ی دستگاه‌های دیگرتان خارج می‌شوید؟',
+    text: 'از آشپزباشی در این دستگاه و همه‌ی دستگاه‌های دیگرتان خارج می‌شوید؟',
     confirm: 'از همه خارج می‌شوم',
     failed: 'خروج از همه‌ی دستگاه‌ها تأیید نشد. اتصال اینترنت را بررسی کنید.',
   },
@@ -172,7 +172,7 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
           <button
             type="button"
             className="row row-danger"
-            aria-label="خروج از سبد خانه در این دستگاه"
+            aria-label="خروج از آشپزباشی در این دستگاه"
             aria-haspopup="dialog"
             onClick={(event) => ask('device', event.currentTarget)}
           >

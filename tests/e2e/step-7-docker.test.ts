@@ -49,9 +49,9 @@ test('Docker Compose, with a .env that has local values', { skip, timeout: 1_200
   if ((await isPortTaken(80)) || (await isPortTaken(443))) return t.skip('untested: port 80 or 443 is taken on this machine');
   const env = { ...PLAIN_ENV, COMPOSE_PROJECT_NAME: NAME };
   const parent = sharedDir(t, (cwd) =>
-    shell('cd sabad-khaneh && docker compose down -v --rmi local --remove-orphans', { cwd, env }),
+    shell('cd ashpazbashi && docker compose down -v --rmi local --remove-orphans', { cwd, env }),
   );
-  const dir = join(parent, 'sabad-khaneh');
+  const dir = join(parent, 'ashpazbashi');
   await succeed(`git clone --quiet "${ROOT}" "${dir}"`);
   const here = { cwd: dir, env };
   const run = (line: string, file?: string) => succeed(documented(line, file), here);
@@ -162,7 +162,7 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
     return shell(`docker exec ${machine} bash -c ${quoted}`);
   };
   const run = async (script: string) => {
-    const { exitCode, stdout, stderr } = await inside(`set -e; cd /opt/sabad-khaneh 2>/dev/null || cd /; ${script}`);
+    const { exitCode, stdout, stderr } = await inside(`set -e; cd /opt/ashpazbashi 2>/dev/null || cd /; ${script}`);
     assert.equal(exitCode, 0, `${script}\n${stdout.slice(-3000)}\n${stderr.slice(-3000)}`);
     return stdout;
   };
@@ -191,7 +191,7 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
   );
   await run(start);
   let log = '';
-  await until('the setup link is in the log', async () => SETUP_LINK.test((log = await run('sudo journalctl -u sabad-khaneh'))));
+  await until('the setup link is in the log', async () => SETUP_LINK.test((log = await run('sudo journalctl -u ashpazbashi'))));
   assert.match(log.match(SETUP_LINK)![0], /^https:\/\/sabad\.localhost\//);
   await run(
     caddy.replace('sudo nano /etc/caddy/Caddyfile', "sed -i 's/sabad.example.com/sabad.localhost/' /etc/caddy/Caddyfile"),
@@ -199,7 +199,7 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
   const healthy = () =>
     until('the app through Caddy', async () => /^{"ok":true}$/.test((await inside('curl -sk https://sabad.localhost/api/health')).stdout), 30_000);
   await healthy();
-  assert.equal((await run('stat -c %U /proc/$(systemctl show -P MainPID sabad-khaneh)')).trim(), 'sabad');
+  assert.equal((await run('stat -c %U /proc/$(systemctl show -P MainPID ashpazbashi)')).trim(), 'sabad');
 
   const code = log.match(SETUP_LINK)![0].split('/').at(-1)!;
   const post = (path: string, body: object) =>
@@ -216,19 +216,19 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
 
   // The other column of the table in section 7, the restore and the update.
   assert.match(await run(documented('sudo -H -u sabad npm run owner-code')), /کد ورود مدیر: \S+/);
-  const file = (await run(documented('sudo -H -u sabad npm run backup'))).match(/\/var\/lib\/sabad-khaneh\/backups\/(\S+\.db)/)!;
+  const file = (await run(documented('sudo -H -u sabad npm run backup'))).match(/\/var\/lib\/ashpazbashi\/backups\/(\S+\.db)/)!;
   assert.ok((await run(documented('sudo -H -u sabad npm run restore'))).includes(file[0]));
   await post('/api/ops', { opId: crypto.randomUUID(), type: 'add', name: 'نان' });
   assert.equal((await items()).length, 2);
-  await run(documented('sudo systemctl stop sabad-khaneh'));
-  await run(documented(`sudo -H -u sabad npm run restore -- /var/lib/sabad-khaneh/backups/${EXAMPLE}`, file[1]));
-  await run(documented('sudo systemctl start sabad-khaneh'));
+  await run(documented('sudo systemctl stop ashpazbashi'));
+  await run(documented(`sudo -H -u sabad npm run restore -- /var/lib/ashpazbashi/backups/${EXAMPLE}`, file[1]));
+  await run(documented('sudo systemctl start ashpazbashi'));
   await healthy();
   assert.deepEqual(await items(), ['شیر']);
-  for (const line of ['sudo git pull', 'sudo npm ci', 'sudo npm run build', 'sudo systemctl restart sabad-khaneh']) {
+  for (const line of ['sudo git pull', 'sudo npm ci', 'sudo npm run build', 'sudo systemctl restart ashpazbashi']) {
     await run(documented(line));
   }
   await healthy();
   assert.deepEqual(await items(), ['شیر']);
-  assert.match(await run('tar cf - -C /var/lib/sabad-khaneh backups | tar tf -'), /backups\/sabad-/);
+  assert.match(await run('tar cf - -C /var/lib/ashpazbashi backups | tar tf -'), /backups\/sabad-/);
 });

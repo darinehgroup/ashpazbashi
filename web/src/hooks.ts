@@ -98,7 +98,7 @@ export function useMediaQuery(query: string): boolean {
 
 export function useTitle(title?: string) {
   useEffect(() => {
-    document.title = title ? `${title} | سبد خانه` : 'سبد خانه';
+    document.title = title ? `${title} | آشپزباشی` : 'آشپزباشی';
   }, [title]);
 }
 

@@ -35,7 +35,7 @@ test('a number is checked before it is sent, and nothing is cut from it', () => 
 
 test('a code keeps its leading zero and is found in a pasted message', () => {
   assert.equal(pastedCode('04281'), '۰۴۲۸۱');
-  assert.equal(pastedCode('سبد خانه\nکد تأیید: ۰۴۲۸۱'), '۰۴۲۸۱');
+  assert.equal(pastedCode('آشپزباشی\nکد تأیید: ۰۴۲۸۱'), '۰۴۲۸۱');
   assert.equal(pastedCode('0 4 2 8 1'), '۰۴۲۸۱');
   // Nothing is guessed: the field then takes the text as it comes.
   assert.equal(pastedCode('1234'), null);

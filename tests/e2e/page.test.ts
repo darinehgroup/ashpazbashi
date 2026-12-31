@@ -14,7 +14,7 @@ test('the built page opens without CSP errors or foreign requests', async (t) =>
   page.on('request', (request) => requests.push(request.url()));
 
   await page.goto(server.url, { waitUntil: 'networkidle' });
-  assert.equal(await page.title(), 'سبد خانه');
+  assert.equal(await page.title(), 'آشپزباشی');
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
   // Chromium reports the 401 of GET /api/session as an error; that one is expected.
   assert.deepEqual(errors.filter((error) => !error.includes('401')), []);

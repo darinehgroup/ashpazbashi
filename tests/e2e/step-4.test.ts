@@ -13,7 +13,7 @@ import { tempDir } from '../helpers/server.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const CUT = 'اینترنت قطع است. آخرین فهرست را می‌بینید.';
-const NO_SERVER = 'به سبد خانه وصل نمی‌شویم. آخرین فهرست را می‌بینید.';
+const NO_SERVER = 'به آشپزباشی وصل نمی‌شویم. آخرین فهرست را می‌بینید.';
 const NEEDS_NET = 'این کار اینترنت می‌خواهد';
 
 async function freePort(): Promise<number> {
@@ -329,8 +329,8 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
     return { url: response.url, type: response.headers.get('content-type'), body: await response.json() };
   });
   assert.equal(manifest.url, `${program.url}/manifest.webmanifest`);
-  assert.equal(manifest.body.name, 'سبد خانه');
-  assert.equal(manifest.body.short_name, 'سبد خانه');
+  assert.equal(manifest.body.name, 'آشپزباشی');
+  assert.equal(manifest.body.short_name, 'آشپزباشی');
   assert.equal(manifest.body.display, 'standalone');
   assert.deepEqual([manifest.body.lang, manifest.body.dir, manifest.body.start_url, manifest.body.scope], ['fa', 'rtl', '/', '/']);
   for (const icon of [...manifest.body.icons, { src: '/icons/apple-touch-icon.png', sizes: '180x180' }]) {
@@ -355,7 +355,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
 
   // 11: after signing out nothing of the home stays.
   await open(b, 'بیشتر');
-  await b.getByRole('button', { name: 'خروج از سبد خانه در این دستگاه' }).click();
+  await b.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await b.getByRole('dialog').getByRole('button', { name: 'خارج می‌شوم' }).click();
   await b.getByText('از این دستگاه خارج شدید.').waitFor();
   await sleep(500);
@@ -425,7 +425,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
 
   // A question that is open when the network goes keeps open, and cannot be confirmed.
   await open(a, 'بیشتر');
-  await a.getByRole('button', { name: 'خروج از سبد خانه در این دستگاه' }).click();
+  await a.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await context.setOffline(true);
   const dialog = a.getByRole('dialog');
   await dialog.getByText(NEEDS_NET).waitFor();
@@ -441,7 +441,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   });
   await a.goto(`${program.url}/#/more/install`);
   await a.reload();
-  await a.getByText('سبد خانه روی این دستگاه نصب است').waitFor();
+  await a.getByText('آشپزباشی روی این دستگاه نصب است').waitFor();
   await a.getByText('نصب روی گوشی‌های دیگر').waitFor();
   await a.getByText('نصب از روی گوشی انجام می‌شود. این صفحه را در گوشی باز کنید.').waitFor();
 
@@ -470,7 +470,7 @@ test('step 4: the button of the browser installs from the guide', { timeout: 120
   await a.getByLabel('نام شما').fill('مریم');
   await a.getByRole('button', { name: 'ساختن خانه' }).click();
   await open(a, 'بیشتر', 'راهنمای نصب');
-  const button = a.getByRole('button', { name: 'نصب سبد خانه' });
+  const button = a.getByRole('button', { name: 'نصب آشپزباشی' });
   assert.equal(await button.count(), 0, 'no button, not even an inactive one, without an offer');
 
   // A headless browser makes no offer of its own, so one is made like its.
@@ -483,6 +483,6 @@ test('step 4: the button of the browser installs from the guide', { timeout: 120
   });
   await a.getByText('یا خودتان این گام‌ها را بروید:').waitFor();
   await button.click();
-  await a.getByText('سبد خانه نصب شد. از صفحه‌ی اصلی گوشی بازش کنید.').waitFor();
+  await a.getByText('آشپزباشی نصب شد. از صفحه‌ی اصلی گوشی بازش کنید.').waitFor();
   assert.deepEqual(problems, []);
 });

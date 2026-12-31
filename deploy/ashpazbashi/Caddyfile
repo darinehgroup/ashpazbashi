@@ -1,4 +1,4 @@
-# سبد خانه (نصب آزمایشی) — این بلوک در ‎/opt/darineh/caddy/Caddyfile سرور دارینه است.
+# آشپزباشی (نصب آزمایشی) — این بلوک در ‎/opt/darineh/caddy/Caddyfile سرور دارینه است.
 ashpazbashi.darineh.com {
     header X-Robots-Tag "noindex, nofollow"
     # The live stream: every message goes out at once, and nothing compresses it.

@@ -16,7 +16,7 @@ export function Gate({ art, invitation, children }: Props) {
         <header className="masthead">
           <p className="brand">
             <BrandMark />
-            <span>سبد خانه</span>
+            <span>آشپزباشی</span>
           </p>
           {art}
         </header>

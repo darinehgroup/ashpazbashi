@@ -85,7 +85,7 @@ export async function npmStart(t: TestContext, cwd: string, env: Record<string, 
   // The setup link is printed right after that line.
   await sleep(300);
   return {
-    url: output.match(/سبد خانه روی (\S+) آماده است/)![1]!,
+    url: output.match(/آشپزباشی روی (\S+) آماده است/)![1]!,
     setupLink: output.match(SETUP_LINK)?.[0],
     async stop() {
       signal('SIGINT');

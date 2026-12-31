@@ -39,7 +39,7 @@ const memberName = (page: Page) => page.getByLabel('نام شما');
 const create = (page: Page) => page.getByRole('button', { name: 'ساختن خانه' });
 const retry = (page: Page) => page.getByRole('button', { name: 'تلاش دوباره' });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const logoutRow = (page: Page) => page.getByRole('button', { name: 'خروج از سبد خانه در این دستگاه' });
+const logoutRow = (page: Page) => page.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' });
 const confirmLogout = (page: Page) => page.getByRole('button', { name: 'خارج می‌شوم' });
 
 async function fillAndCreate(page: Page, home = 'خانه‌ی ما', member = 'مریم') {
@@ -70,8 +70,8 @@ test('from the setup link to the shell, and out again', async (t) => {
   assert.equal(await page.getByRole('button').count(), 0);
 
   await page.goto(link);
-  await heading(page, 'به سبد خانه خوش آمدید').waitFor();
-  assert.equal(await page.title(), 'راه‌اندازی خانه | سبد خانه');
+  await heading(page, 'به آشپزباشی خوش آمدید').waitFor();
+  assert.equal(await page.title(), 'راه‌اندازی خانه | آشپزباشی');
   assert.equal(await page.locator('html').getAttribute('lang'), 'fa');
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
   await homeName(page).waitFor();
@@ -84,7 +84,7 @@ test('from the setup link to the shell, and out again', async (t) => {
   await page.getByText('خانه ساخته شد. شما مدیر خانه هستید.').waitFor();
   assert.equal(page.url(), `${server.url}/#/`);
   assert.equal(await focused(page), 'خرید');
-  const tabs = page.getByRole('navigation', { name: 'بخش‌های سبد خانه' }).getByRole('link');
+  const tabs = page.getByRole('navigation', { name: 'بخش‌های آشپزباشی' }).getByRole('link');
   assert.deepEqual(await tabs.allTextContents(), ['خرید', 'خانه', 'آشپزی', 'بیشتر']);
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), 'page');
 
@@ -92,7 +92,7 @@ test('from the setup link to the shell, and out again', async (t) => {
   await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
   assert.equal(await tabs.nth(1).getAttribute('aria-current'), 'page');
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), null);
-  assert.equal(await page.title(), 'خانه | سبد خانه');
+  assert.equal(await page.title(), 'خانه | آشپزباشی');
   await tabs.nth(3).click();
   const card = page.getByRole('group', { name: 'اطلاعات خانه و عضویت' });
   assert.match((await card.textContent())!, /خانه‌ی ما.*مریم.*مدیر/);
@@ -117,7 +117,7 @@ test('from the setup link to the shell, and out again', async (t) => {
 
   await tabs.nth(3).click();
   await logoutRow(page).click();
-  await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از سبد خانه در این دستگاه خارج می‌شوید؟').waitFor();
+  await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از آشپزباشی در این دستگاه خارج می‌شوید؟').waitFor();
   await confirmLogout(page).click();
   await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
   await page.getByText('از این دستگاه خارج شدید.').waitFor();
@@ -318,17 +318,17 @@ test('the first screen while and after the server does not answer', async (t) =>
     await route.abort();
   });
   await page.goto(server.url);
-  await heading(page, 'سبد خانه').waitFor();
-  assert.equal(await page.getByRole('status').textContent(), 'در حال آماده‌سازی سبد خانه');
+  await heading(page, 'آشپزباشی').waitFor();
+  assert.equal(await page.getByRole('status').textContent(), 'در حال آماده‌سازی آشپزباشی');
   await page.clock.runFor(3100);
   await page.getByText('در حال آماده‌سازی…').waitFor();
   release();
-  const failed = page.getByRole('alert').getByText('سبد خانه باز نشد. دوباره امتحان کنید.');
+  const failed = page.getByRole('alert').getByText('آشپزباشی باز نشد. دوباره امتحان کنید.');
   await failed.waitFor();
   await retry(page).click();
   await failed.waitFor();
   await page.context().setOffline(true);
-  await page.getByText('برای باز کردن سبد خانه به اینترنت وصل شوید.').waitFor();
+  await page.getByText('برای باز کردن آشپزباشی به اینترنت وصل شوید.').waitFor();
   await page.unroute('**/api/session');
   // Back on a network the app asks again by itself.
   await page.context().setOffline(false);
@@ -432,7 +432,7 @@ test('the whole way with the keyboard only', async (t) => {
   await tabTo('بیشتر');
   await page.keyboard.press('Enter');
   await logoutRow(page).waitFor();
-  await tabTo('خروج از سبد خانه در این دستگاه');
+  await tabTo('خروج از آشپزباشی در این دستگاه');
   await page.keyboard.press('Enter');
   assert.equal(await focused(page), 'می‌مانم');
   // The focus stays inside the dialog.
@@ -444,7 +444,7 @@ test('the whole way with the keyboard only', async (t) => {
   assert.equal(await focused(page), 'خارج می‌شوم');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await focused(page), 'خروج از سبد خانه در این دستگاه');
+  assert.equal(await focused(page), 'خروج از آشپزباشی در این دستگاه');
 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
