@@ -24,7 +24,7 @@ function startWorker({ windows = [], notifyPush = true }: Around = {}) {
   const done: string[] = [];
   const clients = windows.map((url) => ({
     url,
-    postMessage: (message: { type: string }) => void done.push(`message ${message.type} to ${url}`),
+    postMessage: (message: { type: string; hash: string }) => void done.push(`message ${message.type} ${message.hash} to ${url}`),
     focus: async () => void done.push(`focus ${url}`),
   }));
   const subscription = (endpoint: string) => ({
@@ -115,7 +115,13 @@ test('a push that cannot be read still says that the list has changed', async ()
 test('a tap brings the open window to the front and to the shopping tab', async () => {
   const worker = startWorker({ windows: [`${ORIGIN}/#/more`] });
   assert.equal(await worker.click(`${ORIGIN}/`), true, 'the notification closes');
-  assert.deepEqual(worker.done, [`message sabad:open to ${ORIGIN}/#/more`, `focus ${ORIGIN}/#/more`]);
+  assert.deepEqual(worker.done, [`message sabad:open  to ${ORIGIN}/#/more`, `focus ${ORIGIN}/#/more`]);
+});
+
+test('a tap on the reminder of a plan leads to that plan', async () => {
+  const worker = startWorker({ windows: [`${ORIGIN}/#/more`] });
+  await worker.click(`${ORIGIN}/#/cook/plan/7`);
+  assert.equal(worker.done[0], `message sabad:open #/cook/plan/7 to ${ORIGIN}/#/more`);
 });
 
 test('without a window a tap opens one, and only ever on our own origin', async () => {

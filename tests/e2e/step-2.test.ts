@@ -386,9 +386,9 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
         await inside(stock(page, long, label), width, `${label} at ${width}`);
         await nameFits(homeRow(page, long), stock(page, long, label), `home ${width}`);
       }
-      // The three state buttons follow the menu of the row.
+      // The link to what is stored of it and the three state buttons follow the menu of the row.
       await tabTo(page, `گزینه‌های ${name}`);
-      for (let i = 0; i < 3; i++) await press('Tab');
+      for (let i = 0; i < 4; i++) await press('Tab');
       await press('Enter');
       await inGroup('تمام شده', name).waitFor();
       await settled(page);

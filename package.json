@@ -20,7 +20,9 @@
     "test": "npm run typecheck && npm run test:unit && npm run test:integration"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@fastify/static": "11.0.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "fastify": "5.12.10",
     "web-push": "4.0.0",
     "zod": "4.6.7"

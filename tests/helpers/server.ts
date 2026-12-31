@@ -26,6 +26,7 @@ type Options = Partial<Omit<AppOptions, 'config' | 'onSetupLink'>> & {
   /** false is a server without the variables of sms.ir. */
   sms?: boolean;
   smsCap?: number;
+  aiCap?: number;
 };
 
 type RequestOptions = {
@@ -54,7 +55,7 @@ export function tempDir(t: TestContext): string {
 /** Starts the real server on a free port. It stops, and its temporary folder goes, when the test ends. */
 export async function startTestServer(t: TestContext, options: Options = {}) {
   const { publicUrl = null, trustProxy = false, port = 0, dataDir = join(tempDir(t), 'data') } = options;
-  const { sms: hasSms = true, smsCap = 10 } = options;
+  const { sms: hasSms = true, smsCap = 10, aiCap = 50 } = options;
   let setupLink: string | undefined;
   let log = '';
   const push = createFakeSender<PushDelivery, SubscriptionRow>();
@@ -71,6 +72,7 @@ export async function startTestServer(t: TestContext, options: Options = {}) {
       trustProxy,
       vapidSubject: 'mailto:admin@example.com',
       sms: { paramMax: 25, dailyCap: smsCap, account: null },
+      ai: { dailyCap: aiCap, account: null },
       warnings: [],
     },
     onSetupLink: (link) => (setupLink = link),
@@ -146,6 +148,11 @@ export function openSql(t: TestContext, server: TestServer): DatabaseSync {
   t.after(() => sql.close());
   return sql;
 }
+
+/** Takes a database back to before the pantry, the recipes, the plans and the keys; the caller sets the version. */
+export const WITHOUT_KITCHEN = `
+  DROP TABLE lots; DROP TABLE recipes; DROP TABLE plan_tasks; DROP TABLE plan_shopping; DROP TABLE plans;
+  DROP TABLE access_keys; DROP TABLE ai_calls;`;
 
 /** Creates a member directly in the database and returns their cookie. */
 export function addMember(sql: DatabaseSync, name: string): string {

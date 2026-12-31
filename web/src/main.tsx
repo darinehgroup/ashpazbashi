@@ -1,5 +1,6 @@
 import '@fontsource-variable/vazirmatn/index.css';
 import './styles.css';
+import './kitchen.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

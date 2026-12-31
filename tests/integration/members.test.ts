@@ -13,6 +13,7 @@ import {
   setupHome,
   START,
   startTestServer,
+  WITHOUT_KITCHEN,
 } from '../helpers/server.ts';
 
 const SECOND = 1000;
@@ -470,6 +471,26 @@ test('every route is open to exactly the right people', async (t) => {
     'POST /api/push/subscriptions': [{}, 401, 400, 400],
     'DELETE /api/push/subscriptions': [{}, 401, 400, 400],
     'POST /api/notify/test': [{}, 401, 400, 400],
+    'POST /api/pantry': [{}, 401, 400, 400],
+    'PATCH /api/lots/:id': [{}, 401, 404, 404],
+    'DELETE /api/lots/:id': [{ finished: true }, 401, 404, 404],
+    'GET /api/recipes': [undefined, 401, 200, 200],
+    'GET /api/recipes/:id': [undefined, 401, 404, 404],
+    'POST /api/recipes': [{}, 401, 400, 400],
+    'DELETE /api/recipes/:id': [{}, 401, 404, 404],
+    'GET /api/plans': [undefined, 401, 200, 200],
+    'GET /api/plans/:id': [undefined, 401, 404, 404],
+    'POST /api/plans/preview': [{}, 401, 400, 400],
+    'POST /api/plans': [{}, 401, 400, 400],
+    'POST /api/plans/:id/tasks': [{ key: 'x', done: true }, 401, 404, 404],
+    'POST /api/plans/:id/end': [{ status: 'cooked' }, 401, 404, 404],
+    'GET /api/ai': [undefined, 401, 200, 200],
+    'POST /api/pantry/scan': [{}, 401, 400, 400],
+    'POST /api/plans/ask': [{}, 401, 400, 400],
+    'POST /api/recipes/write': [{}, 401, 400, 400],
+    'GET /api/me/keys': [undefined, 401, 200, 200],
+    'POST /api/me/keys': [{}, 401, 400, 400],
+    'DELETE /api/me/keys/:id': [{}, 401, 404, 404],
     'GET /api/invites': [undefined, 401, 403, 200],
     'POST /api/invites': [{ x: 1 }, 401, 403, 400],
     'DELETE /api/invites/:id': [{}, 401, 403, 404],
@@ -502,7 +523,7 @@ test('an older database gets the new name keys', async (t) => {
   await first.close();
   const sql = openSql(t, first);
   // As step 2 left it: the key was the name itself.
-  sql.exec('DROP TABLE push_subscriptions; DROP TABLE deliveries');
+  sql.exec(`${WITHOUT_KITCHEN} DROP TABLE push_subscriptions; DROP TABLE deliveries`);
   sql.exec(`DROP INDEX members_active_name; UPDATE members SET name = 'عل\u064a رضا', name_key = 'عل\u064a رضا'; PRAGMA user_version = 2`);
   const second = await startTestServer(t, { dataDir: first.dataDir });
   assert.equal(sql.prepare('SELECT name_key FROM members').get()!.name_key, 'علیرضا');

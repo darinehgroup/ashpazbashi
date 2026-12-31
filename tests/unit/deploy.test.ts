@@ -104,10 +104,10 @@ test('README.md names only scripts, files and variables that exist', () => {
   for (const script of ['build', 'owner-code', 'backup', 'restore', 'test:e2e']) assert.ok(used.includes(script), script);
   for (const script of used) assert.ok(scripts[script], script);
   for (const [file] of readme.matchAll(/\b(?:deploy|server|core|web|tests)\/[\w./-]+\w/g)) assert.ok(exists(file), file);
-  for (const [name] of readme.matchAll(/\b(?:SMS|SMSIR|VAPID)_[A-Z_]+\b|\b(?:PUBLIC_URL|DATA_DIR|TRUST_PROXY)\b/g)) {
+  for (const [name] of readme.matchAll(/\b(?:SMS|SMSIR|VAPID|ANTHROPIC|AI)_[A-Z_]+\b|\b(?:PUBLIC_URL|DATA_DIR|TRUST_PROXY)\b/g)) {
     assert.ok(envExample.includes(`${name}=`), name);
   }
-  assert.equal(readme.match(/^## /gm)?.length, 12);
+  assert.equal(readme.match(/^## /gm)?.length, 14);
 });
 
 test('the commands of README.md that copy the backups leave a file that only its owner can read', (t) => {

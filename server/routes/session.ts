@@ -36,6 +36,7 @@ export function sessionRoutes(api: FastifyInstance, ctx: AppContext) {
       db.revokeDeviceCodes(member.id, clock.now());
       // A lost device must not go on showing the news of the home.
       db.deleteSubscriptionsOf(member.id);
+      db.deleteAccessKeysOf(member.id);
     });
     streams.closeMember(member.id);
     clearSessionCookie(ctx, reply);

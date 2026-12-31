@@ -123,8 +123,8 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
     await memberName(page).fill('مریم');
     await createHome(page).click();
     await page.getByText(EMPTY_LIST).waitFor();
-    assert.deepEqual(await tabs(page).allTextContents(), ['خرید', 'خانه', 'بیشتر']);
-    await tabs(page).nth(2).click();
+    assert.deepEqual(await tabs(page).allTextContents(), ['خرید', 'خانه', 'آشپزی', 'بیشتر']);
+    await tabs(page).nth(3).click();
     for (const text of ['خانه‌ی ما', 'مریم', 'مدیر']) {
       await page.getByRole('main').getByText(text, { exact: true }).waitFor();
     }
@@ -133,7 +133,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
   await t.test('3. a reload keeps the member signed in', async () => {
     await page.reload();
     await page.getByRole('main').getByText('مریم', { exact: true }).waitFor();
-    assert.equal(await tabs(page).count(), 3);
+    assert.equal(await tabs(page).count(), 4);
   });
 
   await t.test('4. the used link and a made-up one give no form in a fresh browser', async (t) => {
@@ -244,7 +244,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       await checkLayout(user, 'logout dialog');
       await press('Escape');
       await dialog.waitFor({ state: 'detached' });
-      assert.equal(await tabs(user).count(), 3, 'Escape does not log out');
+      assert.equal(await tabs(user).count(), 4, 'Escape does not log out');
       await press('Enter'); // the focus is back on the logout row
       await dialog.waitFor();
       await tabTo(user, 'خارج می‌شوم');

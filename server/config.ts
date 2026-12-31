@@ -18,12 +18,21 @@ export type Config = {
     /** Null when SMS is not set up. */
     account: SmsAccount | null;
   };
+  ai: {
+    /** How many requests the home can make to the AI in a day. */
+    dailyCap: number;
+    /** Null when the AI is not set up. */
+    account: AiAccount | null;
+  };
   /** What the owner should know when the server starts; it runs all the same. */
   warnings: string[];
 };
 
 /** The account of the owner at sms.ir, and their two templates there. */
 export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
+
+/** The account of the owner at Anthropic. */
+export type AiAccount = { apiKey: string; model: string };
 
 export class ConfigError extends Error {}
 
@@ -36,6 +45,9 @@ const VAPID_SUBJECT_MESSAGE =
 const SMSIR_API_KEY_MESSAGE = 'SMSIR_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از پنل sms.ir کپی کنید.';
 const SMSIR_BASE_URL_MESSAGE =
   'SMSIR_BASE_URL باید با https:// شروع شود و مسیر نداشته باشد؛ http:// فقط برای همین دستگاه پذیرفته است.';
+
+const ANTHROPIC_API_KEY_MESSAGE = 'ANTHROPIC_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از کنسول Anthropic کپی کنید.';
+const AI_MODEL_MESSAGE = 'AI_MODEL باید شناسه‌ی یک مدل Claude باشد؛ مثل claude-haiku-5-5';
 
 const NO_HTTPS_WARNING =
   'PUBLIC_URL با http:// شروع می‌شود؛ نوتیفیکیشن و نصب روی گوشی بدون HTTPS کار نمی‌کنند.';
@@ -79,6 +91,9 @@ const envSchema = z.object({
   // The text of a test always fits.
   SMS_PARAM_MAX: integer('SMS_PARAM_MAX', 15, 100).default(25),
   SMS_DAILY_CAP: integer('SMS_DAILY_CAP', 1, 1000).default(10),
+  ANTHROPIC_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, ANTHROPIC_API_KEY_MESSAGE).optional(),
+  AI_MODEL: z.string().trim().regex(/^claude-[a-z0-9-]+$/, AI_MODEL_MESSAGE).default('claude-haiku-5-5'),
+  AI_DAILY_CAP: integer('AI_DAILY_CAP', 1, 10_000).default(50),
 });
 
 function isOrigin(text: string): boolean {
@@ -106,6 +121,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new ConfigError(`پیکربندی نادرست است:\n${[...problems].join('\n')}`);
   }
   const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, SMS_PARAM_MAX, SMS_DAILY_CAP } = result.data;
+  const { ANTHROPIC_API_KEY: apiKey, AI_MODEL: model, AI_DAILY_CAP } = result.data;
   const { account, warnings } = readSmsAccount(result.data);
   if (PUBLIC_URL && !isPrivateTransport(PUBLIC_URL)) warnings.push(NO_HTTPS_WARNING);
   return {
@@ -116,6 +132,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     trustProxy: TRUST_PROXY === '1',
     vapidSubject: VAPID_SUBJECT ?? (PUBLIC_URL?.startsWith('https:') ? PUBLIC_URL : 'mailto:admin@example.com'),
     sms: { paramMax: SMS_PARAM_MAX, dailyCap: SMS_DAILY_CAP, account },
+    ai: { dailyCap: AI_DAILY_CAP, account: apiKey ? { apiKey, model } : null },
     warnings,
   };
 }

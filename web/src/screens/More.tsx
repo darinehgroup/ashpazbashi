@@ -9,6 +9,7 @@ import {
   HistoryIcon,
   HouseIcon,
   InstallIcon,
+  KeyIcon,
   LogoutAllIcon,
   LogoutIcon,
   PeopleIcon,
@@ -21,9 +22,10 @@ import {
   DEVICE_PATH,
   HISTORY_PATH,
   INSTALL_PATH,
+  KEYS_PATH,
   MEMBERS_PATH,
   NOTIFICATIONS_PATH,
-  type Subpage,
+  type Route,
 } from '../route.ts';
 import type { Farewell } from './SignedOut.tsx';
 
@@ -33,6 +35,7 @@ const PAGES = [
   { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, label: 'اعضا و دعوت' },
   { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, label: 'وصل کردن دستگاه دیگر' },
   { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, label: 'تاریخچه' },
+  { page: 'keys', href: KEYS_PATH, icon: <KeyIcon />, label: 'دسترسی از بیرون (MCP)' },
   { page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, label: 'راهنمای نصب' },
 ] as const;
 
@@ -57,8 +60,8 @@ const EXITS = {
 
 type Props = {
   info: SessionInfo;
-  /** The page the member has just come back from; the focus goes to its row. */
-  from: Subpage | null;
+  /** The page that was open before; coming back from one of these, the focus goes to its row. */
+  from: Route['name'];
   /** How many changes have no answer from the server yet. */
   unsent: number;
   /** The second line of the row of the news. */
@@ -78,7 +81,7 @@ export function More({ info, from, unsent, news, onLeaving, onLoggedOut }: Props
   const rows = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (from) rows.current?.querySelector<HTMLElement>(`[data-row="${from}"]`)?.focus();
+    rows.current?.querySelector<HTMLElement>(`[data-row="${from}"]`)?.focus();
   }, []);
 
   function ask(scope: Scope, button: HTMLElement) {

@@ -13,6 +13,7 @@ import {
   setupHome,
   START,
   startTestServer,
+  WITHOUT_KITCHEN,
 } from '../helpers/server.ts';
 
 const SECOND = 1000;
@@ -499,6 +500,7 @@ test('a database of the step before keeps its members and gets the new tables', 
   const cookie = await setupHome(first);
   await first.close();
   openSql(t, first).exec(`
+    ${WITHOUT_KITCHEN}
     DROP TABLE push_subscriptions; DROP TABLE deliveries; DELETE FROM settings WHERE key = 'vapid_keys';
     PRAGMA user_version = 3`);
   const second = await startTestServer(t, { dataDir: first.dataDir });

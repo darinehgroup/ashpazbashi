@@ -12,11 +12,12 @@ test('loadConfig has defaults, also for empty values', () => {
     trustProxy: false,
     vapidSubject: 'mailto:admin@example.com',
     sms: { paramMax: 25, dailyCap: 10, account: null },
+    ai: { dailyCap: 50, account: null },
     warnings: [],
   };
   assert.deepEqual(loadConfig({}), expected);
   assert.deepEqual(loadConfig({ PORT: '', HOST: ' ', DATA_DIR: '', PUBLIC_URL: '', TRUST_PROXY: '' }), expected);
-  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP'];
+  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP', 'ANTHROPIC_API_KEY', 'AI_MODEL', 'AI_DAILY_CAP'];
   for (const empty of ['', '  ']) {
     assert.deepEqual(loadConfig(Object.fromEntries(optional.map((name) => [name, empty]))), expected);
   }
@@ -34,6 +35,7 @@ test('loadConfig reads every variable', () => {
     trustProxy: true,
     vapidSubject: 'mailto:me@example.com',
     sms: { paramMax: 25, dailyCap: 10, account: null },
+    ai: { dailyCap: 50, account: null },
     warnings: [],
   });
   assert.equal(baseUrl(config), 'https://sabad.example.com');
@@ -61,6 +63,14 @@ test('with only some of them SMS stays off, and a warning names the missing ones
   }
 });
 
+test('the AI is set up by its key alone', () => {
+  const { ai, warnings } = loadConfig({ ANTHROPIC_API_KEY: ' sk-ant-1 ' });
+  assert.deepEqual(ai, { dailyCap: 50, account: { apiKey: 'sk-ant-1', model: 'claude-haiku-5-5' } });
+  assert.deepEqual(warnings, []);
+  const other = loadConfig({ ANTHROPIC_API_KEY: 'k', AI_MODEL: 'claude-opus-5-6', AI_DAILY_CAP: '3' });
+  assert.deepEqual(other.ai, { dailyCap: 3, account: { apiKey: 'k', model: 'claude-opus-5-6' } });
+});
+
 test('a public address without HTTPS gives a warning, except on this device', () => {
   for (const url of ['http://sabad.example.com', 'http://192.168.1.10:3000', 'http://localhost.example.com']) {
     const { warnings } = loadConfig({ PUBLIC_URL: url });
@@ -82,6 +92,9 @@ const wrong: [string, string[]][] = [
   ['SMSIR_BASE_URL', ['api.sms.ir', 'http://api.sms.ir', 'https://api.sms.ir/v1', 'http://localhost.evil.example']],
   ['SMS_PARAM_MAX', ['14', '101', 'x']],
   ['SMS_DAILY_CAP', ['0', '1001', '-5']],
+  ['ANTHROPIC_API_KEY', ['a b', 'کلید']],
+  ['AI_MODEL', ['gpt-4', 'claude haiku', 'Claude']],
+  ['AI_DAILY_CAP', ['0', '10001', 'x']],
   ['PUBLIC_URL', ['sabad.example.com', 'ftp://a.com', 'https://a.com/path', 'https://a.com/?q=1', 'https://a.com/#x', 'https://u:p@a.com', 'https://']],
 ];
 

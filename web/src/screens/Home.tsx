@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Item, State } from '../../../core/api.ts';
+import { type Place, PLACE_LABELS, PLACES } from '../../../core/foods.ts';
 import { displayName, isValidItemName, nameKey } from '../../../core/normalize.ts';
 import type { Stock } from '../../../core/stock.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
 import { type Actions, NEEDS_NET, type Next } from '../actions.tsx';
 import type { Failure } from '../api.ts';
-import { BasketIcon, SearchIcon } from '../components/icons.tsx';
+import { PlaceIcon } from '../components/fields.tsx';
+import { BasketIcon, CameraIcon, CheckIcon, SearchIcon, WarningIcon } from '../components/icons.tsx';
 import { EmptyShelf } from '../components/illustrations.tsx';
 import { Jump, LoadFailed, Placeholder, RowMenu, useFlash } from '../components/rows.tsx';
 import { StatusBadge, StockIcon } from '../components/StatusBadge.tsx';
-import { count } from '../format.ts';
+import { count, expiryLabel, fa } from '../format.ts';
 import { useCut } from '../hooks.ts';
 import { homeGroups } from '../lists.ts';
+import { expiring, lotLabel, urgency } from '../lots.ts';
+import { itemPath, PUT_AWAY_PATH } from '../route.ts';
 import { STOCK_LABELS } from '../sentences.ts';
 
 const BUTTONS: { stock: Stock; label: string }[] = [
@@ -27,18 +31,31 @@ type Props = {
   loadError: Failure | null;
   actions: Actions;
   onRetry(): void;
+  today: string;
+  /** The item whose page was just left; the focus goes back to it. */
+  from: number | null;
 };
 
-export function Home({ state, marked, loadError, actions, onRetry }: Props) {
+export function Home({ state, marked, loadError, actions, onRetry, today, from }: Props) {
   const off = useCut() !== null;
   const [query, setQuery] = useState('');
+  const [place, setPlace] = useState<Place | null>(null);
   const [found, setFound] = useState('');
   const search = useRef<HTMLInputElement>(null);
   const empty = state !== null && !state.items.some((item) => item.tracked);
-  const groups = homeGroups(state?.items ?? [], query);
+  const items = state?.items ?? [];
+  const places = PLACES.filter((each) => items.some(({ lots }) => lots?.some((lot) => lot.place === each)));
+  // The last thing of a place may be gone meanwhile.
+  const inPlace = place && places.includes(place) ? place : null;
+  const groups = homeGroups(inPlace ? items.filter(({ lots }) => lots?.some((lot) => lot.place === inPlace)) : items, query);
   const shown = groups.flatMap((group) => group.items);
   const searching = nameKey(query) !== '';
   const wanted = displayName(query);
+  const first = searching || inPlace ? [] : expiring(items, today);
+
+  useEffect(() => {
+    if (from !== null) document.querySelector<HTMLElement>(`[data-item="${from}"]`)?.focus();
+  }, []);
 
   // Spoken after a pause, not at every letter.
   useEffect(() => {
@@ -97,6 +114,24 @@ export function Home({ state, marked, loadError, actions, onRetry }: Props) {
           <Jump actions={actions} place="search" />
         </div>
       )}
+      {state && (
+        <div className="part home-tools">
+          <a className="button button-secondary" href={PUT_AWAY_PATH}>
+            <CameraIcon />
+            <span>افزودن به انبار</span>
+          </a>
+          {places.length > 1 && (
+            <div className="chips" role="group" aria-label="جای نگهداری">
+              {places.map((each) => (
+                <button key={each} type="button" className="chip" aria-pressed={inPlace === each} onClick={() => setPlace(inPlace === each ? null : each)}>
+                  {inPlace === each ? <CheckIcon /> : <PlaceIcon place={each} />}
+                  {PLACE_LABELS[each]}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <p className="visually-hidden" role="status">
         {found}
       </p>
@@ -108,9 +143,32 @@ export function Home({ state, marked, loadError, actions, onRetry }: Props) {
         <div className="empty-list">
           <EmptyShelf />
           <p className="empty-title">هنوز قلمی در خانه ثبت نشده است.</p>
-          <p>هر چه به فهرست خرید اضافه کنید اینجا هم می‌آید.</p>
+          <p>هر چه به فهرست خرید اضافه کنید اینجا هم می‌آید. چیزهایی را که از قبل دارید با «افزودن به انبار» ثبت کنید.</p>
           <p className="hint">مگر اینکه پیگیری در خانه را خاموش کنید.</p>
         </div>
+      )}
+
+      {first.length > 0 && (
+        <section aria-labelledby="group-first" className="use-first">
+          <h2 className="group-heading status-low" id="group-first">
+            <WarningIcon />
+            <span>زودتر مصرف کنید</span>
+            <span className="visually-hidden">، </span>
+            <span className="section-note">{count(first.length)}</span>
+          </h2>
+          <ul>
+            {first.map(({ item, day }) => (
+              <li key={item.id}>
+                <a href={itemPath(item.id)}>
+                  <strong>
+                    <bdi dir="auto">{item.name}</bdi>
+                  </strong>
+                  <span>{expiryLabel(day, today)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {!empty && searching && shown.length === 0 && state && (
@@ -146,6 +204,7 @@ export function Home({ state, marked, loadError, actions, onRetry }: Props) {
                 marked={marked.has(nameKey(item.name))}
                 off={off}
                 actions={actions}
+                today={today}
                 next={() => nextAfter(item)}
               />
             ))}
@@ -156,9 +215,14 @@ export function Home({ state, marked, loadError, actions, onRetry }: Props) {
   );
 }
 
-type RowProps = { item: Item; marked: boolean; off: boolean; actions: Actions; next(): Next };
+type RowProps = { item: Item; marked: boolean; off: boolean; actions: Actions; today: string; next(): Next };
 
-function HomeRow({ item, marked, off, actions, next }: RowProps) {
+/** More of them only make the row long; the page of the item has all. */
+const LOTS_SHOWN = 2;
+
+function HomeRow({ item, marked, off, actions, today, next }: RowProps) {
+  const { lots = [] } = item;
+  const state = urgency(lots, today);
   const key = nameKey(item.name);
   const ref = useFlash<HTMLLIElement>(actions, key);
   return (
@@ -184,6 +248,20 @@ function HomeRow({ item, marked, off, actions, next }: RowProps) {
             <BasketIcon />
             <span>در فهرست خرید</span>
           </p>
+        )}
+        {/* An item that is still on its way to the server has no page yet. */}
+        {item.id > 0 && item.stock !== 'out' && (
+          <a className="lots" href={itemPath(item.id)} data-item={item.id} data-state={state ?? undefined}>
+            {lots.length === 0 && 'ثبت جا و مقدار'}
+            {lots.slice(0, LOTS_SHOWN).map((lot) => (
+              <span key={lot.id} className="lot">
+                <PlaceIcon place={lot.place} />
+                {lotLabel(lot, today)}
+              </span>
+            ))}
+            {lots.length > LOTS_SHOWN && <span>و {fa(lots.length - LOTS_SHOWN)} جای دیگر</span>}
+            <span className="visually-hidden">، موجودی {item.name}</span>
+          </a>
         )}
       </div>
       <div className="stock-buttons">
