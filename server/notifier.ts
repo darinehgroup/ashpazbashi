@@ -1,9 +1,9 @@
 import type { FastifyBaseLogger } from 'fastify';
-import type { Channel, TestResult } from '../core/api.ts';
+import type { Channel, PushMessage, TestResult } from '../core/api.ts';
 import { type Digest, digestOf, isEmpty } from '../core/digest.ts';
 import { maskPhone } from '../core/phone.ts';
-import { newsMessage, TEST_MESSAGE } from '../core/pushText.ts';
-import { isQuiet, localDay } from '../core/quiet.ts';
+import { newsMessage, shoppingReminder, stepReminder, TEST_MESSAGE } from '../core/pushText.ts';
+import { isQuiet, localDay, localTime } from '../core/quiet.ts';
 import { newsSms, TEST_SMS } from '../core/smsText.ts';
 import type { Config } from './config.ts';
 import type { Db, Delivery, Message, PushDelivery, Recipient, SmsDelivery } from './db.ts';
@@ -25,7 +25,13 @@ export const DEFAULT_TIMING: Timing = {
   retryDelaysMs: [30_000, 120_000],
 };
 
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+/** How long before a step or the last moment to shop the reminder comes. */
+const STEP_AHEAD_MS = 10 * MINUTE;
+const SHOPPING_AHEAD_MS = 120 * MINUTE;
+/** After that long, for example while the server was off, a reminder is no use any more. */
+const TOO_LATE_MS = 60 * MINUTE;
 
 const TEST_MESSAGES: Record<Channel, Message> = {
   push: { channel: 'push', payload: TEST_MESSAGE },
@@ -79,7 +85,7 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
       if (news) {
         const span = { from: first.id, to: events.at(-1)!.id };
         const capped = channel === 'sms' && countSmsToday(recipient.id, now) >= sms.dailyCap;
-        db.createDelivery({ memberId: recipient.id, ...news, events: span, capped }, now);
+        db.createDelivery({ memberId: recipient.id, kind: 'news', ...news, events: span, capped }, now);
       }
     }
     db.setCursor(recipient.id, channel, lastEventId);
@@ -90,6 +96,41 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
     if (!home) return;
     for (const channel of channels) {
       for (const recipient of db.getRecipients(channel)) collect(channel, recipient, home.timezone, now);
+    }
+  }
+
+  /**
+   * Reminds of the steps and the shopping of the plans whose time has come. Only on the phone: an SMS costs
+   * money, and its template has no room for this. Runs inside a transaction.
+   */
+  function remind(now: number) {
+    const home = db.getHome();
+    if (!home) return;
+    const { timezone } = home;
+    const recipients = db.getRecipients('push');
+    const awake = recipients.filter((r) => !r.quietEnabled || !isQuiet(now, timezone, r.quietStart, r.quietEnd));
+    const send = (memberId: number, payload: PushMessage) =>
+      void db.createDelivery({ memberId, kind: 'reminder', channel: 'push', payload }, now);
+
+    for (const [planId, steps] of Map.groupBy(db.getDueTasks(now + STEP_AHEAD_MS), (step) => step.planId)) {
+      for (const { key } of steps) db.setReminded('plan_tasks', planId, key, now);
+      const due = steps.filter(({ startsAt }) => startsAt > now - TOO_LATE_MS);
+      if (!due.length) continue;
+      const payload = stepReminder(planId, due.map((step) => ({ ...step, time: localTime(step.startsAt, timezone) })));
+      // The one who made the plan cooks; the hours of the plan are theirs, so it does not wait for the morning.
+      const cook = recipients.filter(({ id }) => id === steps[0]!.madeBy);
+      for (const { id } of cook.length ? cook : awake) send(id, payload);
+    }
+
+    for (const [planId, things] of Map.groupBy(db.getDueShopping(now + SHOPPING_AHEAD_MS), (thing) => thing.planId)) {
+      const due = things.filter(({ buyBy }) => buyBy > now - TOO_LATE_MS);
+      // Everyone may be asleep still; the next tick looks again.
+      if (due.length && !awake.length) continue;
+      for (const { key } of things) db.setReminded('plan_shopping', planId, key, now);
+      if (!due.length) continue;
+      const names = due.map(({ itemName }) => itemName);
+      const payload = shoppingReminder(planId, due[0]!.title, names, localTime(due[0]!.buyBy, timezone));
+      for (const { id } of awake) send(id, payload);
     }
   }
 
@@ -139,21 +180,24 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
     const problem = results.find((result) => !result.ok && !result.gone);
     const reason = problem && !problem.ok ? problem.error : 'gone';
     // The member is waiting for the result of a test, so it gets only one attempt.
-    const delay = kind === 'news' ? timing.retryDelaysMs[delivery.attempts] : undefined;
+    const delay = kind !== 'test' ? timing.retryDelaysMs[delivery.attempts] : undefined;
     db.deliveryFailed(id, reason, delay === undefined ? null : now + delay, now);
     return { ok: false, reason };
   }
 
   return {
-    /** Makes the news whose time has come and sends all that is due; resolves when these attempts are over. */
+    /** Makes the news and the reminders whose time has come and sends all that is due; resolves when these attempts are over. */
     async tick(now: number): Promise<void> {
-      db.tx(() => collectAll(now));
+      db.tx(() => {
+        collectAll(now);
+        remind(now);
+      });
       const due = db.getDueDeliveries(now).filter(({ id, channel }) => channels.includes(channel) && !sending.has(id));
       await Promise.all(due.map((delivery) => deliver(delivery, now)));
     },
     /** Sends a test to this member at once, whatever the window and the quiet hours say. The caller checks the cap. */
     sendTest(memberId: number, channel: Channel, now: number): Promise<TestResult> {
-      return deliver(db.createDelivery({ memberId, ...TEST_MESSAGES[channel] }, now), now);
+      return deliver(db.createDelivery({ memberId, kind: 'test', ...TEST_MESSAGES[channel] }, now), now);
     },
     countSmsToday,
     /** Resolves when nothing is being sent; a result that is not written down would be sent again. */

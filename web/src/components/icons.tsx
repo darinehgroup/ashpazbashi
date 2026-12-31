@@ -306,3 +306,68 @@ export function AddToScreenIcon() {
     </Icon>
   );
 }
+
+export function PotIcon() {
+  return (
+    <Icon>
+      <path d="M5 10h14v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5Z" />
+      <path d="M2.5 12.5H5M19 12.5h2.5M9 6.5c-1-1 1-2 0-3M14 6.5c-1-1 1-2 0-3" />
+    </Icon>
+  );
+}
+
+export function CameraIcon() {
+  return (
+    <Icon>
+      <path d="M4.5 7.5h3L9 5h6l1.5 2.5h3A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5Z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </Icon>
+  );
+}
+
+export function KeyIcon() {
+  return (
+    <Icon>
+      <circle cx="8" cy="16" r="4.5" />
+      <path d="m11.3 12.7 8.2-8.2M15.5 8.5l3 3M18 6l2 2" />
+    </Icon>
+  );
+}
+
+/** For what the AI does. */
+export function SparkIcon() {
+  return (
+    <Icon>
+      <path d="M11 4c.8 4.5 2.5 6.2 7 7-4.5.8-6.2 2.5-7 7-.8-4.5-2.5-6.2-7-7 4.5-.8 6.2-2.5 7-7Z" />
+      <path d="M18.5 16.5v4M16.5 18.5h4" />
+    </Icon>
+  );
+}
+
+export function FridgeIcon() {
+  return (
+    <Icon>
+      <rect x="6" y="3" width="12" height="17.5" rx="1.5" />
+      <path d="M6 9.5h12M9 5.5v1.5M9 12v3" />
+    </Icon>
+  );
+}
+
+export function FreezerIcon() {
+  return (
+    <Icon>
+      <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9" />
+      <path d="m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2" />
+    </Icon>
+  );
+}
+
+/** A closed box, for the cabinet, the storeroom and the counter. */
+export function ShelfIcon() {
+  return (
+    <Icon>
+      <rect x="4" y="4" width="16" height="16" rx="1.5" />
+      <path d="M12 4v16M9.5 11v2M14.5 11v2" />
+    </Icon>
+  );
+}

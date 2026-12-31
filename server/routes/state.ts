@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { History, State } from '../../core/api.ts';
 import type { AppContext } from '../app.ts';
 import { digits, parseBody } from '../errors.ts';
-import { UNDO_BUY_MS } from './ops.ts';
+import { UNDO_BUY_MS } from '../items.ts';
 
 const RECENT_PURCHASES = 30;
 

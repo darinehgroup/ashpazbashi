@@ -1,5 +1,10 @@
 // Shapes of the JSON the server and the interface exchange.
 
+import type { Unit } from './amounts.ts';
+import type { Place } from './foods.ts';
+import type { Lot } from './pantry.ts';
+import type { NeedReason, NeedStatus, PlanNeed, PlanTask } from './plan.ts';
+import type { Need, Recipe, Step } from './recipes.ts';
 import type { ActionStatus, ItemChange, ItemEventType, ItemState, Stock } from './stock.ts';
 
 export type Role = 'admin' | 'member';
@@ -37,6 +42,8 @@ export type Item = ItemState & {
   /** Purchases that were not undone; so is lastBoughtAt. */
   buyCount: number;
   lastBoughtAt: number | null;
+  /** What of it is at home and where; missing when nobody has recorded that. */
+  lots?: Lot[];
 };
 
 export type Purchase = {
@@ -190,5 +197,181 @@ export type PhoneCode = {
 /** POST /api/notify/test with {channel: 'push'} or {channel: 'sms'} */
 export type TestResult = { ok: true } | { ok: false; reason: FailureReason };
 
-/** The JSON that the push event of the service worker gets. */
+/** The JSON that the push event of the service worker gets. url is an address inside the program. */
 export type PushMessage = { title: string; body: string; tag: string; url: string };
+
+// ---------- The pantry ----------
+
+/** One thing to put away. Without a place or a date the server takes the usual ones of that food. */
+export type PantryEntry = {
+  name: string;
+  place?: Place | undefined;
+  amount?: number | null | undefined;
+  unit?: Unit | null | undefined;
+  /** The last good day as YYYY-MM-DD; null for "it does not matter". */
+  expiresOn?: string | null | undefined;
+};
+
+/** POST /api/pantry. requestId is a new UUID, and the same one when it is sent again. */
+export type PantryRequest = { requestId: string; entries: PantryEntry[] };
+export type PantryResult = {
+  items: Item[];
+  /** Names that were on the shopping list and now count as bought. */
+  bought: string[];
+};
+
+/** PATCH /api/lots/:id. Both of amount and unit, or none. Answers with the Item. */
+export type LotChange = Partial<Pick<PantryEntry, 'place' | 'amount' | 'unit' | 'expiresOn'>>;
+
+/** DELETE /api/lots/:id with {finished}: true when it was used up, false when it was only a mistake. */
+export type LotEnd = { finished: boolean };
+
+/** GET /api/ai */
+export type AiStatus = {
+  /** Whether this installation is connected to an AI at all. */
+  configured: boolean;
+  /** Whose server gets the photos and the sentences, such as api.example.com. */
+  host: string | null;
+  /** How many more requests the home can make today. */
+  left: number;
+};
+
+/** POST /api/pantry/scan: photos of a shopping bag, a shelf or a receipt, as base64 without a prefix. */
+export type ScanRequest = { images: { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }[] };
+
+/** Only a proposal: nothing is stored before the member has looked at it. */
+export type ScanResult = {
+  entries: (Required<PantryEntry> & {
+    /** The AI could not read it well. */
+    unsure: boolean;
+    /** The date is a guess from the kind of food. */
+    guessed: boolean;
+    /** It is on the shopping list, so putting it away counts as buying it. */
+    listed: boolean;
+  })[];
+};
+
+// ---------- Recipes ----------
+
+/** GET /api/recipes: enough to search and choose. */
+export type RecipeCard = Omit<Recipe, 'needs' | 'steps'> & {
+  /** How long the cook is busy, and how long it takes from the first step to the table. */
+  handsMinutes: number;
+  totalMinutes: number;
+  /** Things to buy first, and things only a look can tell. */
+  missing: number;
+  /** Things at home that will not keep much longer and that this uses. */
+  rescues: string[];
+  /** The names of what goes in, for the search. */
+  foods: string[];
+  /** Written by the home itself. */
+  own: boolean;
+};
+export type Recipes = { recipes: RecipeCard[] };
+
+/** GET /api/recipes/:id */
+export type RecipePage = {
+  recipe: Recipe;
+  own: boolean;
+  handsMinutes: number;
+  totalMinutes: number;
+  /** In the order of recipe.needs. */
+  stock: { status: NeedStatus; reason: NeedReason | null; listed: boolean }[];
+  /** The recipes that go well with it. */
+  with: { id: string; name: string }[];
+};
+
+/** POST /api/recipes: a recipe of the home. Answers with {id}. */
+export type RecipeInput = Omit<Recipe, 'id' | 'with' | 'needs' | 'steps' | 'about'> & {
+  about?: string | undefined;
+  needs: Need[];
+  steps: (Omit<Step, 'part' | 'oven'> & { part?: string | undefined; oven?: boolean | undefined })[];
+};
+
+/** POST /api/recipes/write: the AI writes one down from a wish or a pasted text. Nothing is stored. */
+export type RecipeWish = { text: string };
+export type RecipeDraft = { recipe: RecipeInput };
+
+// ---------- Meals ----------
+
+export type DishChoice = { recipeId: string; servings: number };
+
+/** POST /api/plans/preview: day as YYYY-MM-DD and time as HH:MM, both local to the home. */
+export type PlanRequest = {
+  dishes: DishChoice[];
+  day: string;
+  time: string;
+  /** The plan that this one takes the place of. */
+  replaces?: number | undefined;
+};
+
+export type PlannedDish = { recipeId: string; name: string; servings: number };
+
+export type PlanPreview = {
+  dishes: PlannedDish[];
+  serveAt: number;
+  needs: PlanNeed[];
+  tasks: PlanTask[];
+  late: boolean;
+  soonest: number | null;
+};
+
+/**
+ * POST /api/plans. buy has the keys of the needs that go on the shopping list; without it everything goes
+ * there that is missing. Answers with the Plan.
+ */
+export type NewPlan = PlanRequest & { requestId: string; title?: string | undefined; buy?: string[] | undefined };
+
+export type PlanStatus = 'open' | 'cooked' | 'cancelled';
+
+export type PlanCard = {
+  id: number;
+  title: string;
+  serveAt: number;
+  status: PlanStatus;
+  dishes: PlannedDish[];
+  madeBy: number;
+  /** What still has to be bought, and by when the first of it. */
+  toBuy: number;
+  buyBy: number | null;
+  /** The next step that is not ticked. */
+  next: { text: string; startsAt: number } | null;
+};
+
+/** GET /api/plans: the open ones, the next meal first, and the last few that are over. */
+export type Plans = { plans: PlanCard[] };
+
+/** GET /api/plans/:id */
+export type Plan = PlanCard & {
+  /** Looked up again at every request. */
+  needs: (PlanNeed & {
+    /** This plan has put it on the shopping list. */
+    added: boolean;
+  })[];
+  tasks: (PlanTask & { doneAt: number | null; doneBy: number | null })[];
+};
+
+/** POST /api/plans/:id/tasks with {key, done}, and POST /api/plans/:id/end with {status: 'cooked' | 'cancelled'} */
+export type TaskTick = { key: string; done: boolean };
+
+/** POST /api/plans/ask with {text}, like "فردا ظهر برای ۶ نفر قورمه‌سبزی و سالاد". Nothing is stored. */
+export type PlanWish = {
+  dishes: PlannedDish[];
+  /** Null when the text does not tell. */
+  day: string | null;
+  time: string | null;
+  /** Dishes that were asked for and are not in the recipe bank. */
+  unknown: string[];
+  /** Asked for ideas, the AI chose the dishes itself, and says why. */
+  note: string;
+};
+
+// ---------- Access from outside ----------
+
+export type AccessKey = { id: number; name: string; createdAt: number; lastUsedAt: number | null };
+
+/** GET /api/me/keys: the ones of this member. url is where an MCP client connects. */
+export type AccessKeys = { url: string; keys: AccessKey[] };
+
+/** POST /api/me/keys with {name}. The key is never shown again. */
+export type NewAccessKey = AccessKey & { key: string };

@@ -2,6 +2,7 @@ import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
+  AccessKey,
   Channel,
   FailureReason,
   HistoryEvent,
@@ -14,11 +15,15 @@ import type {
   NotificationSettings,
   OpRequest,
   OpResult,
+  PlanStatus,
   Purchase,
   PushMessage,
   Role,
 } from '../core/api.ts';
 import { nameKey } from '../core/normalize.ts';
+import type { Lot, LotState } from '../core/pantry.ts';
+import type { Dish, PlanTask } from '../core/plan.ts';
+import type { Recipe } from '../core/recipes.ts';
 import type { NewsSms } from '../core/smsText.ts';
 import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
 
@@ -64,10 +69,13 @@ export type SubscriptionRow = { endpoint: string; p256dh: string; auth: string }
 /** Who gets news on a channel, and the last event they have been told about. */
 export type Recipient = Omit<NotificationSettings, 'notifyPush' | 'notifySms'> & { id: number; cursor: number };
 
+/** news tells what changed in the home, a reminder that a step of a plan is due; a test is sent by hand. */
+export type DeliveryKind = 'news' | 'reminder' | 'test';
+
 type DeliveryRow = {
   id: number;
   memberId: number;
-  kind: 'news' | 'test';
+  kind: DeliveryKind;
   /** The ones that failed. */
   attempts: number;
 };
@@ -78,6 +86,39 @@ export type Delivery = PushDelivery | SmsDelivery;
 
 /** What there is to say on a channel. */
 export type Message = Pick<PushDelivery, 'channel' | 'payload'> | Pick<SmsDelivery, 'channel' | 'payload'>;
+
+/** Where a lot comes from or what ended it: a purchase, an operation, a request or a plan, like 'purchase:12'. */
+export type Cause = `${'purchase' | 'op' | 'request' | 'plan'}:${string | number}`;
+
+export type LotRow = Lot & { itemId: number };
+
+export type PlanRow = {
+  id: number;
+  requestId: string;
+  title: string;
+  serveAt: number;
+  status: PlanStatus;
+  madeBy: number;
+  /** The recipes as they were when the plan was made. */
+  dishes: Dish[];
+};
+
+export type TaskRow = PlanTask & { doneAt: number | null; doneBy: number | null };
+
+/** What a plan has put on the shopping list, and what it needs to take it off again. */
+export type ShoppingRow = {
+  /** The key of the need. */
+  key: string;
+  itemId: number;
+  wantId: string;
+  /** The item was not on the list before, so the plan alone wants it. */
+  isNew: boolean;
+  /** The item belonged to the home before the plan. */
+  wasTracked: boolean;
+  quantityBefore: string;
+  quantityAfter: string;
+  buyBy: number;
+};
 
 /** Who waits for this code. The salt makes the hashes of two equal codes differ. */
 export type PhoneCodePayload = { phone: string; salt: string };
@@ -108,6 +149,20 @@ const CHANNEL_ON: Record<Channel, string> = {
   push: 'm.notify_push = 1 AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.member_id = m.id)',
   sms: 'm.notify_sms = 1 AND m.phone IS NOT NULL AND m.phone_verified_at IS NOT NULL',
 };
+
+const SELECT_LOTS = `
+  SELECT id, item_id AS itemId, place, amount, unit, expires_on AS expiresOn, guessed FROM lots`;
+
+const SELECT_PLANS = `
+  SELECT id, request_id AS requestId, title, serve_at AS serveAt, status, made_by AS madeBy, dishes FROM plans`;
+
+function toLotRow(row: Row): LotRow {
+  return { ...row, guessed: row.guessed === 1 } as LotRow;
+}
+
+function toPlanRow(row: Row): PlanRow {
+  return { ...row, dishes: JSON.parse(row.dishes as string) } as PlanRow;
+}
 
 /** SQLite has no booleans. */
 function withBooleans<T>(row: Row): T {
@@ -280,6 +335,128 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
       ) STRICT;
       CREATE INDEX deliveries_pending ON deliveries(next_attempt_at) WHERE status = 'pending';
     `),
+  (sql) =>
+    sql.exec(`
+      CREATE TABLE lots (
+        id INTEGER PRIMARY KEY,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        place TEXT NOT NULL CHECK (place IN ('fridge', 'freezer', 'cabinet', 'storeroom', 'counter')),
+        amount REAL CHECK (amount > 0),
+        unit TEXT,
+        -- A local day, like 2026-12-31.
+        expires_on TEXT,
+        guessed INTEGER NOT NULL CHECK (guessed IN (0, 1)),
+        added_by INTEGER NOT NULL REFERENCES members(id),
+        added_at INTEGER NOT NULL,
+        -- What brought it and what ended it, so that undoing that undoes this too.
+        cause TEXT NOT NULL,
+        -- The request that recorded it, which may come twice; null for a purchase from the list.
+        request_id TEXT,
+        ended_at INTEGER,
+        ended_by TEXT,
+        CHECK ((amount IS NULL) = (unit IS NULL)),
+        CHECK ((ended_at IS NULL) = (ended_by IS NULL))
+      ) STRICT;
+      CREATE INDEX lots_item ON lots(item_id) WHERE ended_at IS NULL;
+      CREATE INDEX lots_cause ON lots(cause);
+      CREATE INDEX lots_request ON lots(request_id) WHERE request_id IS NOT NULL;
+      CREATE INDEX lots_ended ON lots(ended_by) WHERE ended_by IS NOT NULL;
+
+      CREATE TABLE recipes (
+        id INTEGER PRIMARY KEY,
+        data TEXT NOT NULL,
+        made_by INTEGER NOT NULL REFERENCES members(id),
+        created_at INTEGER NOT NULL,
+        deleted_at INTEGER
+      ) STRICT;
+
+      CREATE TABLE plans (
+        id INTEGER PRIMARY KEY,
+        request_id TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        serve_at INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('open', 'cooked', 'cancelled')),
+        made_by INTEGER NOT NULL REFERENCES members(id),
+        dishes TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        ended_at INTEGER
+      ) STRICT;
+      CREATE INDEX plans_open ON plans(serve_at) WHERE status = 'open';
+
+      CREATE TABLE plan_tasks (
+        plan_id INTEGER NOT NULL REFERENCES plans(id),
+        key TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('hands', 'heat', 'rest', 'thaw')),
+        starts_at INTEGER NOT NULL,
+        ends_at INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        dish TEXT NOT NULL,
+        part TEXT NOT NULL,
+        remind INTEGER NOT NULL CHECK (remind IN (0, 1)),
+        chill INTEGER NOT NULL CHECK (chill IN (0, 1)),
+        done_at INTEGER,
+        done_by INTEGER REFERENCES members(id),
+        reminded_at INTEGER,
+        PRIMARY KEY (plan_id, key)
+      ) STRICT, WITHOUT ROWID;
+
+      CREATE TABLE plan_shopping (
+        plan_id INTEGER NOT NULL REFERENCES plans(id),
+        key TEXT NOT NULL,
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        want_id TEXT NOT NULL,
+        is_new INTEGER NOT NULL CHECK (is_new IN (0, 1)),
+        was_tracked INTEGER NOT NULL CHECK (was_tracked IN (0, 1)),
+        quantity_before TEXT NOT NULL,
+        quantity_after TEXT NOT NULL,
+        buy_by INTEGER NOT NULL,
+        reminded_at INTEGER,
+        PRIMARY KEY (plan_id, key)
+      ) STRICT, WITHOUT ROWID;
+
+      CREATE TABLE access_keys (
+        id INTEGER PRIMARY KEY,
+        key_hash TEXT NOT NULL UNIQUE,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      ) STRICT;
+
+      CREATE TABLE ai_calls (
+        id INTEGER PRIMARY KEY,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        kind TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX ai_calls_created ON ai_calls(created_at);
+
+      -- The same table as before, which now takes reminders too.
+      CREATE TABLE new_deliveries (
+        -- Never used twice: a row may be deleted while it is being sent.
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        channel TEXT NOT NULL CHECK (channel IN ('push', 'sms')),
+        kind TEXT NOT NULL CHECK (kind IN ('news', 'reminder', 'test')),
+        -- Both are null unless it is news.
+        from_event_id INTEGER REFERENCES events(id),
+        to_event_id INTEGER REFERENCES events(id),
+        payload TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'sent', 'failed', 'capped')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        -- Null when the scheduler has nothing to do with it (any more).
+        next_attempt_at INTEGER,
+        created_at INTEGER NOT NULL,
+        sent_at INTEGER,
+        failed_at INTEGER,
+        UNIQUE (member_id, channel, from_event_id, to_event_id)
+      ) STRICT;
+      INSERT INTO new_deliveries SELECT * FROM deliveries;
+      DROP TABLE deliveries;
+      ALTER TABLE new_deliveries RENAME TO deliveries;
+      CREATE INDEX deliveries_pending ON deliveries(next_attempt_at) WHERE status = 'pending';
+    `),
 ];
 
 /** Where the database is inside the data folder. */
@@ -399,6 +576,16 @@ export function openDb(dataDir: string) {
     throw error;
   }
 
+  /** What there is of an item at home now, the oldest first. */
+  function getLots(itemId: number): LotRow[] {
+    return sql.prepare(`${SELECT_LOTS} WHERE item_id = ? AND ended_at IS NULL ORDER BY id`).all(itemId).map(toLotRow);
+  }
+
+  /** An item without lots says nothing about them: most of what a home follows is only 'have' or 'out'. */
+  function withLots(item: Item, lots: LotRow[]): Item {
+    return lots.length ? { ...item, lots: lots.map(({ itemId: _, ...lot }) => lot) } : item;
+  }
+
   /** No earlier phone code of the member works any more. The rows stay, because the limits count them, without the number. */
   function endPhoneCodes(memberId: number, now: number) {
     sql
@@ -471,6 +658,7 @@ export function openDb(dataDir: string) {
       // These still count for the limit of the whole home, but the number goes.
       endPhoneCodes(id, now);
       sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(id);
+      sql.prepare('DELETE FROM access_keys WHERE member_id = ?').run(id);
       sql.prepare(`DELETE FROM deliveries WHERE member_id = ? AND status = 'pending'`).run(id);
     },
     /** Also the removed ones. */
@@ -737,15 +925,19 @@ export function openDb(dataDir: string) {
     },
 
     /**
-     * Without events it is a test, which the caller sends at once; the scheduler leaves it alone.
+     * News has events. A test is sent by the caller at once; the scheduler leaves it alone.
      * A capped one is only written down and never sent.
      */
     createDelivery(
-      delivery: Message & { memberId: number; events?: { from: number; to: number }; capped?: boolean },
+      delivery: Message & {
+        memberId: number;
+        kind: DeliveryKind;
+        events?: { from: number; to: number };
+        capped?: boolean;
+      },
       now: number,
     ): Delivery {
-      const { memberId, channel, payload, events, capped = false } = delivery;
-      const kind = events ? 'news' : 'test';
+      const { memberId, channel, kind, payload, events, capped = false } = delivery;
       const { lastInsertRowid } = sql
         .prepare(
           `INSERT INTO deliveries
@@ -760,7 +952,7 @@ export function openDb(dataDir: string) {
           events?.to ?? null,
           JSON.stringify(payload),
           capped ? 'capped' : 'pending',
-          events && !capped ? now : null,
+          kind !== 'test' && !capped ? now : null,
           now,
         );
       return { id: Number(lastInsertRowid), memberId, channel, kind, payload, attempts: 0 } as Delivery;
@@ -825,13 +1017,15 @@ export function openDb(dataDir: string) {
 
     /** Items that are tracked, on the list, or were bought at least once. */
     getItems(): Item[] {
+      const lots = Map.groupBy(sql.prepare(`${SELECT_LOTS} WHERE ended_at IS NULL ORDER BY id`).all().map(toLotRow), ({ itemId }) => itemId);
       return sql
         .prepare(`${SELECT_ITEMS} GROUP BY i.id HAVING i.tracked = 1 OR i.wanted = 1 OR count(p.id) > 0 ORDER BY i.id`)
         .all()
-        .map((row) => withBooleans<Item>(row));
+        .map((row) => withLots(withBooleans<Item>(row), lots.get(row.id as number) ?? []));
     },
     getItem(id: number): Item {
-      return withBooleans<Item>(sql.prepare(`${SELECT_ITEMS} WHERE i.id = ? GROUP BY i.id`).get(id)!);
+      const item = withBooleans<Item>(sql.prepare(`${SELECT_ITEMS} WHERE i.id = ? GROUP BY i.id`).get(id)!);
+      return withLots(item, getLots(id));
     },
     findItem(id: number): ItemRow | undefined {
       return toItemRow(sql.prepare(`SELECT i.id, i.name, i.version, ${STATE_COLUMNS} FROM items i WHERE i.id = ?`).get(id));
@@ -949,6 +1143,232 @@ export function openDb(dataDir: string) {
     },
     deleteOperationsBefore(time: number) {
       sql.prepare('DELETE FROM operations WHERE created_at < ?').run(time);
+    },
+
+    getLots,
+    findLot(id: number): LotRow | undefined {
+      const row = sql.prepare(`${SELECT_LOTS} WHERE id = ? AND ended_at IS NULL`).get(id);
+      return row && toLotRow(row);
+    },
+    createLot(itemId: number, lot: LotState, by: { memberId: number; cause: Cause; requestId?: string }, now: number) {
+      sql
+        .prepare(
+          `INSERT INTO lots (item_id, place, amount, unit, expires_on, guessed, added_by, added_at, cause, request_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          itemId,
+          lot.place,
+          lot.amount,
+          lot.unit,
+          lot.expiresOn,
+          Number(lot.guessed),
+          by.memberId,
+          now,
+          by.cause,
+          by.requestId ?? null,
+        );
+    },
+    updateLot(id: number, { place, amount, unit, expiresOn, guessed }: LotState) {
+      sql
+        .prepare('UPDATE lots SET place = ?, amount = ?, unit = ?, expires_on = ?, guessed = ? WHERE id = ?')
+        .run(place, amount, unit, expiresOn, Number(guessed), id);
+    },
+    endLot(id: number, cause: Cause, now: number) {
+      sql.prepare('UPDATE lots SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL').run(now, cause, id);
+    },
+    endLotsOf(itemId: number, cause: Cause, now: number) {
+      sql.prepare('UPDATE lots SET ended_at = ?, ended_by = ? WHERE item_id = ? AND ended_at IS NULL').run(now, cause, itemId);
+    },
+    /** What this has brought goes, and what it has ended comes back. */
+    undoLots(cause: Cause, by: Cause, now: number) {
+      sql.prepare('UPDATE lots SET ended_at = ?, ended_by = ? WHERE cause = ? AND ended_at IS NULL').run(now, by, cause);
+      sql.prepare('UPDATE lots SET ended_at = NULL, ended_by = NULL WHERE ended_by = ?').run(cause);
+    },
+    /** The items that this request has recorded something for. */
+    getItemsOfRequest(requestId: string): number[] {
+      const rows = sql.prepare('SELECT DISTINCT item_id AS id FROM lots WHERE request_id = ? ORDER BY item_id').all(requestId);
+      return rows.map(({ id }) => id as number);
+    },
+
+    /** The recipes that the home has written itself, the newest first. */
+    getRecipes(): Recipe[] {
+      const rows = sql.prepare('SELECT id, data FROM recipes WHERE deleted_at IS NULL ORDER BY id DESC').all();
+      return rows.map(({ id, data }) => ({ ...JSON.parse(data as string), id: `home-${id}` }) as Recipe);
+    },
+    createRecipe(recipe: Omit<Recipe, 'id'>, memberId: number, now: number): string {
+      const { lastInsertRowid } = sql
+        .prepare('INSERT INTO recipes (data, made_by, created_at) VALUES (?, ?, ?)')
+        .run(JSON.stringify(recipe), memberId, now);
+      return `home-${lastInsertRowid}`;
+    },
+    /** Tells whether there was one. */
+    deleteRecipe(id: number, now: number): boolean {
+      return sql.prepare('UPDATE recipes SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(now, id).changes === 1;
+    },
+
+    createPlan(plan: Omit<PlanRow, 'id' | 'status'>, tasks: PlanTask[], now: number): number {
+      const { requestId, title, serveAt, madeBy, dishes } = plan;
+      const { lastInsertRowid } = sql
+        .prepare(
+          `INSERT INTO plans (request_id, title, serve_at, status, made_by, dishes, created_at)
+           VALUES (?, ?, ?, 'open', ?, ?, ?)`,
+        )
+        .run(requestId, title, serveAt, madeBy, JSON.stringify(dishes), now);
+      const add = sql.prepare(
+        `INSERT INTO plan_tasks (plan_id, key, kind, starts_at, ends_at, text, dish, part, remind, chill)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const { key, kind, startsAt, endsAt, text, dish, part, remind, chill } of tasks) {
+        add.run(lastInsertRowid, key, kind, startsAt, endsAt, text, dish, part, Number(remind), Number(chill));
+      }
+      return Number(lastInsertRowid);
+    },
+    findPlan(id: number): PlanRow | undefined {
+      const row = sql.prepare(`${SELECT_PLANS} WHERE id = ?`).get(id);
+      return row && toPlanRow(row);
+    },
+    findPlanByRequest(requestId: string): PlanRow | undefined {
+      const row = sql.prepare(`${SELECT_PLANS} WHERE request_id = ?`).get(requestId);
+      return row && toPlanRow(row);
+    },
+    /** The next meal first. */
+    getOpenPlans(): PlanRow[] {
+      return sql.prepare(`${SELECT_PLANS} WHERE status = 'open' ORDER BY serve_at, id`).all().map(toPlanRow);
+    },
+    /** The latest first. */
+    getEndedPlans(limit: number): PlanRow[] {
+      return sql.prepare(`${SELECT_PLANS} WHERE status <> 'open' ORDER BY ended_at DESC, id DESC LIMIT ?`).all(limit).map(toPlanRow);
+    },
+    endPlan(id: number, status: Exclude<PlanStatus, 'open'>, now: number) {
+      sql.prepare('UPDATE plans SET status = ?, ended_at = ? WHERE id = ?').run(status, now, id);
+    },
+    /** In the order of their start. */
+    getTasks(planId: number): TaskRow[] {
+      const rows = sql
+        .prepare(
+          `SELECT key, kind, starts_at AS startsAt, ends_at AS endsAt, text, dish, part, remind, chill,
+             done_at AS doneAt, done_by AS doneBy
+           FROM plan_tasks WHERE plan_id = ? ORDER BY starts_at, ends_at, key`,
+        )
+        .all(planId);
+      return rows.map((row) => ({ ...row, remind: row.remind === 1, chill: row.chill === 1 }) as TaskRow);
+    },
+    /** Tells whether the plan has such a task. */
+    tickTask(planId: number, key: string, done: { at: number; by: number } | null): boolean {
+      const { changes } = sql
+        .prepare('UPDATE plan_tasks SET done_at = ?, done_by = ? WHERE plan_id = ? AND key = ?')
+        .run(done?.at ?? null, done?.by ?? null, planId, key);
+      return changes === 1;
+    },
+    addShopping(planId: number, row: ShoppingRow) {
+      sql
+        .prepare(
+          `INSERT INTO plan_shopping
+             (plan_id, key, item_id, want_id, is_new, was_tracked, quantity_before, quantity_after, buy_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          planId,
+          row.key,
+          row.itemId,
+          row.wantId,
+          Number(row.isNew),
+          Number(row.wasTracked),
+          row.quantityBefore,
+          row.quantityAfter,
+          row.buyBy,
+        );
+    },
+    getShopping(planId: number): ShoppingRow[] {
+      const rows = sql
+        .prepare(
+          `SELECT key, item_id AS itemId, want_id AS wantId, is_new AS isNew, was_tracked AS wasTracked,
+             quantity_before AS quantityBefore, quantity_after AS quantityAfter, buy_by AS buyBy
+           FROM plan_shopping WHERE plan_id = ? ORDER BY buy_by, key`,
+        )
+        .all(planId);
+      return rows.map((row) => ({ ...row, isNew: row.isNew === 1, wasTracked: row.wasTracked === 1 }) as ShoppingRow);
+    },
+    /** An open plan that put this request on the list too, the earliest first. */
+    findShoppingOf(wantId: string): { planId: number; key: string } | undefined {
+      return sql
+        .prepare(
+          `SELECT s.plan_id AS planId, s.key FROM plan_shopping s JOIN plans p ON p.id = s.plan_id
+           WHERE s.want_id = ? AND p.status = 'open' ORDER BY s.plan_id, s.key LIMIT 1`,
+        )
+        .get(wantId) as { planId: number; key: string } | undefined;
+    },
+    inheritShopping({ planId, key }: { planId: number; key: string }, wasTracked: boolean) {
+      sql
+        .prepare('UPDATE plan_shopping SET is_new = 1, was_tracked = ? WHERE plan_id = ? AND key = ?')
+        .run(Number(wasTracked), planId, key);
+    },
+    /** Steps that begin until then and that nobody has been told about or has done. */
+    getDueTasks(until: number): { planId: number; madeBy: number; key: string; text: string; dish: string; startsAt: number }[] {
+      return sql
+        .prepare(
+          `SELECT p.id AS planId, p.made_by AS madeBy, t.key, t.text, t.dish, t.starts_at AS startsAt
+           FROM plan_tasks t JOIN plans p ON p.id = t.plan_id
+           WHERE p.status = 'open' AND t.remind = 1 AND t.reminded_at IS NULL AND t.done_at IS NULL AND t.starts_at <= ?
+           ORDER BY t.starts_at, t.key`,
+        )
+        .all(until) as { planId: number; madeBy: number; key: string; text: string; dish: string; startsAt: number }[];
+    },
+    /** What plans want bought until then, is still on the list, and nobody has been told about. */
+    getDueShopping(until: number): { planId: number; title: string; key: string; itemName: string; buyBy: number }[] {
+      return sql
+        .prepare(
+          `SELECT p.id AS planId, p.title, s.key, i.name AS itemName, s.buy_by AS buyBy
+           FROM plan_shopping s JOIN plans p ON p.id = s.plan_id JOIN items i ON i.id = s.item_id
+           WHERE p.status = 'open' AND s.reminded_at IS NULL AND s.buy_by <= ? AND i.want_id = s.want_id
+           ORDER BY s.buy_by, i.name`,
+        )
+        .all(until) as { planId: number; title: string; key: string; itemName: string; buyBy: number }[];
+    },
+    setReminded(table: 'plan_tasks' | 'plan_shopping', planId: number, key: string, now: number) {
+      sql.prepare(`UPDATE ${table} SET reminded_at = ? WHERE plan_id = ? AND key = ?`).run(now, planId, key);
+    },
+
+    createAccessKey(keyHash: string, memberId: number, name: string, now: number): AccessKey {
+      const { lastInsertRowid } = sql
+        .prepare('INSERT INTO access_keys (key_hash, member_id, name, created_at) VALUES (?, ?, ?, ?)')
+        .run(keyHash, memberId, name, now);
+      return { id: Number(lastInsertRowid), name, createdAt: now, lastUsedAt: null };
+    },
+    getAccessKeys(memberId: number): AccessKey[] {
+      return sql
+        .prepare(
+          `SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM access_keys
+           WHERE member_id = ? ORDER BY id`,
+        )
+        .all(memberId) as AccessKey[];
+    },
+    findAccessKey(keyHash: string): { id: number; memberId: number; usedAt: number } | undefined {
+      return sql
+        .prepare(
+          `SELECT id, member_id AS memberId, coalesce(last_used_at, created_at) AS usedAt FROM access_keys
+           WHERE key_hash = ?`,
+        )
+        .get(keyHash) as { id: number; memberId: number; usedAt: number } | undefined;
+    },
+    accessKeyUsed(id: number, now: number) {
+      sql.prepare('UPDATE access_keys SET last_used_at = ? WHERE id = ?').run(now, id);
+    },
+    /** Tells whether the member had such a key. */
+    deleteAccessKey(memberId: number, id: number): boolean {
+      return sql.prepare('DELETE FROM access_keys WHERE id = ? AND member_id = ?').run(id, memberId).changes === 1;
+    },
+    deleteAccessKeysOf(memberId: number) {
+      sql.prepare('DELETE FROM access_keys WHERE member_id = ?').run(memberId);
+    },
+
+    addAiCall(memberId: number, kind: string, now: number) {
+      sql.prepare('DELETE FROM ai_calls WHERE created_at < ?').run(now - 7 * 24 * 60 * 60 * 1000);
+      sql.prepare('INSERT INTO ai_calls (member_id, kind, created_at) VALUES (?, ?, ?)').run(memberId, kind, now);
+    },
+    getAiCallTimes(since: number): number[] {
+      return sql.prepare('SELECT created_at AS at FROM ai_calls WHERE created_at > ?').all(since).map(({ at }) => at as number);
     },
   };
 }

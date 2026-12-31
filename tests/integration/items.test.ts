@@ -356,7 +356,10 @@ test('undoing a purchase leaves an item that is on the list again as it is', asy
   const { purchase } = await home.buy(item);
   const { item: newer } = await home.op({ type: 'setStock', itemId: item.id, stock: 'low' });
   const undone = await home.op({ type: 'undoBuy', purchaseId: purchase!.id });
-  assert.deepEqual(undone.item, { ...newer, buyCount: 0, lastBoughtAt: null });
+  // What the purchase had brought home goes too.
+  const { lots, ...rest } = newer!;
+  assert.equal(lots!.length, 1);
+  assert.deepEqual(undone.item, { ...rest, buyCount: 0, lastBoughtAt: null });
   const [event] = (await home.history()).events;
   assert.equal(event!.type, 'purchase_undone');
   assert.deepEqual(event!.detail, {

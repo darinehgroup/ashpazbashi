@@ -85,7 +85,7 @@ test('from the setup link to the shell, and out again', async (t) => {
   assert.equal(page.url(), `${server.url}/#/`);
   assert.equal(await focused(page), 'خرید');
   const tabs = page.getByRole('navigation', { name: 'بخش‌های سبد خانه' }).getByRole('link');
-  assert.deepEqual(await tabs.allTextContents(), ['خرید', 'خانه', 'بیشتر']);
+  assert.deepEqual(await tabs.allTextContents(), ['خرید', 'خانه', 'آشپزی', 'بیشتر']);
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), 'page');
 
   await tabs.nth(1).click();
@@ -93,7 +93,7 @@ test('from the setup link to the shell, and out again', async (t) => {
   assert.equal(await tabs.nth(1).getAttribute('aria-current'), 'page');
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), null);
   assert.equal(await page.title(), 'خانه | سبد خانه');
-  await tabs.nth(2).click();
+  await tabs.nth(3).click();
   const card = page.getByRole('group', { name: 'اطلاعات خانه و عضویت' });
   assert.match((await card.textContent())!, /خانه‌ی ما.*مریم.*مدیر/);
   await page.goBack();
@@ -115,7 +115,7 @@ test('from the setup link to the shell, and out again', async (t) => {
   await page.getByText('فهرست خرید خالی است').waitFor();
   assert.equal(page.url(), `${server.url}/#/`);
 
-  await tabs.nth(2).click();
+  await tabs.nth(3).click();
   await logoutRow(page).click();
   await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از سبد خانه در این دستگاه خارج می‌شوید؟').waitFor();
   await confirmLogout(page).click();
@@ -467,8 +467,8 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     await fillAndCreate(page, 'خ'.repeat(40), 'م'.repeat(30));
     await page.getByText('فهرست خرید خالی است').waitFor();
     await noSidewaysScroll(page, 'shop, large text');
-    for (const tab of ['خانه', 'بیشتر']) {
-      await page.getByRole('link', { name: tab }).click();
+    for (const tab of ['خانه', 'آشپزی', 'بیشتر']) {
+      await page.getByRole('link', { name: tab, exact: true }).click();
       await heading(page, tab).waitFor();
       await noSidewaysScroll(page, `${tab}, large text`);
     }

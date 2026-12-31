@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { VapidKeys } from 'web-push';
 import type { ApiError } from '../core/api.ts';
+import type { Ai } from './ai/ai.ts';
 import { issueSetupCode, newPhoneCode, readSession, type Session } from './auth.ts';
 import { dailyBackup } from './backup.ts';
 import { type Clock, systemClock } from './clock.ts';
@@ -12,12 +13,18 @@ import { type Db, openDb } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createLimiter, type Limit, type Limiter } from './limiter.ts';
 import { createNotifier, DEFAULT_TIMING, type Notifier, type Timing } from './notifier.ts';
+import { mcpRoutes } from './mcp.ts';
 import { trustOneProxy } from './proxy.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { aiRoutes } from './routes/ai.ts';
 import { joinRoutes } from './routes/join.ts';
 import { notificationRoutes } from './routes/notifications.ts';
+import { keyRoutes } from './routes/keys.ts';
 import { opsRoutes } from './routes/ops.ts';
+import { pantryRoutes } from './routes/pantry.ts';
 import { phoneRoutes } from './routes/phone.ts';
+import { planRoutes } from './routes/plans.ts';
+import { recipeRoutes } from './routes/recipes.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { setupRoutes } from './routes/setup.ts';
 import { stateRoutes } from './routes/state.ts';
@@ -40,6 +47,8 @@ export type AppOptions = {
   config: Config;
   /** Gets the keys of this server, which are in its database. */
   senders: (vapidKeys: VapidKeys) => Senders;
+  /** Without it the AI is not set up, and everything that does not need it works all the same. */
+  ai?: Ai | undefined;
   clock?: Clock;
   /** Gets the setup link as soon as the server listens, only when there is no home yet. */
   onSetupLink?: (link: string) => void;
@@ -65,6 +74,9 @@ export type AppContext = {
   /** Undefined when SMS is not set up. */
   sms: SmsSender | undefined;
   smsCap: number;
+  /** Undefined when the AI is not set up. */
+  ai: Ai | undefined;
+  aiCap: number;
   newPhoneCode: () => string;
   /** The public one of the VAPID keys. */
   pushKey: string;
@@ -145,6 +157,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     notifier,
     sms: senders.sms,
     smsCap: config.sms.dailyCap,
+    ai: options.ai,
+    aiCap: config.ai.dailyCap,
     newPhoneCode: options.newPhoneCode ?? newPhoneCode,
     pushKey: vapidKeys.publicKey,
     publicUrl,
@@ -195,6 +209,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
       joinRoutes(api, ctx);
       notificationRoutes(api, ctx);
       phoneRoutes(api, ctx);
+      pantryRoutes(api, ctx);
+      recipeRoutes(api, ctx);
+      planRoutes(api, ctx);
+      aiRoutes(api, ctx);
+      keyRoutes(api, ctx);
       // A scope of its own, because its hook refuses everyone but the admin.
       api.register(async (admin) => adminRoutes(admin, ctx));
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.
@@ -203,6 +222,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     },
     { prefix: '/api' },
   );
+  // Outside /api: programs come here with a key, not a browser with a cookie.
+  app.register(async (scope) => mcpRoutes(scope, ctx));
 
   if (existsSync(join(webDir, 'index.html'))) {
     const assets = join(webDir, 'assets/');

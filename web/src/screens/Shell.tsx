@@ -1,35 +1,48 @@
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionInfo } from '../../../core/api.ts';
+import { nameKey } from '../../../core/normalize.ts';
+import { localDay } from '../../../core/quiet.ts';
 import { useActions } from '../actions.tsx';
 import { Button } from '../components/Button.tsx';
 import { ConnectionBar } from '../components/ConnectionBar.tsx';
-import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon } from '../components/icons.tsx';
+import { BackIcon, BasketIcon, BrandMark, HouseIcon, MoreIcon, PotIcon } from '../components/icons.tsx';
 import { KeepPlace } from '../components/KeepPlace.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { RejectedNotice } from '../components/RejectedNotice.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { replaceHash, useCut, useFocusOnMount, useMediaQuery, useTitle } from '../hooks.ts';
 import { local } from '../local.ts';
+import { NO_FILTERS } from '../meals.ts';
 import { rowStatus } from '../news.ts';
-import { MEMBERS_PATH, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
+import { MEMBERS_PATH, parseRoute, placeOf, type Route, type Tab, TAB_PATHS, TAB_TITLES } from '../route.ts';
 import { createStore } from '../store.ts';
 import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
 import { useNews } from '../useNews.ts';
+import { forgetReadings } from '../useRead.ts';
 import { useSms } from '../useSms.ts';
 import { useSync } from '../useSync.ts';
+import { Cook } from './Cook.tsx';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
 import { Home } from './Home.tsx';
 import { InstallGuide } from './InstallGuide.tsx';
+import { ItemPage } from './ItemPage.tsx';
+import { KeysPage } from './Keys.tsx';
 import { Members } from './Members.tsx';
 import { More } from './More.tsx';
 import { NotificationsPage } from './Notifications.tsx';
+import { EditPlanPage, NewPlanPage } from './PlanEditor.tsx';
+import { PlanPage } from './PlanPage.tsx';
+import { PutAway } from './PutAway.tsx';
+import { RecipeView } from './RecipeView.tsx';
 import { Shop } from './Shop.tsx';
 import type { Farewell } from './SignedOut.tsx';
+import { WriteRecipe } from './WriteRecipe.tsx';
 
 const TABS: { tab: Tab; icon: ReactNode }[] = [
   { tab: 'shop', icon: <BasketIcon /> },
   { tab: 'home', icon: <HouseIcon /> },
+  { tab: 'cook', icon: <PotIcon /> },
   { tab: 'more', icon: <MoreIcon /> },
 ];
 
@@ -50,7 +63,18 @@ const SUBPAGE_TITLES = {
   device: 'وصل کردن دستگاه دیگر',
   install: 'راهنمای نصب',
   notifications: 'خبرها',
+  keys: 'دسترسی از بیرون',
+  'put-away': 'افزودن به انبار',
+  item: 'موجودی',
+  recipe: 'رسپی',
+  'write-recipe': 'رسپی تازه',
+  'new-plan': 'برنامه‌ی پخت تازه',
+  'edit-plan': 'تغییر برنامه',
+  plan: 'برنامه‌ی پخت',
 };
+
+/** Pages that are still useful with what was read last, when the server only answers with an error. */
+const WITH_STATE = new Set<Route['name']>(['shop', 'home', 'members', 'item']);
 
 type Props = {
   route: Exclude<Route, { name: 'setup' | 'join' }>;
@@ -82,12 +106,21 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const changes = useAnnouncedChanges(snapshot.remote);
   const wide = useMediaQuery('(min-width: 900px)');
   const page = route.name;
-  const sub = page !== 'shop' && page !== 'home' && page !== 'more';
-  const tab: Tab = sub ? 'more' : page;
+  const { tab, back } = placeOf(route);
+  const sub = back !== null;
+  /** Two pages of the same kind, such as two recipes, are still two pages. */
+  const place = 'id' in route ? `${page}/${route.id}` : page;
+  /** What a recipe or a plan is called is known only once it has been read. */
+  const [named, setNamed] = useState({ place: '', title: '' });
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const { timezone } = info.home;
+  const today = localDay(store.now(), timezone);
   const codeFor = route.name === 'member-code' ? state?.members.find((member) => member.id === route.id) : undefined;
   let title: string;
   if (page === 'member-code') title = `کد ورود برای ${codeFor?.name ?? 'عضو خانه'}`;
-  else title = sub ? SUBPAGE_TITLES[page] : TAB_TITLES[page];
+  else if (page === 'item') title = state?.items.find(({ id }) => id === route.id)?.name ?? SUBPAGE_TITLES.item;
+  else if (named.place === place) title = named.title;
+  else title = page in TAB_TITLES ? TAB_TITLES[page as Tab] : SUBPAGE_TITLES[page as keyof typeof SUBPAGE_TITLES];
   useTitle(title);
 
   // Only the admin gets codes for others, and their own comes from "connect another device".
@@ -117,13 +150,17 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
     if (page === 'more') void news.refresh();
   }, [page]);
 
-  // A tap on a notification brings the window here: to the shopping tab (see sw.js).
+  // What was read belongs to this member; the next one to sign in starts with nothing.
+  useEffect(() => forgetReadings, []);
+
+  // A tap on a notification brings the window here: to the shopping tab, or to the plan it is about (see sw.js).
   const [tapped, setTapped] = useState(0);
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     function open(event: MessageEvent) {
       if (event.data?.type !== 'sabad:open') return;
-      location.hash = TAB_PATHS.shop;
+      const hash = String(event.data.hash ?? '');
+      location.hash = parseRoute(hash).name === 'plan' ? hash : TAB_PATHS.shop;
       setTapped((count) => count + 1);
     }
     navigator.serviceWorker.addEventListener('message', open);
@@ -138,13 +175,15 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   useEffect(() => setAnnouncement(title), [title]);
 
   const from = previous.current;
+  const shownPlace = useRef(place);
   useLayoutEffect(() => {
-    if (from.name === page) return;
     previous.current = route;
+    if (shownPlace.current === place) return;
+    shownPlace.current = place;
     window.scrollTo(0, 0);
     // The link that led here is gone. Coming back from a code page, the focus goes to the member's row instead.
     if (sub && !(page === 'members' && from.name === 'member-code')) heading.current?.focus();
-  }, [page]);
+  }, [place]);
 
   useLayoutEffect(() => {
     if (!actions.focus) return;
@@ -190,7 +229,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
       <KeepPlace mark={`${snapshot.remote.seq} ${snapshot.leaving.length} ${snapshot.rejected.length} ${cutOff} ${snapshot.queued > 0}`}>
       <div className="column">
         <header className={page === 'notifications' ? 'topbar topbar-news' : sub ? 'topbar topbar-sub' : 'topbar'}>
-          {sub && <Back toMembers={page === 'member-code'} short={page === 'notifications' ? 'بیشتر' : 'بازگشت'} />}
+          {back && <Back {...back} short={page === 'notifications' ? 'بیشتر' : 'بازگشت'} />}
           <h1 ref={heading} tabIndex={-1}>
             {title}
           </h1>
@@ -226,7 +265,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           }}
         />
         {/* A server that answers with an error; one that does not answer has the bar. */}
-        {!cutOff && state && loadError && loadError.status !== 0 && (page === 'shop' || page === 'home' || page === 'members') && (
+        {!cutOff && state && loadError && loadError.status !== 0 && WITH_STATE.has(page) && (
           <Notice
             tone="info"
             action={
@@ -241,11 +280,72 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
 
         <main id="content" ref={main} tabIndex={-1}>
           {page === 'shop' && <Shop {...items} sync={snapshot} now={store.now()} />}
-          {page === 'home' && <Home {...items} marked={snapshot.marked} />}
+          {page === 'home' && <Home {...items} marked={snapshot.marked} today={today} from={from.name === 'item' ? from.id : null} />}
+          {page === 'put-away' && (
+            <PutAway
+              today={today}
+              listed={new Set(state?.items.flatMap(({ wanted, name }) => (wanted ? [nameKey(name)] : [])))}
+              actions={actions}
+              onStored={retry}
+            />
+          )}
+          {page === 'item' && (
+            <ItemPage
+              key={route.id}
+              item={state?.items.find(({ id }) => id === route.id)}
+              loading={!state}
+              loadError={loadError}
+              today={today}
+              actions={actions}
+              onRetry={retry}
+              onChanged={store.load}
+            />
+          )}
+          {page === 'cook' && (
+            <Cook
+              rev={state?.rev}
+              now={store.now()}
+              timeZone={timezone}
+              filters={filters}
+              onFilters={setFilters}
+              from={from.name === 'recipe' ? from.id : null}
+            />
+          )}
+          {page === 'recipe' && (
+            <RecipeView
+              key={route.id}
+              id={route.id}
+              rev={state?.rev}
+              items={state?.items ?? []}
+              today={today}
+              actions={actions}
+              onTitle={(title) => setNamed({ place, title })}
+            />
+          )}
+          {page === 'write-recipe' && <WriteRecipe actions={actions} onStored={retry} />}
+          {page === 'new-plan' && (
+            <NewPlanPage draft={route.draft} rev={state?.rev} now={store.now} timeZone={timezone} actions={actions} onStored={retry} />
+          )}
+          {page === 'edit-plan' && (
+            <EditPlanPage key={route.id} id={route.id} rev={state?.rev} now={store.now} timeZone={timezone} actions={actions} onStored={retry} />
+          )}
+          {page === 'plan' && (
+            <PlanPage
+              key={route.id}
+              id={route.id}
+              state={state}
+              now={store.now}
+              timeZone={timezone}
+              actions={actions}
+              onChanged={retry}
+              onTitle={(title) => setNamed({ place, title })}
+            />
+          )}
+          {page === 'keys' && <KeysPage now={store.now} timeZone={timezone} actions={actions} />}
           {page === 'more' && (
             <More
               info={info}
-              from={from.name in SUBPAGE_TITLES ? (from.name as keyof typeof SUBPAGE_TITLES) : null}
+              from={from.name}
               unsent={store.unsent()}
               news={rowStatus(news.settings, news.device)}
               onLeaving={(leaving) => {
@@ -255,14 +355,14 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
               onLoggedOut={onLoggedOut}
             />
           )}
-          {page === 'history' && <History timeZone={info.home.timezone} rev={state?.rev} />}
+          {page === 'history' && <History timeZone={timezone} rev={state?.rev} />}
           {page === 'install' && <InstallGuide wide={wide} onExplain={actions.explain} />}
           {page === 'notifications' && (
             <NotificationsPage
               news={news}
               sms={sms}
               now={store.now}
-              timeZone={info.home.timezone}
+              timeZone={timezone}
               onToast={actions.setToast}
               onExplain={actions.explain}
             />
@@ -347,11 +447,10 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   );
 }
 
-/** The way back from a page under "more"; with room, it says where to. */
-function Back({ toMembers, short }: { toMembers: boolean; short: string }) {
-  const label = toMembers ? 'بازگشت به اعضا و دعوت' : 'بازگشت به بیشتر';
+/** The way back from a page to the one above it; with room, it says where to. */
+function Back({ href, label, short }: { href: string; label: string; short: string }) {
   return (
-    <a className="back" href={toMembers ? MEMBERS_PATH : TAB_PATHS.more} aria-label={label}>
+    <a className="back" href={href} aria-label={label}>
       <BackIcon />
       <span className="back-short">{short}</span>
       <span className="back-long">{label}</span>
