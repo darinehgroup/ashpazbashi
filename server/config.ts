@@ -31,11 +31,11 @@ export type Config = {
 /** The account of the owner at sms.ir, and their two templates there. */
 export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
 
-/** The service of the AI. One model reads photos, the other one text; a model at home may need no key. */
+/** The service of the AI. Photos may have a model of their own; a model at home may need no key. */
 export type AiAccount = { baseUrl: string; apiKey: string | null; model: string; visionModel: string };
 
 /** What is used when .env has only the key. */
-const USUAL_AI = { baseUrl: 'https://api.avalai.ir/v1', model: 'gpt-6-luna', visionModel: 'cf.gemma-4-26b-a4b-it' };
+const USUAL_AI = { baseUrl: 'https://api.avalai.ir/v1', model: 'gpt-6-luna' };
 
 export class ConfigError extends Error {}
 
@@ -172,16 +172,14 @@ function readSmsAccount(env: z.infer<typeof envSchema>): { account: SmsAccount |
 
 function readAiAccount(env: z.infer<typeof envSchema>): { account: AiAccount | null; warnings: string[] } {
   const { AI_BASE_URL: baseUrl = USUAL_AI.baseUrl, AI_API_KEY: apiKey = null, AI_MODEL, AI_VISION_MODEL } = env;
-  const isUsual = baseUrl === USUAL_AI.baseUrl;
-  const missing = isUsual ? (apiKey ? '' : 'AI_API_KEY') : AI_MODEL ? '' : 'AI_MODEL';
+  // Another service does not know the usual model.
+  const missing = baseUrl === USUAL_AI.baseUrl ? (apiKey ? '' : 'AI_API_KEY') : AI_MODEL ? '' : 'AI_MODEL';
   if (missing) {
     const isUnused = !env.AI_BASE_URL && !AI_MODEL && !AI_VISION_MODEL;
     return { account: null, warnings: isUnused ? [] : [`هوش مصنوعی خاموش است، چون این متغیر خالی است: ${missing}`] };
   }
   const model = AI_MODEL ?? USUAL_AI.model;
-  // Another service does not know the usual models.
-  const visionModel = AI_VISION_MODEL ?? (isUsual ? USUAL_AI.visionModel : model);
-  return { account: { baseUrl, apiKey, model, visionModel }, warnings: isPrivateTransport(baseUrl) ? [] : [AI_NO_HTTPS_WARNING] };
+  return { account: { baseUrl, apiKey, model, visionModel: AI_VISION_MODEL ?? model }, warnings: isPrivateTransport(baseUrl) ? [] : [AI_NO_HTTPS_WARNING] };
 }
 
 /** The configuration of this process; when it is wrong, says so and stops. */

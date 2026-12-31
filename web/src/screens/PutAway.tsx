@@ -225,7 +225,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
               </Button>
             )}
             <p className="hint" role="status">
-              {photoNote || (ai.busy ? 'معمولاً نیم تا دو دقیقه طول می‌کشد؛ تا تمام شود همین‌جا بمانید.' : '')}
+              {photoNote || (ai.busy ? 'معمولاً کمتر از نیم دقیقه طول می‌کشد؛ تا تمام شود همین‌جا بمانید.' : '')}
             </p>
             {ai.error && <Notice tone="problem">{ai.error}</Notice>}
             <p className="hint">

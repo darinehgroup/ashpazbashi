@@ -63,13 +63,13 @@ test('with only some of them SMS stays off, and a warning names the missing ones
   }
 });
 
-test('the AI needs only a key; the service and its models are known', () => {
+test('the AI needs only a key; the service and its model are known', () => {
   const { ai, warnings } = loadConfig({ AI_API_KEY: ' k-1 ' });
-  const usual = { baseUrl: 'https://api.avalai.ir/v1', apiKey: 'k-1', model: 'gpt-6-luna', visionModel: 'cf.gemma-4-26b-a4b-it' };
+  const usual = { baseUrl: 'https://api.avalai.ir/v1', apiKey: 'k-1', model: 'gpt-6-luna', visionModel: 'gpt-6-luna' };
   assert.deepEqual(ai, { dailyCap: 50, account: usual });
   assert.deepEqual(warnings, []);
   const other = loadConfig({ AI_API_KEY: 'k-1', AI_BASE_URL: 'https://api.avalai.ir/v1/', AI_MODEL: 'maker/words:free', AI_DAILY_CAP: '3' });
-  assert.deepEqual(other.ai, { dailyCap: 3, account: { ...usual, model: 'maker/words:free' } });
+  assert.deepEqual(other.ai, { dailyCap: 3, account: { ...usual, model: 'maker/words:free', visionModel: 'maker/words:free' } });
   assert.deepEqual(loadConfig({}).ai, { dailyCap: 50, account: null });
 });
 
