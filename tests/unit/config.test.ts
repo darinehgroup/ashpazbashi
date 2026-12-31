@@ -17,7 +17,7 @@ test('loadConfig has defaults, also for empty values', () => {
   };
   assert.deepEqual(loadConfig({}), expected);
   assert.deepEqual(loadConfig({ PORT: '', HOST: ' ', DATA_DIR: '', PUBLIC_URL: '', TRUST_PROXY: '' }), expected);
-  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP', 'ANTHROPIC_API_KEY', 'AI_MODEL', 'AI_DAILY_CAP'];
+  const optional = ['VAPID_SUBJECT', 'SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS', 'SMSIR_BASE_URL', 'SMS_PARAM_MAX', 'SMS_DAILY_CAP', 'AI_BASE_URL', 'AI_API_KEY', 'AI_MODEL', 'AI_DAILY_CAP'];
   for (const empty of ['', '  ']) {
     assert.deepEqual(loadConfig(Object.fromEntries(optional.map((name) => [name, empty]))), expected);
   }
@@ -63,12 +63,39 @@ test('with only some of them SMS stays off, and a warning names the missing ones
   }
 });
 
-test('the AI is set up by its key alone', () => {
-  const { ai, warnings } = loadConfig({ ANTHROPIC_API_KEY: ' sk-ant-1 ' });
-  assert.deepEqual(ai, { dailyCap: 50, account: { apiKey: 'sk-ant-1', model: 'claude-haiku-5-5' } });
+test('the AI is set up by an address and a model; the key is up to the service', () => {
+  const { ai, warnings } = loadConfig({ AI_BASE_URL: ' https://openrouter.ai/api/v1/ ', AI_API_KEY: ' k-1 ', AI_MODEL: 'maker/model-2:free', AI_DAILY_CAP: '3' });
+  assert.deepEqual(ai, { dailyCap: 3, account: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k-1', model: 'maker/model-2:free' } });
   assert.deepEqual(warnings, []);
-  const other = loadConfig({ ANTHROPIC_API_KEY: 'k', AI_MODEL: 'claude-opus-5-6', AI_DAILY_CAP: '3' });
-  assert.deepEqual(other.ai, { dailyCap: 3, account: { apiKey: 'k', model: 'claude-opus-5-6' } });
+  const atHome = loadConfig({ AI_BASE_URL: 'http://localhost:11434/v1', AI_MODEL: 'm' });
+  assert.deepEqual(atHome.ai, { dailyCap: 50, account: { baseUrl: 'http://localhost:11434/v1', apiKey: null, model: 'm' } });
+  assert.deepEqual(atHome.warnings, []);
+  assert.deepEqual(loadConfig({}).ai, { dailyCap: 50, account: null });
+});
+
+test('the address of the AI may be the whole one from the manual of the service', () => {
+  for (const url of ['https://a.com/v1', 'https://a.com/v1/', 'https://a.com/v1/chat/completions', 'https://a.com/v1/chat/completions/']) {
+    assert.equal(loadConfig({ AI_BASE_URL: url, AI_MODEL: 'm' }).ai.account!.baseUrl, 'https://a.com/v1', url);
+  }
+  assert.equal(loadConfig({ AI_BASE_URL: 'https://a.com', AI_MODEL: 'm' }).ai.account!.baseUrl, 'https://a.com');
+});
+
+test('an AI that is only half set up stays off, and one without HTTPS works; both give a warning', () => {
+  const half: [Record<string, string>, RegExp][] = [
+    [{ AI_API_KEY: 'k-1' }, /AI_BASE_URL، AI_MODEL$/],
+    [{ AI_API_KEY: 'k-1', AI_MODEL: 'm' }, /AI_BASE_URL$/],
+    [{ AI_BASE_URL: 'https://a.com/v1' }, /AI_MODEL$/],
+  ];
+  for (const [env, missing] of half) {
+    const { ai, warnings } = loadConfig(env);
+    assert.equal(ai.account, null);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, missing);
+    assert.ok(!warnings[0]!.includes('k-1'));
+  }
+  const { ai, warnings } = loadConfig({ AI_BASE_URL: 'http://192.168.1.10:11434/v1', AI_MODEL: 'm' });
+  assert.ok(ai.account);
+  assert.match(warnings.join('\n'), /^AI_BASE_URL .*رمز/);
 });
 
 test('a public address without HTTPS gives a warning, except on this device', () => {
@@ -92,8 +119,9 @@ const wrong: [string, string[]][] = [
   ['SMSIR_BASE_URL', ['api.sms.ir', 'http://api.sms.ir', 'https://api.sms.ir/v1', 'http://localhost.evil.example']],
   ['SMS_PARAM_MAX', ['14', '101', 'x']],
   ['SMS_DAILY_CAP', ['0', '1001', '-5']],
-  ['ANTHROPIC_API_KEY', ['a b', 'کلید']],
-  ['AI_MODEL', ['gpt-4', 'claude haiku', 'Claude']],
+  ['AI_BASE_URL', ['api.openai.com/v1', 'ftp://a.com', 'https://', 'https://u:p@a.com/v1', 'https://a.com/v1?key=1', 'https://a.com/#x']],
+  ['AI_API_KEY', ['a b', 'کلید']],
+  ['AI_MODEL', ['two words', 'مدل']],
   ['AI_DAILY_CAP', ['0', '10001', 'x']],
   ['PUBLIC_URL', ['sabad.example.com', 'ftp://a.com', 'https://a.com/path', 'https://a.com/?q=1', 'https://a.com/#x', 'https://u:p@a.com', 'https://']],
 ];

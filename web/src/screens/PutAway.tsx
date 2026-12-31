@@ -181,7 +181,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         </h2>
         {ai.configured === false && (
           <p className="hint">
-            تشخیص از روی عکس روی این نصب روشن نیست. صاحب سرور می‌تواند با یک کلید هوش مصنوعی روشنش کند؛ تا آن وقت قلم‌ها را
+            تشخیص از روی عکس روی این نصب روشن نیست. صاحب سرور می‌تواند با وصل کردن یک هوش مصنوعی روشنش کند؛ تا آن وقت قلم‌ها را
             با نام اضافه کنید.
           </p>
         )}
@@ -229,7 +229,8 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
             </p>
             {ai.error && <Notice tone="problem">{ai.error}</Notice>}
             <p className="hint">
-              عکس‌ها کوچک می‌شوند و برای Claude، هوش مصنوعی شرکت Anthropic، فرستاده می‌شوند. سرور خانه عکس‌ها را نگه نمی‌دارد.
+              عکس‌ها کوچک می‌شوند و برای هوش مصنوعی‌ای که صاحب سرور انتخاب کرده است (<bdi dir="ltr">{ai.host}</bdi>) فرستاده
+              می‌شوند. سرور خانه عکس‌ها را نگه نمی‌دارد.
               {ai.left < 10 && ` سهم امروز خانه: ${fa(ai.left)} درخواست دیگر.`}
             </p>
           </>

@@ -31,8 +31,8 @@ export type Config = {
 /** The account of the owner at sms.ir, and their two templates there. */
 export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
 
-/** The account of the owner at Anthropic. */
-export type AiAccount = { apiKey: string; model: string };
+/** The service that the owner has chosen. A model at home may need no key. */
+export type AiAccount = { baseUrl: string; apiKey: string | null; model: string };
 
 export class ConfigError extends Error {}
 
@@ -46,8 +46,12 @@ const SMSIR_API_KEY_MESSAGE = 'SMSIR_API_KEY نویسه‌ی نادرست دار
 const SMSIR_BASE_URL_MESSAGE =
   'SMSIR_BASE_URL باید با https:// شروع شود و مسیر نداشته باشد؛ http:// فقط برای همین دستگاه پذیرفته است.';
 
-const ANTHROPIC_API_KEY_MESSAGE = 'ANTHROPIC_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از کنسول Anthropic کپی کنید.';
-const AI_MODEL_MESSAGE = 'AI_MODEL باید شناسه‌ی یک مدل Claude باشد؛ مثل claude-haiku-5-5';
+const AI_BASE_URL_MESSAGE =
+  'AI_BASE_URL باید نشانی یک سرویس سازگار با OpenAI باشد که با https:// یا http:// شروع می‌شود؛ مثل https://api.openai.com/v1';
+const AI_API_KEY_MESSAGE = 'AI_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از پنل سرویس کپی کنید.';
+const AI_MODEL_MESSAGE = 'AI_MODEL باید نام مدل باشد، بدون فاصله و درست همان‌طور که سرویس می‌نویسد.';
+const AI_NO_HTTPS_WARNING =
+  'AI_BASE_URL با http:// شروع می‌شود؛ کلید و عکس‌ها بدون رمز فرستاده می‌شوند. فقط در شبکه‌ی خانه این کار را بکنید.';
 
 const NO_HTTPS_WARNING =
   'PUBLIC_URL با http:// شروع می‌شود؛ نوتیفیکیشن و نصب روی گوشی بدون HTTPS کار نمی‌کنند.';
@@ -91,8 +95,9 @@ const envSchema = z.object({
   // The text of a test always fits.
   SMS_PARAM_MAX: integer('SMS_PARAM_MAX', 15, 100).default(25),
   SMS_DAILY_CAP: integer('SMS_DAILY_CAP', 1, 1000).default(10),
-  ANTHROPIC_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, ANTHROPIC_API_KEY_MESSAGE).optional(),
-  AI_MODEL: z.string().trim().regex(/^claude-[a-z0-9-]+$/, AI_MODEL_MESSAGE).default('claude-haiku-5-5'),
+  AI_BASE_URL: z.string().trim().refine(isServiceUrl, AI_BASE_URL_MESSAGE).transform(cutServiceUrl).optional(),
+  AI_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, AI_API_KEY_MESSAGE).optional(),
+  AI_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, AI_MODEL_MESSAGE).optional(),
   AI_DAILY_CAP: integer('AI_DAILY_CAP', 1, 10_000).default(50),
 });
 
@@ -100,6 +105,17 @@ function isOrigin(text: string): boolean {
   if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return false;
   const url = new URL(text);
   return url.href === `${url.origin}/`;
+}
+
+function isServiceUrl(text: string): boolean {
+  if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return false;
+  const { username, password, search, hash } = new URL(text);
+  return !username && !password && !search && !hash;
+}
+
+/** Services write their address with or without the last part, which the program adds itself. */
+function cutServiceUrl(url: string): string {
+  return new URL(url).href.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
 }
 
 /** Whether nobody on the way can read what is sent there. */
@@ -121,8 +137,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new ConfigError(`پیکربندی نادرست است:\n${[...problems].join('\n')}`);
   }
   const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, SMS_PARAM_MAX, SMS_DAILY_CAP } = result.data;
-  const { ANTHROPIC_API_KEY: apiKey, AI_MODEL: model, AI_DAILY_CAP } = result.data;
   const { account, warnings } = readSmsAccount(result.data);
+  const ai = readAiAccount(result.data);
+  warnings.push(...ai.warnings);
   if (PUBLIC_URL && !isPrivateTransport(PUBLIC_URL)) warnings.push(NO_HTTPS_WARNING);
   return {
     port: PORT,
@@ -132,7 +149,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     trustProxy: TRUST_PROXY === '1',
     vapidSubject: VAPID_SUBJECT ?? (PUBLIC_URL?.startsWith('https:') ? PUBLIC_URL : 'mailto:admin@example.com'),
     sms: { paramMax: SMS_PARAM_MAX, dailyCap: SMS_DAILY_CAP, account },
-    ai: { dailyCap: AI_DAILY_CAP, account: apiKey ? { apiKey, model } : null },
+    ai: { dailyCap: result.data.AI_DAILY_CAP, account: ai.account },
     warnings,
   };
 }
@@ -147,6 +164,17 @@ function readSmsAccount(env: z.infer<typeof envSchema>): { account: SmsAccount |
   const missing = needed.filter(([, value]) => !value).map(([name]) => name);
   if (missing.length === needed.length) return { account: null, warnings: [] };
   return { account: null, warnings: [`پیامک خاموش است، چون این متغیرها خالی‌اند: ${missing.join('، ')}`] };
+}
+
+function readAiAccount(env: z.infer<typeof envSchema>): { account: AiAccount | null; warnings: string[] } {
+  const { AI_BASE_URL, AI_API_KEY, AI_MODEL } = env;
+  if (AI_BASE_URL && AI_MODEL) {
+    const account = { baseUrl: AI_BASE_URL, apiKey: AI_API_KEY ?? null, model: AI_MODEL };
+    return { account, warnings: isPrivateTransport(AI_BASE_URL) ? [] : [AI_NO_HTTPS_WARNING] };
+  }
+  if (!AI_BASE_URL && !AI_MODEL && !AI_API_KEY) return { account: null, warnings: [] };
+  const missing = Object.entries({ AI_BASE_URL, AI_MODEL }).filter(([, value]) => !value).map(([name]) => name);
+  return { account: null, warnings: [`هوش مصنوعی خاموش است، چون این متغیرها خالی‌اند: ${missing.join('، ')}`] };
 }
 
 /** The configuration of this process; when it is wrong, says so and stops. */

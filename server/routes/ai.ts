@@ -43,7 +43,7 @@ const recipeWishBody = z.strictObject({ text: z.string().trim().min(2).max(6000)
 const FAILURES: Record<AiFailure, [status: number, message: string]> = {
   unreachable: [502, 'هوش مصنوعی جواب نداد؛ کمی بعد دوباره امتحان کنید.'],
   busy: [503, 'هوش مصنوعی الان شلوغ است؛ یکی دو دقیقه‌ی دیگر دوباره امتحان کنید.'],
-  account: [502, 'هوش مصنوعی درخواست را نپذیرفت؛ صاحب سرور باید کلید، اعتبار حساب و نام مدل را نگاه کند.'],
+  account: [502, 'هوش مصنوعی درخواست را نپذیرفت؛ صاحب سرور باید نشانی سرویس، کلید، اعتبار حساب و نام مدل را نگاه کند.'],
   refused: [422, 'هوش مصنوعی به این درخواست جواب نداد؛ جور دیگری بنویسید.'],
   unreadable: [502, 'جواب هوش مصنوعی به درد نخورد؛ دوباره امتحان کنید.'],
 };
@@ -73,11 +73,13 @@ export function aiRoutes(api: FastifyInstance, ctx: AppContext) {
       if (!(error instanceof AiError)) throw error;
       request.log.warn({ kind, reason: error.reason, detail: error.message }, 'the AI did not help');
       const [status, message] = FAILURES[error.reason];
-      throw new HttpError(status, `ai_${error.reason}`, message);
+      // The usual reason with a model that otherwise works.
+      const hint = kind === 'scan' && error.reason === 'account' ? ' شاید هم این مدل عکس نمی‌بیند.' : '';
+      throw new HttpError(status, `ai_${error.reason}`, message + hint);
     }
   }
 
-  api.get('/ai', (): AiStatus => ({ configured: ai !== undefined, left: ai ? left() : 0 }));
+  api.get('/ai', (): AiStatus => ({ configured: ai !== undefined, host: ai?.host ?? null, left: ai ? left() : 0 }));
 
   api.post('/pantry/scan', { bodyLimit: SCAN_LIMIT }, async (request): Promise<ScanResult> => {
     const { images } = parseBody(scanBody, request.body);

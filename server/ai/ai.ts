@@ -31,6 +31,8 @@ export type ReadWish = {
 
 /** What the program asks an AI. It proposes, and never changes anything itself. Failures are AiErrors. */
 export type Ai = {
+  /** Where the questions go, such as api.example.com; the members are told, because their photos go there. */
+  host: string;
   /** The food in photos. known has the names the home already uses. */
   readPantry(input: { images: ScanRequest['images']; known: string[]; today: string }): Promise<SeenFood[]>;
   /** What meal a sentence asks for. now is the local day and time, like '2026-12-31 14:05 (Thursday)'. */
@@ -40,15 +42,15 @@ export type Ai = {
 };
 
 /**
- * unreachable: no answer; busy: too many requests or an overloaded service; account: the key, the credit or the
- * model is wrong; refused: it does not want to answer this; unreadable: the answer makes no sense.
+ * unreachable: no answer; busy: too many requests or an overloaded service; account: the address, the key, the
+ * credit or the model is wrong; refused: it does not want to answer this; unreadable: the answer makes no sense.
  */
 export type AiFailure = 'unreachable' | 'busy' | 'account' | 'refused' | 'unreadable';
 
 export class AiError extends Error {
   reason: AiFailure;
 
-  /** The detail is for the log and never has the key or what the member sent. */
+  /** The detail is for the log of the owner and never has the key. */
   constructor(reason: AiFailure, detail: string) {
     super(detail);
     this.reason = reason;

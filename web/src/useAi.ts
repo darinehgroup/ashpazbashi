@@ -31,6 +31,8 @@ export function useAi() {
   return {
     /** Null until the server has told. */
     configured: status.data?.configured ?? null,
+    /** Whose server it is. */
+    host: status.data?.host ?? '',
     left: status.data?.left ?? 0,
     busy,
     error,

@@ -228,8 +228,10 @@ export type LotEnd = { finished: boolean };
 
 /** GET /api/ai */
 export type AiStatus = {
-  /** Whether this installation has a key for the AI at all. */
+  /** Whether this installation is connected to an AI at all. */
   configured: boolean;
+  /** Whose server gets the photos and the sentences, such as api.example.com. */
+  host: string | null;
   /** How many more requests the home can make today. */
   left: number;
 };

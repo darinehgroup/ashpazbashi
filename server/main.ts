@@ -1,4 +1,4 @@
-import { createClaude } from './ai/claude.ts';
+import { createChatAi } from './ai/chat.ts';
 import { buildApp } from './app.ts';
 import { baseUrl, readConfig } from './config.ts';
 import { removePid, writePid } from './pid.ts';
@@ -15,7 +15,7 @@ const app = buildApp({
     push: createWebPushSender(config.vapidSubject, vapidKeys),
     sms: account ? createSmsIrSender(account) : undefined,
   }),
-  ai: config.ai.account ? createClaude(config.ai.account) : undefined,
+  ai: config.ai.account ? createChatAi(config.ai.account) : undefined,
   onSetupLink: (link) => (setupLink = link),
 });
 

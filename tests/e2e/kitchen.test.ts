@@ -19,6 +19,7 @@ const PNG = Buffer.from(
 
 const seen = { amount: null, unit: null, place: null, expiresOn: null, unsure: false };
 const ai: Ai = {
+  host: 'ai.example.com',
   readPantry: async ({ images }) => {
     assert.equal(images[0]!.type, 'image/jpeg', 'the photo was made small on the device');
     return [
@@ -88,6 +89,7 @@ test('photos fill the pantry, and the pantry shows what to use first', { timeout
   await heading(page, 'افزودن به انبار').waitFor();
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'bag.png', mimeType: 'image/png', buffer: PNG });
   await page.getByRole('img', { name: 'عکس ۱' }).waitFor();
+  await page.getByText('ai.example.com').waitFor();
   await page.getByRole('button', { name: /تشخیص بده/ }).click();
   await page.getByText('خوب دیده نشد؛ نگاهی بیندازید').waitFor();
   await page.getByText('در فهرست خرید است و خریده حساب می‌شود').waitFor();
