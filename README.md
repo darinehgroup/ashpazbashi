@@ -1,6 +1,6 @@
 # AshpazBashi (آشپزباشی)
 
-**[راهنمای فارسی](README_FA.md)** · Persian guide
+**[Persian Guide (فارسی)](README_FA.md)**
 
 A cooking assistant in Persian: what is at home, what to buy, and what to cook with it. No account and no server; it works offline too.
 
