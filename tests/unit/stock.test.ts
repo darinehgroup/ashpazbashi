@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Action, type Actor, applyAction, type ItemState, NEW_ITEM, type Stock } from '../../core/stock.ts';
+import { type Action, applyAction, type Context, type ItemState, NEW_ITEM, type Stock } from '../../core/stock.ts';
 
-const actor: Actor = { memberId: 2, now: 2000, wantId: 'new-want' };
-const requested = { wanted: true, wantId: 'new-want', addedBy: 2, addedAt: 2000 };
+const context: Context = { now: 2000, wantId: 'new-want' };
+const requested = { wanted: true, wantId: 'new-want', addedAt: 2000 };
 const offList = { stock: 'have', wanted: false, wantId: null, quantity: '', note: '' } as const;
 
 function item(stock: Stock, tracked: boolean, wanted: boolean): ItemState {
@@ -14,7 +14,6 @@ function item(stock: Stock, tracked: boolean, wanted: boolean): ItemState {
     wantId: wanted ? 'old-want' : null,
     quantity: wanted ? '۲ بطری' : '',
     note: wanted ? 'کم‌چرب' : '',
-    addedBy: 1,
     addedAt: 1000,
   };
 }
@@ -31,8 +30,8 @@ const states = {
 type StateName = keyof typeof states;
 const names = Object.keys(states) as StateName[];
 
-const bought = { stock: 'low', wantId: 'bought-want', quantity: '۱', note: 'ن', addedBy: 3 } as const;
-const restored = { wanted: true, wantId: 'bought-want', quantity: '۱', note: 'ن', addedBy: 3 };
+const bought = { stock: 'low', wantId: 'bought-want', quantity: '۱', note: 'ن' } as const;
+const restored = { wanted: true, wantId: 'bought-want', quantity: '۱', note: 'ن' };
 
 type Expected = { status: string; event?: string; next?: Partial<ItemState> };
 const unchanged: Expected = { status: 'unchanged' };
@@ -121,21 +120,13 @@ const table: [name: string, action: Action, expected: Record<StateName, Expected
     low: untracked,
     out: untracked,
   }],
-  ['buy', { type: 'buy', wantId: 'old-want' }, {
+  ['buy', { type: 'buy' }, {
     'untracked, off the list': notWanted,
     'untracked, on the list': purchase,
     'have, off the list': notWanted,
     'have, on the list': purchase,
     low: purchase,
     out: purchase,
-  }],
-  ['buy an older request', { type: 'buy', wantId: 'older-want' }, {
-    'untracked, off the list': notWanted,
-    'untracked, on the list': notWanted,
-    'have, off the list': notWanted,
-    'have, on the list': notWanted,
-    low: notWanted,
-    out: notWanted,
   }],
   ['undo a purchase', { type: 'undoBuy', bought }, {
     'untracked, off the list': { ...onlyVoided, next: restored },
@@ -155,7 +146,7 @@ function assertRules(state: ItemState) {
 }
 
 /** Applies the action and checks what is true of every outcome. */
-function run(before: ItemState, action: Action, by = actor) {
+function run(before: ItemState, action: Action, by = context) {
   const copy = structuredClone(before);
   const outcome = applyAction(before, action, by);
   assert.deepEqual(before, copy, 'the input does not change');
@@ -217,7 +208,7 @@ test('the event tells the quantity when there is one', () => {
   const quantityOf = (before: ItemState, action: Action) => run(before, action).event?.detail.quantity;
   assert.equal(quantityOf(NEW_ITEM, { type: 'add', quantity: '۵', note: '', tracked: true }), '۵');
   assert.equal(quantityOf(NEW_ITEM, { type: 'add', quantity: '', note: '', tracked: true }), undefined);
-  assert.equal(quantityOf(states.low, { type: 'buy', wantId: 'old-want' }), '۲ بطری');
+  assert.equal(quantityOf(states.low, { type: 'buy' }), '۲ بطری');
   // The item is on the list again with its own quantity; the event is about the purchase.
   assert.equal(quantityOf(states.low, { type: 'undoBuy', bought }), '۱');
   assert.equal(quantityOf(states.low, { type: 'undoBuy', bought: { ...bought, quantity: '' } }), undefined);
@@ -227,14 +218,14 @@ test('an item added once, removed and then tracked is at home and not on the lis
   let state = run(NEW_ITEM, { type: 'add', quantity: '', note: '', tracked: false }).next;
   state = run(state, { type: 'remove' }).next;
   state = run(state, { type: 'setTracked', tracked: true }).next;
-  assert.deepEqual(state, { ...NEW_ITEM, tracked: true, addedBy: 2, addedAt: 2000 });
+  assert.deepEqual(state, { ...NEW_ITEM, tracked: true, addedAt: 2000 });
 });
 
 test('undoing a purchase after the tracking ended brings the item back without a stock', () => {
-  const { stock, wantId, quantity, note, addedBy } = states.low;
-  let state = run(states.low, { type: 'buy', wantId: 'old-want' }).next;
+  const { stock, wantId, quantity, note } = states.low;
+  let state = run(states.low, { type: 'buy' }).next;
   state = run(state, { type: 'setTracked', tracked: false }).next;
-  state = run(state, { type: 'undoBuy', bought: { stock, wantId: wantId!, quantity, note, addedBy } }).next;
+  state = run(state, { type: 'undoBuy', bought: { stock, wantId: wantId!, quantity, note } }).next;
   assert.deepEqual(state, { ...states.low, tracked: false, stock: 'have' });
 });
 

@@ -19,38 +19,11 @@ function Icon({ children, box = 24, ...props }: SVGProps<SVGSVGElement> & { box?
   );
 }
 
-export function LogoutIcon() {
-  return (
-    <Icon>
-      <path d="M13 4h5a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-5" />
-      <path d="M15 12H4m4-4-4 4 4 4" />
-    </Icon>
-  );
-}
-
 export function BellIcon() {
   return (
     <Icon>
       <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
       <path d="M10 21h4" />
-    </Icon>
-  );
-}
-
-export function MailIcon() {
-  return (
-    <Icon>
-      <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
-      <path d="m4 6.5 7 5.6a1.6 1.6 0 0 0 2 0l7-5.6M3.5 18l5.2-5M20.5 18l-5.2-5" />
-    </Icon>
-  );
-}
-
-export function ForwardIcon() {
-  return (
-    <Icon>
-      <path d="M20 12H4" />
-      <path d="m10 6-6 6 6 6" />
     </Icon>
   );
 }
@@ -80,16 +53,6 @@ export function ChevronForwardIcon() {
   );
 }
 
-/** Points to the right, which is back in a right-to-left page. */
-export function BackIcon() {
-  return (
-    <Icon>
-      <path d="M4 12h16" />
-      <path d="m14 6 6 6-6 6" />
-    </Icon>
-  );
-}
-
 export function HistoryIcon() {
   return (
     <Icon>
@@ -99,96 +62,12 @@ export function HistoryIcon() {
   );
 }
 
-export function DevicesIcon() {
-  return (
-    <Icon>
-      <path d="M14 8V5.5A1.5 1.5 0 0 0 12.5 4h-8A1.5 1.5 0 0 0 3 5.5v13A1.5 1.5 0 0 0 4.5 20H9" />
-      <rect x="12" y="10" width="9" height="10" rx="1.5" />
-      <path d="M6 17h2M15.5 17.5h2" />
-    </Icon>
-  );
-}
-
-export function LogoutAllIcon() {
-  return (
-    <Icon>
-      <path d="M9 7V4.5A1.5 1.5 0 0 0 7.5 3h-3A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17H6" />
-      <path d="M17 9V7.5A1.5 1.5 0 0 0 15.5 6h-5A1.5 1.5 0 0 0 9 7.5v12a1.5 1.5 0 0 0 1.5 1.5h5a1.5 1.5 0 0 0 1.5-1.5V18" />
-      <path d="M13 13.5h8m-3-3 3 3-3 3" />
-    </Icon>
-  );
-}
-
-export function ShareIcon() {
-  return (
-    <Icon>
-      <path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" />
-      <path d="M12 15V3m-4 4 4-4 4 4" />
-    </Icon>
-  );
-}
-
-/** Not sent yet. An hourglass: a round clock would look like the circles of an item's state. */
-export function HourglassIcon() {
-  return (
-    <Icon box={18}>
-      <path d="M4 2.5h10M4 15.5h10M5.2 2.5c0 3.5 2.3 4.6 3.8 6.5 1.5-1.9 3.8-3 3.8-6.5M5.2 15.5c0-3.5 2.3-4.6 3.8-6.5 1.5 1.9 3.8 3 3.8 6.5" />
-    </Icon>
-  );
-}
-
-export function InstallIcon() {
-  return (
-    <Icon>
-      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
-      <path d="M12 7v8m-3-3 3 3 3-3M10.5 18.5h3" />
-    </Icon>
-  );
-}
-
 // The buttons of the phone that the install guide names.
-
-export function ChromeIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="3.5" />
-      <path d="M12 8.5h8.3M9 13.8 4.8 6.6M15 13.8 10.8 21" />
-    </Icon>
-  );
-}
-
-export function SafariIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" />
-    </Icon>
-  );
-}
 
 export function MenuDotsIcon() {
   return (
     <Icon strokeWidth="3.2">
       <path d="M12 5h.01M12 12h.01M12 19h.01" />
-    </Icon>
-  );
-}
-
-export function AddToScreenIcon() {
-  return (
-    <Icon>
-      <rect x="4" y="4" width="16" height="16" rx="3" />
-      <path d="M12 8.5v7M8.5 12h7" />
-    </Icon>
-  );
-}
-
-export function KeyIcon() {
-  return (
-    <Icon>
-      <circle cx="8" cy="16" r="4.5" />
-      <path d="m11.3 12.7 8.2-8.2M15.5 8.5l3 3M18 6l2 2" />
     </Icon>
   );
 }
@@ -413,35 +292,6 @@ export function RefreshIcon() {
   );
 }
 
-/** Waves with a stroke through them: no connection. */
-export function NoSignalIcon() {
-  return (
-    <Icon>
-      <path d="m2 2 20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.6M16.2 11A10 10 0 0 1 19 13M12 20h.01" />
-    </Icon>
-  );
-}
-
-export function PeopleIcon() {
-  return (
-    <Icon>
-      <circle cx="9" cy="8.5" r="3.5" />
-      <path d="M3 19.5c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5" />
-      <circle cx="17" cy="9.5" r="2.5" />
-      <path d="M16.5 14.5c2.4.4 4.5 2 4.5 5" />
-    </Icon>
-  );
-}
-
-export function CopyIcon() {
-  return (
-    <Icon>
-      <rect x="8" y="8" width="12" height="12" rx="2.5" />
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-    </Icon>
-  );
-}
-
 /** For what the AI does. */
 export function SparkIcon() {
   return (
@@ -493,6 +343,24 @@ export function CrossIcon() {
     <Icon>
       <circle cx="12" cy="12" r="9" />
       <path d="m9 9 6 6M15 9l-6 6" />
+    </Icon>
+  );
+}
+
+export function SettingsIcon() {
+  return (
+    <Icon>
+      <path d="M4 7h7M17 7h3M4 17h3M13 17h7" />
+      <circle cx="14" cy="7" r="3" />
+      <circle cx="10" cy="17" r="3" />
+    </Icon>
+  );
+}
+
+export function SaveIcon() {
+  return (
+    <Icon>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
     </Icon>
   );
 }

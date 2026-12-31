@@ -1,497 +1,276 @@
-// The interface against the real server, in the installed Chromium. Needs `npm run build`.
+// The app as a whole: it opens without an account and without a network, keeps what is in it, and fits every screen.
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { type TestContext, test } from 'node:test';
-import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
-import { installClock, launchBrowser } from '../helpers/browser.ts';
-import { DAY, errorOf, fakeClock, setupHome, startTestServer, type TestServer, tempDir } from '../helpers/server.ts';
-import { openPage, OUR_HOME, profile } from '../helpers/pages.ts';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import type { Page } from 'playwright-core';
+import { launchBrowser } from '../helpers/browser.ts';
+import { startKitchen } from '../helpers/kitchen.ts';
+import { openApp, openPage, SETTINGS, startApp, stored } from '../helpers/pages.ts';
+import { startSite } from '../helpers/site.ts';
 
-/** A page with its own cookies. Problems it reports are checked when the test ends. */
-async function freshPage(t: TestContext, browser: Browser, options: BrowserContextOptions = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', ...options });
-  const page = await context.newPage();
-  page.setDefaultTimeout(5000);
-  return page;
-}
+const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+const composer = (page: Page) => page.getByRole('combobox', { name: 'افزودن به فهرست' });
+const shopRow = (page: Page, name: string) => page.locator('li.item', { has: page.locator('h4', { hasText: name }) });
+const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-/** Collects script errors, CSP violations and requests to other hosts. */
-function watch(page: Page, server: TestServer) {
-  const problems: string[] = [];
-  page.on('pageerror', (error) => problems.push(error.message));
-  page.on('console', (message) => {
-    // Chromium also logs every error status, such as the expected 401.
-    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) problems.push(message.text());
-  });
-  page.on('request', (request) => {
-    if (!request.url().startsWith(server.url)) problems.push(`foreign request: ${request.url()}`);
-  });
-  return problems;
-}
-
-async function start(t: TestContext, options: Parameters<typeof startTestServer>[1] = {}) {
-  const server = await startTestServer(t, options);
-  const browser = await launchBrowser(t);
-  return { server, browser, link: `${server.url}/#/setup/${server.setupCode}` };
-}
-
-const homeName = (page: Page) => page.getByLabel('نام خانه');
-const memberName = (page: Page) => page.getByLabel('نام شما');
-const create = (page: Page) => page.getByRole('button', { name: 'ساختن خانه' });
-const retry = (page: Page) => page.getByRole('button', { name: 'تلاش دوباره' });
-const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
-const logoutRow = (page: Page) => page.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' });
-const confirmLogout = (page: Page) => page.getByRole('button', { name: 'خارج می‌شوم' });
-
-async function fillAndCreate(page: Page, home = 'خانه‌ی ما', member = 'مریم') {
-  await homeName(page).fill(home);
-  await memberName(page).fill(member);
-  await create(page).click();
-}
-
-async function noSidewaysScroll(page: Page, where: string) {
-  const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.equal(extra, 0, `horizontal scroll: ${where}`);
+async function addToList(page: Page, name: string) {
+  await composer(page).fill(name);
+  await composer(page).press('Enter');
+  await shopRow(page, name).waitFor();
 }
 
 const focused = (page: Page) =>
   page.evaluate(() => {
     const element = document.activeElement!;
-    return element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent;
+    return (element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent)?.trim();
   });
 
-test('from the setup link to the shell, and out again', async (t) => {
-  const { server, browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  const problems = watch(page, server);
-
-  await page.goto(server.url);
-  await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
-  await page.getByText('پیوند راه‌اندازی را از لاگ سرور باز کنید.').waitFor();
-  assert.equal(await page.getByRole('button').count(), 0);
-
-  await page.goto(link);
-  await heading(page, 'به آشپزباشی خوش آمدید').waitFor();
-  assert.equal(await page.title(), 'راه‌اندازی خانه | آشپزباشی');
+test('it opens on today, asks for nothing, and keeps what is written down', async (t) => {
+  const { page, url } = await startApp(t);
+  await heading(page, 'امروز').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'fa');
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
-  await homeName(page).waitFor();
-  assert.equal(await homeName(page).getAttribute('autocomplete'), 'off');
-  assert.ok(page.url().includes(server.setupCode), 'the code stays in the address until the end');
+  assert.equal(await page.title(), 'امروز | آشپزباشی');
   assert.equal(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'سبد')), true);
-
-  await fillAndCreate(page);
-  await heading(page, 'امروز').waitFor();
-  await page.getByText('خانه ساخته شد. شما مدیر خانه هستید.').waitFor();
-  assert.equal(page.url(), `${server.url}/#/`);
-  assert.equal(await focused(page), 'امروز');
-  const tabs = page.getByRole('navigation', { name: 'بخش‌های آشپزباشی' }).getByRole('link');
+  assert.equal(await page.locator('input').count(), 0, 'no form stands before the app');
+  const tabs = page.getByRole('navigation').getByRole('link');
   assert.deepEqual(await tabs.allTextContents(), ['امروز', 'غذاها', 'خرید', 'آشپزخانه']);
   assert.equal(await tabs.nth(0).getAttribute('aria-current'), 'page');
 
-  await tabs.nth(3).click();
+  await openPage(page, 'آشپزخانه');
   await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
   assert.equal(await tabs.nth(3).getAttribute('aria-current'), 'page');
-  assert.equal(await tabs.nth(0).getAttribute('aria-current'), null);
-  assert.equal(await page.title(), 'آشپزخانه | آشپزباشی');
-  await profile(page).click();
-  const card = page.getByRole('region', { name: 'اطلاعات خانه و عضویت' });
-  assert.match((await card.textContent())!, /خانه‌ی ما.*مریم.*مدیر/);
-  await page.goBack();
-  await heading(page, 'آشپزخانه').waitFor();
-
+  await openPage(page, 'خرید');
+  await addToList(page, 'شیر');
   await page.reload();
-  await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
+  await shopRow(page, 'شیر').waitFor();
+  // Closed and opened again.
+  const again = await page.context().newPage();
+  await page.close();
+  await again.goto(`${url}/#/home`);
+  await again.locator('.zones').waitFor();
+  await again.getByRole('group', { name: 'وضعیت شیر در خانه' }).waitFor();
+});
 
-  // The used link in a fresh browser, and a made-up one: both say that the home exists.
-  for (const address of [link, `${server.url}/#/setup/AAAA-AAAA-AAAA`]) {
-    const other = await freshPage(t, browser);
-    await other.goto(address);
-    await heading(other, 'این خانه قبلاً ساخته شده است').waitFor();
-    await other.getByText('برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-    assert.equal(await other.locator('input, button').count(), 0);
-  }
-  // A signed-in device goes straight to the page of today.
-  await page.goto(link);
-  await heading(page, 'امروز').waitFor();
-  assert.equal(page.url(), `${server.url}/#/`);
-
-  await openPage(page, OUR_HOME);
-  await logoutRow(page).click();
-  await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از آشپزباشی در این دستگاه خارج می‌شوید؟').waitFor();
-  await confirmLogout(page).click();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  await page.getByText('از این دستگاه خارج شدید.').waitFor();
-  await page.goBack();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  assert.equal(await page.getByRole('navigation').count(), 0);
+test('once opened, it opens without a network too', async (t) => {
+  const { page, site, url } = await startApp(t);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await openPage(page, 'خرید');
+  await addToList(page, 'نان');
+  await site.stop();
   await page.reload();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  assert.deepEqual(problems, []);
+  await shopRow(page, 'نان').waitFor();
+  // The parts that are loaded later are kept as well.
+  await openPage(page, SETTINGS, 'پشتیبان');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'ساختن فایل پشتیبان' }).click();
+  // Read to its end: a browser with one on its way takes half a minute to close.
+  await (await download).path();
+  assert.equal(page.url(), `${url}/#/settings/backup`);
 });
 
-test('a setup link that is not valid shows no form', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser);
-  await page.goto(`${server.url}/#/setup/AAAA-AAAA-AAAA`);
-  await heading(page, 'این پیوند دیگر معتبر نیست').waitFor();
-  await page.getByText('سرور را دوباره راه‌اندازی کنید').waitFor();
-  assert.equal(await page.locator('input, button').count(), 0);
-  // Changing only the hash, without a reload, checks the new code.
-  await page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-  await homeName(page).waitFor();
+test('two windows show the same kitchen', async (t) => {
+  const { page, url } = await startApp(t, { hash: '#/shop' });
+  const other = await page.context().newPage();
+  await other.goto(`${url}/#/shop`);
+  await composer(other).waitFor();
+  await addToList(page, 'شیر');
+  await shopRow(other, 'شیر').waitFor();
+  await addToList(other, 'نان');
+  await shopRow(page, 'نان').waitFor();
+  const kitchen = await stored(page);
+  assert.deepEqual(kitchen.getState().items.map(({ name }) => name).sort(), ['شیر', 'نان']);
 });
 
-test('the fields are checked before anything is sent', async (t) => {
-  const { server, browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  let posts = 0;
-  page.on('request', (request) => request.url().endsWith('/api/setup') && posts++);
-  await page.goto(link);
-  await homeName(page).waitFor();
-  assert.equal(await page.locator('.field-error').count(), 0);
-
-  await create(page).click();
-  await page.getByText('نام خانه را بنویسید.').waitFor();
-  await page.getByText('نام خود را بنویسید.').waitFor();
-  assert.equal(await focused(page), 'نام خانه');
-  assert.equal(await homeName(page).getAttribute('aria-invalid'), 'true');
-  const describedBy = await homeName(page).getAttribute('aria-describedby');
-  assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), 'نام خانه را بنویسید.');
-
-  // A long name is not cut silently, and its message goes once the value is right.
-  await homeName(page).fill('ا'.repeat(41));
-  await page.getByText('نام خانه باید ۴۰ نویسه یا کمتر باشد.').waitFor();
-  assert.equal((await homeName(page).inputValue()).length, 41);
-  await memberName(page).fill('م'.repeat(31));
-  await page.getByText('نام شما باید ۳۰ نویسه یا کمتر باشد.').waitFor();
-  await homeName(page).fill('خانه');
-  assert.equal(await homeName(page).getAttribute('aria-invalid'), null);
-  await memberName(page).fill('   ');
-  await create(page).click();
-  await page.getByText('نام خود را بنویسید.').waitFor();
-  assert.equal(await focused(page), 'نام شما');
-  assert.equal(posts, 0);
-  assert.equal((await errorOf(await server.request('/api/session'))).setupNeeded, true);
-});
-
-test('a slow request is sent only once', async (t) => {
-  const { browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  let posts = 0;
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/setup', async (route) => {
-    posts++;
-    await held;
-    await route.continue();
+test('where nothing can be kept, everything works and the page says so', async (t) => {
+  const site = await startSite(t);
+  const browser = await launchBrowser(t);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('not here', 'SecurityError');
+    };
   });
-  await page.goto(link);
-  await fillAndCreate(page);
-  const busy = page.getByRole('button', { name: 'در حال ساختن خانه…' });
-  assert.equal(await busy.getAttribute('aria-disabled'), 'true');
-  assert.equal(await homeName(page).getAttribute('readonly'), '');
-  await busy.click({ force: true });
-  await memberName(page).press('Enter');
-  release();
-  await heading(page, 'امروز').waitFor();
-  assert.equal(posts, 1);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/#/shop`);
+  await page.getByText('این مرورگر چیزی نگه نمی‌دارد').waitFor();
+  await addToList(page, 'شیر');
 });
 
-test('a lost connection keeps the values and allows another try', async (t) => {
-  const { browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  await page.route('**/api/codes/check', (route) => route.abort());
-  await page.goto(link);
-  await page.getByRole('alert').getByText('پیوند بررسی نشد. اتصال اینترنت را بررسی کنید.').waitFor();
-  await page.unroute('**/api/codes/check');
-  await retry(page).click();
+test('a backup brings the kitchen to another device, without the key of the AI', async (t) => {
+  const kitchen = startKitchen({ now: Date.now() });
+  kitchen.store({ name: 'برنج', amount: 5, unit: 'kg' });
+  kitchen.add('شیر');
+  const account = { apiKey: 'a-secret-key' };
+  const { page, browser, url } = await startApp(t, { tables: kitchen.getTables(), account });
+  await openPage(page, SETTINGS, 'پشتیبان');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'ساختن فایل پشتیبان' }).click();
+  const download = await downloading;
+  assert.match(download.suggestedFilename(), /^ashpazbashi-\d{4}-\d\d-\d\d\.json$/);
+  const path = await download.path();
+  assert.ok(!readFileSync(path, 'utf8').includes(account.apiKey));
 
-  await page.route('**/api/setup', (route) => route.abort());
-  await fillAndCreate(page);
-  await page.getByRole('alert').getByText('ساختن خانه تأیید نشد. اتصال اینترنت را بررسی کنید.').waitFor();
-  assert.equal(await homeName(page).inputValue(), 'خانه‌ی ما');
-  assert.equal(await memberName(page).inputValue(), 'مریم');
-  await page.unroute('**/api/setup');
-  await retry(page).click();
-  await heading(page, 'امروز').waitFor();
+  const phone = await openApp(browser, url, { hash: '#/shop' });
+  await addToList(phone, 'نان');
+  await openPage(phone, SETTINGS, 'پشتیبان');
+  const picker = phone.locator('input[type=file]');
+  await picker.setInputFiles({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"some":"thing"}') });
+  await phone.getByText('این فایل، پشتیبان آشپزباشی نیست.').waitFor();
+
+  await picker.setInputFiles(path);
+  const dialog = phone.getByRole('dialog', { name: 'برگرداندن اطلاعات' });
+  await dialog.getByText('۲ قلم، ۰ برنامه و ۰ رسپی خودتان').waitFor();
+  await dialog.getByRole('button', { name: 'نه، بماند' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.ok((await stored(phone)).item('نان'), 'nothing has changed yet');
+  await picker.setInputFiles(path);
+  await dialog.getByRole('button', { name: 'برگردان' }).click();
+  await phone.locator('.toast').getByText('اطلاعات از فایل پشتیبان برگشت.').waitFor();
+  await phone.reload();
+  await openPage(phone, 'خرید');
+  await shopRow(phone, 'شیر').waitFor();
+  assert.equal(await shopRow(phone, 'نان').count(), 0);
+  assert.equal((await stored(phone)).item('برنج')!.lots[0]!.amount, 5);
 });
 
-test('a lost answer is looked up before the home is made again', async (t) => {
-  const { browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  let posts = 0;
-  // The server does its work, but the answer never reaches the page.
-  await page.route('**/api/setup', async (route) => {
-    posts++;
-    await route.fetch();
-    await route.abort();
-  });
-  await page.goto(link);
-  await fillAndCreate(page);
-  await page.getByRole('alert').waitFor();
-  await retry(page).click();
-  await heading(page, 'امروز').waitFor();
-  assert.equal(posts, 1);
+test('the hours of sleep are set, and stay', async (t) => {
+  const { page } = await startApp(t);
+  await openPage(page, SETTINGS, 'ساعت خواب');
+  const time = (name: string) => page.getByRole('combobox', { name, exact: true });
+  // A browser cannot be woken up, so it does not offer to remind.
+  assert.equal(await page.getByRole('switch').count(), 0);
+  await time('از').selectOption('22:00');
+  await time('تا').selectOption('22:00');
+  await page.getByText('ساعت خوابی حساب نمی‌شود').waitFor();
+  await time('تا').selectOption('06:30');
+  await page.reload();
+  assert.equal(await time('از').inputValue(), '22:00');
+  await page.getByRole('link', { name: /تنظیمات/ }).click();
+  await page.getByText('خواب از ۲۲:۰۰ تا ۶:۳۰').waitFor();
+  assert.match((await focused(page))!, /^ساعت خواب/, 'back on the row that led there');
 });
 
-// The tab has seen "not set up yet" before it learns otherwise; going back must not show that again.
-for (const when of ['before the link is opened', 'while the form is open', 'while the form is open and then offline']) {
-  test(`a home made elsewhere ${when}`, async (t) => {
-    const { server, browser } = await start(t);
-    const page = await freshPage(t, browser);
-    await page.goto(server.url);
-    await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
-    const openLink = () => page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-
-    if (when === 'before the link is opened') {
-      await setupHome(server);
-      await openLink();
-    } else {
-      await openLink();
-      await homeName(page).waitFor();
-      await setupHome(server);
-      // The answer to the form is then the only thing that tells.
-      if (when.endsWith('offline')) await page.route('**/api/session', (route) => route.abort());
-      await fillAndCreate(page, 'خانه‌ی دیگر', 'علی');
-    }
-    await heading(page, 'این خانه قبلاً ساخته شده است').waitFor();
-    await page.goBack();
-    await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  });
-}
-
-test('what the tab learned earlier does not override a valid link', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser);
-  // The tab has seen a home; since then the data of the server was cleared.
-  await page.route('**/api/session', (route) =>
-    route.fulfill({ status: 401, json: { error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false } }),
-  );
-  await page.goto(server.url);
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  await page.unroute('**/api/session');
-  await page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-  await homeName(page).waitFor();
+test('light or dark follows the device until one is chosen', async (t) => {
+  const { page } = await startApp(t, { colorScheme: 'dark', reducedMotion: 'reduce', hash: '#/settings' });
+  const DARK = 'rgb(24, 17, 29)';
+  const LIGHT = 'rgb(255, 255, 255)';
+  const choice = page.getByRole('group', { name: 'پوسته‌ی ظاهری' });
+  assert.equal(await choice.getByRole('radio', { name: 'مثل دستگاه' }).isChecked(), true);
+  assert.equal(await background(page), DARK);
+  await choice.getByText('روشن').click();
+  assert.equal(await background(page), LIGHT);
+  await page.reload();
+  await choice.waitFor();
+  assert.equal(await choice.getByRole('radio', { name: 'روشن' }).isChecked(), true);
+  assert.equal(await background(page), LIGHT);
+  await choice.getByText('مثل دستگاه').click();
+  assert.equal(await background(page), DARK);
+  await page.emulateMedia({ colorScheme: 'light' });
+  // The page hears of it at its next frame.
+  await page.waitForFunction((light) => getComputedStyle(document.body).backgroundColor === light, LIGHT);
 });
 
-test('too many tries block the button until the server allows again', async (t) => {
-  const clock = fakeClock();
-  const { server, browser, link } = await start(t, { clock, limits: { attempts: { max: 2, windowMs: 60_000 } } });
-  const page = await freshPage(t, browser);
-  await installClock(page);
-  await page.goto(link);
-  await homeName(page).waitFor();
-
-  for (let i = 0; i < 2; i++) await server.post('/api/codes/check', { kind: 'setup', code: 'AAAA' });
-  await fillAndCreate(page);
-  await page.getByRole('alert').getByText('تعداد تلاش‌ها زیاد است').waitFor();
-  assert.equal(await retry(page).getAttribute('aria-disabled'), 'true');
-  assert.equal(await homeName(page).inputValue(), 'خانه‌ی ما');
-
-  // The same on a freshly opened link, where there is no form yet.
-  const other = await freshPage(t, browser);
-  await installClock(other);
-  await other.goto(link);
-  await heading(other, 'تعداد تلاش‌ها زیاد است').waitFor();
-  await other.getByText('چند دقیقه‌ی دیگر دوباره امتحان کنید.').waitFor();
-  assert.equal(await retry(other).getAttribute('aria-disabled'), 'true');
-
-  clock.time += 61_000;
-  await other.clock.runFor(61_000);
-  assert.equal(await retry(other).getAttribute('aria-disabled'), null);
-  await retry(other).click();
-  await homeName(other).waitFor();
-
-  await page.clock.runFor(61_000);
-  await retry(page).click();
-  await heading(page, 'امروز').waitFor();
-});
-
-test('the first screen while and after the server does not answer', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser);
-  await installClock(page);
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/session', async (route) => {
-    await held;
-    await route.abort();
-  });
-  await page.goto(server.url);
-  await heading(page, 'آشپزباشی').waitFor();
-  assert.equal(await page.getByRole('status').textContent(), 'در حال آماده‌سازی آشپزباشی');
-  await page.clock.runFor(3100);
-  await page.getByText('در حال آماده‌سازی…').waitFor();
-  release();
-  const failed = page.getByRole('alert').getByText('آشپزباشی باز نشد. دوباره امتحان کنید.');
-  await failed.waitFor();
-  await retry(page).click();
-  await failed.waitFor();
-  await page.context().setOffline(true);
-  await page.getByText('برای باز کردن آشپزباشی به اینترنت وصل شوید.').waitFor();
-  await page.unroute('**/api/session');
-  // Back on a network the app asks again by itself.
-  await page.context().setOffline(false);
-  await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
-});
-
-/** Opens the page of a new home. */
-async function signedInPage(t: TestContext, browser: Browser, server: TestServer, options: BrowserContextOptions = {}) {
-  const page = await freshPage(t, browser, options);
-  await page.goto(`${server.url}/#/setup/${server.setupCode}`);
-  await fillAndCreate(page);
-  await heading(page, 'امروز').waitFor();
-  await openPage(page, OUR_HOME);
-  return page;
-}
-
-test('logout that fails stays in the dialog', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await signedInPage(t, browser, server);
-  await page.route('**/api/logout', (route) => route.abort());
-  await logoutRow(page).click();
-  await confirmLogout(page).click();
-  await page.getByRole('dialog').getByRole('alert').getByText('خروج انجام نشد. اتصال اینترنت را بررسی کنید.').waitFor();
-  await page.unroute('**/api/logout');
-  await page.getByRole('dialog').getByRole('button', { name: 'تلاش دوباره' }).click();
-  await page.getByText('از این دستگاه خارج شدید.').waitFor();
-});
-
-test('a session that has ended leads to the signed-out screen', async (t) => {
-  const clock = fakeClock();
-  const { server, browser } = await start(t, { clock });
-  const page = await signedInPage(t, browser, server);
-
-  // Noticed on coming back to the app.
-  clock.time += 91 * DAY;
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-});
-
-test('any 401 leads to the signed-out screen, even when the home cannot be checked', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await signedInPage(t, browser, server);
-  await page.context().clearCookies();
-  await page.route('**/api/session', (route) => route.abort());
-  await logoutRow(page).click();
-  await confirmLogout(page).click();
-  await heading(page, 'وضعیت خانه مشخص نشد. دوباره امتحان کنید.').waitFor();
-  await page.unroute('**/api/session');
-  await retry(page).click();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-});
-
-test('a warning stays while the internet is off', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await signedInPage(t, browser, server);
-  await page.context().setOffline(true);
-  const bar = page.locator('.net');
-  await bar.getByText('اینترنت قطع است. آخرین فهرست را می‌بینید.').waitFor();
-  await page.context().setOffline(false);
-  await bar.waitFor({ state: 'detached' });
-});
-
-test('after a restart the home stays and no new link appears', async (t) => {
-  const dataDir = join(tempDir(t), 'data');
-  const first = await startTestServer(t, { dataDir });
-  const cookie = await setupHome(first);
-  await first.close();
-  const second = await startTestServer(t, { dataDir });
-  assert.equal(second.setupLink, undefined);
-  assert.equal((await second.request('/api/session', { cookie })).status, 200);
-});
-
-test('the whole way with the keyboard only', async (t) => {
-  const { server, browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  const problems = watch(page, server);
+test('the way around with the keyboard only', async (t) => {
+  const { page, url } = await startApp(t, { account: { apiKey: 'key' } });
   const tabTo = async (name: string) => {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       await page.keyboard.press('Tab');
-      if ((await focused(page))?.trim() === name) return;
+      if ((await focused(page)) === name) return;
     }
     assert.fail(`Tab never reached ${name}`);
   };
-
-  await page.goto(link);
-  await homeName(page).waitFor();
-  await tabTo('نام خانه');
-  await page.keyboard.type('خانه‌ی ما');
-  await page.keyboard.press('Enter'); // the next field, not an error
-  assert.equal(await focused(page), 'نام شما');
-  assert.equal(await page.locator('.field-error').count(), 0);
-  await page.keyboard.type('مریم');
-  await page.keyboard.press('Enter');
-  await heading(page, 'امروز').waitFor();
-
   await tabTo('رفتن به محتوای صفحه');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'content');
-  assert.equal(page.url(), `${server.url}/#/`);
-
-  // The picture of the member stands in the header, before the content.
+  assert.equal(page.url(), `${url}/#/`, 'the address belongs to the router');
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await focused(page), 'خانه‌ی ما و تنظیمات، مریم');
+  assert.equal(await focused(page), 'تنظیمات');
   await page.keyboard.press('Enter');
-  await logoutRow(page).waitFor();
-  await tabTo('خروج از آشپزباشی در این دستگاه');
+  await heading(page, 'تنظیمات').waitFor();
+  assert.equal(await focused(page), 'تنظیمات');
+  await page.keyboard.press('Tab');
+  assert.match((await focused(page))!, /^هوش مصنوعی/);
   await page.keyboard.press('Enter');
-  assert.equal(await focused(page), 'می‌مانم');
+  await heading(page, 'هوش مصنوعی').waitFor();
+
+  await tabTo('قطع کردن و پاک کردن کلید');
+  await page.keyboard.press('Enter');
+  assert.equal(await focused(page), 'بماند');
   // The focus stays inside the dialog.
   await page.keyboard.press('Tab');
-  assert.equal(await focused(page), 'خارج می‌شوم');
+  assert.equal(await focused(page), 'پاک شود');
   await page.keyboard.press('Tab');
-  assert.equal(await focused(page), 'می‌مانم');
-  await page.keyboard.press('Shift+Tab');
-  assert.equal(await focused(page), 'خارج می‌شوم');
+  assert.equal(await focused(page), 'بماند');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(await focused(page), 'خروج از آشپزباشی در این دستگاه');
-
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  assert.deepEqual(problems, []);
+  assert.equal(await focused(page), 'قطع کردن و پاک کردن کلید');
 });
 
-for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
-  test(`long names and large text fit at ${width}px`, async (t) => {
-    const { browser, link } = await start(t);
-    const page = await freshPage(t, browser, { viewport: { width, height } });
-    const enlarge = () => page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-    await page.goto(link);
-    await homeName(page).waitFor();
-    await noSidewaysScroll(page, 'setup');
-    await create(page).click();
-    await enlarge();
-    await noSidewaysScroll(page, 'setup errors, large text');
-    await fillAndCreate(page, 'خ'.repeat(40), 'م'.repeat(30));
-    await heading(page, 'امروز').waitFor();
-    await noSidewaysScroll(page, 'today, large text');
-    for (const tab of ['غذاها', 'خرید', 'آشپزخانه', OUR_HOME]) {
-      await openPage(page, tab);
-      await noSidewaysScroll(page, `${tab}, large text`);
-    }
-    // The message about the new home lies above the tabs for five seconds; with large text it covers the row.
-    await page.locator('.toast').waitFor({ state: 'detached', timeout: 8000 });
-    // What gets the focus is scrolled clear of the tab bar.
-    await logoutRow(page).focus();
-    const row = (await logoutRow(page).boundingBox())!;
-    const tabs = (await page.getByRole('navigation').boundingBox())!;
-    // Within a pixel: scroll positions are rounded.
-    if (width < 900) assert.ok(row.y + row.height <= tabs.y + 1, 'the focused row is not under the tabs');
-    await logoutRow(page).click();
-    await noSidewaysScroll(page, 'dialog, large text');
-    const box = (await confirmLogout(page).boundingBox())!;
-    assert.ok(box.x >= 0 && box.x + box.width <= width && box.height >= 44);
-  });
-}
+test('every page fits small and wide screens and large text, with targets for a finger', { timeout: 120_000 }, async (t) => {
+  const now = Date.now();
+  const kitchen = startKitchen({ now });
+  const today = kitchen.today();
+  const long = 'دستمال کاغذی آشپزخانه‌ی سه‌لایه‌ی بسیار نرم';
+  kitchen.store(
+    { name: 'برنج', amount: 5, unit: 'kg' },
+    { name: 'گوشت خورشتی', amount: 1, unit: 'kg', place: 'freezer' },
+    { name: 'گوشت خورشتی', amount: 300, unit: 'g', place: 'fridge', expiresOn: today },
+  );
+  kitchen.add(long, { quantity: 'دو بسته‌ی بزرگ', note: 'ن'.repeat(80) });
+  kitchen.add('شیر');
+  kitchen.buy(kitchen.item('شیر')!);
+  const plan = kitchen.savePlan({ dishes: [{ recipeId: 'ghormeh-sabzi', servings: 6 }], day: startKitchen({ now: now + 2 * 86_400_000 }).today(), time: '20:00' });
+  const paths: [path: string, ready: string][] = [
+    ['#/', '.hero-dish'],
+    ['#/shop', 'li.item'],
+    ['#/home', '.lots'],
+    ['#/home/add', '.photo-buttons'],
+    [`#/home/item/${kitchen.item('برنج')!.id}`, '.lot-actions'],
+    ['#/cook', '.recipe-row'],
+    ['#/cook/recipe/ghormeh-sabzi', '.recipe-steps'],
+    ['#/cook/new?dishes=ghormeh-sabzi.6,chelo.6', '.timeline'],
+    [`#/cook/plan/${plan.id}`, '.timeline'],
+    [`#/cook/plan/${plan.id}/start`, '.stove-text'],
+    ['#/cook/write', '.save-bar'],
+    ['#/settings', '.appearance'],
+    ['#/settings/ai', '.guide'],
+    ['#/settings/reminders', '.when'],
+    ['#/settings/backup', '.settings-part'],
+    ['#/settings/history', 'li.event'],
+  ];
+  const site = await startSite(t);
+  const browser = await launchBrowser(t);
+  const looks = [{ width: 320, zoom: 1 }, { width: 390, zoom: 2 }, { width: 1280, zoom: 1 }];
+  const wrong: string[] = [];
+  await Promise.all(
+    looks.map(async ({ width, zoom }) => {
+      const page = await openApp(browser, site.url, { tables: kitchen.getTables(), account: { apiKey: 'key' }, viewport: { width, height: 800 } });
+      for (const [path, ready] of paths) {
+        await page.goto(`${site.url}/${path}`);
+        await page.locator(ready).first().waitFor();
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), `${zoom * 100}%`);
+        const { extra, small } = await page.evaluate(() => {
+          // A link in the middle of a sentence is as high as its line, and a buy button reaches over its whole row.
+          const targets = [...document.querySelectorAll<HTMLElement>('main :is(a, button, select, summary, label.button)')];
+          const low = targets.filter((element) => {
+            const { width, height } = element.getBoundingClientRect();
+            return width > 0 && height < 43.5 && !element.closest('p, .guide, .buy-button');
+          });
+          const { scrollWidth, clientWidth } = document.documentElement;
+          return { extra: scrollWidth - clientWidth, small: low.map((element) => element.textContent) };
+        });
+        if (extra > 0) wrong.push(`${path} is ${extra}px too wide at ${width}px, text at ${zoom * 100}%`);
+        if (small.length) wrong.push(`${path} at ${width}px has small targets: ${small.join(' | ')}`);
+      }
+    }),
+  );
+  assert.deepEqual(wrong, []);
+});
 
 test('the tabs move to a column on the right at exactly 900px', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await signedInPage(t, browser, server, { viewport: { width: 899, height: 800 } });
+  const { page } = await startApp(t, { viewport: { width: 899, height: 800 } });
   const nav = page.getByRole('navigation');
   const bottom = (await nav.boundingBox())!;
   // A bar that floats a little above the end of the screen, in the middle.
@@ -504,19 +283,4 @@ test('the tabs move to a column on the right at exactly 900px', async (t) => {
   assert.equal(side.width, 248);
   const content = (await page.getByRole('main').boundingBox())!;
   assert.ok(side.x >= content.x + content.width, 'the tabs are to the right of the content');
-  await page.setViewportSize({ width: 1440, height: 900 });
-  assert.ok((await page.locator('.home-card').boundingBox())!.width <= 720);
-});
-
-test('dark mode and reduced motion follow the device', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser, { colorScheme: 'dark', reducedMotion: 'reduce' });
-  await page.route('**/api/session', () => {});
-  await page.goto(server.url);
-  await page.locator('.dots i').first().waitFor();
-  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(24, 17, 29)');
-  assert.equal(await page.locator('.dots i').first().evaluate((dot) => getComputedStyle(dot).animationName), 'none');
-  await page.emulateMedia({ colorScheme: 'light' });
-  // The page hears of it at its next frame.
-  await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)');
 });

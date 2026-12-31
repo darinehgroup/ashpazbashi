@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayName, isValidItemName, isValidMemberName, nameKey } from '../../core/normalize.ts';
+import { displayName, isValidItemName, nameKey } from '../../core/normalize.ts';
 
 test('displayName cleans the text and uses the Persian yeh and kaf', () => {
   assert.equal(displayName('  \u0634\u064a\u0631 \t \u0643\u0645\u200c\u0686\u0631\u0628 '), 'شیر کم\u200cچرب');
@@ -50,10 +50,4 @@ test('isValidItemName allows 1 to 60 characters and needs a key', () => {
   assert.equal(isValidItemName('ش'.repeat(60)), true);
   assert.equal(isValidItemName('ش'.repeat(61)), false);
   for (const name of ['', '\u200c', '\u0621', '\u0640\u0640', '\u3164']) assert.equal(isValidItemName(name), false);
-});
-
-test('isValidMemberName allows 1 to 30 characters and needs a key', () => {
-  assert.equal(isValidMemberName('ش'.repeat(30)), true);
-  assert.equal(isValidMemberName('ش'.repeat(31)), false);
-  for (const name of ['', '\u200c', '\u0621', '\u0640', '\u064e']) assert.equal(isValidMemberName(name), false);
 });

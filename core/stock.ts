@@ -1,5 +1,4 @@
-// The rules of an item: what each action does to it. Pure, so the interface can use it too, to show
-// a change before the server has answered.
+// The rules of an item: what each action does to it.
 //
 // Two rules hold for every state:
 // a) A tracked item that is low or out is always on the shopping list.
@@ -18,8 +17,7 @@ export type ItemState = {
   /** Empty when there is none, and always when the item is not on the list. */
   quantity: string;
   note: string;
-  /** Who last put the item on the list, and when. */
-  addedBy: number | null;
+  /** When the item was last put on the list. */
   addedAt: number | null;
 };
 
@@ -31,24 +29,23 @@ export const NEW_ITEM: ItemState = {
   wantId: null,
   quantity: '',
   note: '',
-  addedBy: null,
   addedAt: null,
 };
 
 /** What a purchase remembers of the item, to put it back on the list. */
-export type BoughtState = { stock: Stock; wantId: string; quantity: string; note: string; addedBy: number | null };
+export type BoughtState = { stock: Stock; wantId: string; quantity: string; note: string };
 
 export type Action =
   | { type: 'add'; quantity: string; note: string; tracked: boolean }
   | { type: 'setStock'; stock: Stock }
   | { type: 'remove' }
   | { type: 'setTracked'; tracked: boolean }
-  | { type: 'buy'; wantId: string }
+  | { type: 'buy' }
   | { type: 'undoBuy'; bought: BoughtState }
   | { type: 'undo'; to: ItemState };
 
-/** Who acts and when; wantId is a new random UUID, used only if the item comes on the list. */
-export type Actor = { memberId: number; now: number; wantId: string };
+/** wantId is a new one, used only if the item comes on the list. */
+export type Context = { now: number; wantId: string };
 
 export type ItemEventType =
   | 'item_added'
@@ -78,14 +75,14 @@ export type Outcome = {
   event: { type: ItemEventType; detail: ItemChange } | null;
 };
 
-export function applyAction(item: ItemState, action: Action, actor: Actor): Outcome {
+export function applyAction(item: ItemState, action: Action, context: Context): Outcome {
   switch (action.type) {
     case 'add': {
       const tracked = item.tracked || action.tracked;
       const stock = tracked && !item.tracked ? 'out' : item.stock;
       if (!item.wanted) {
         const { quantity, note } = action;
-        return changed('added', 'item_added', item, { ...item, ...request(actor), tracked, stock, quantity, note });
+        return changed('added', 'item_added', item, { ...item, ...request(context), tracked, stock, quantity, note });
       }
       const next = {
         ...item,
@@ -104,7 +101,7 @@ export function applyAction(item: ItemState, action: Action, actor: Actor): Outc
       if (!item.tracked) return { status: 'not_tracked', next: item, event: null };
       if (stock === item.stock) return unchanged(item);
       if (stock === 'have') return changed('changed', 'stock_changed', item, offList(item));
-      return changed('changed', 'stock_changed', item, { ...item, ...(item.wanted ? {} : request(actor)), stock });
+      return changed('changed', 'stock_changed', item, { ...item, ...(item.wanted ? {} : request(context)), stock });
     }
 
     case 'remove':
@@ -120,7 +117,7 @@ export function applyAction(item: ItemState, action: Action, actor: Actor): Outc
       return changed('changed', 'item_untracked', item, { ...offList(item), tracked: false });
 
     case 'buy':
-      if (!item.wanted || item.wantId !== action.wantId) return { status: 'not_wanted', next: item, event: null };
+      if (!item.wanted) return { status: 'not_wanted', next: item, event: null };
       return changed('bought', 'item_bought', item, offList(item));
 
     case 'undoBuy': {
@@ -140,8 +137,8 @@ export function sameState(a: ItemState, b: ItemState): boolean {
   return (Object.keys(NEW_ITEM) as (keyof ItemState)[]).every((key) => a[key] === b[key]);
 }
 
-function request({ memberId, now, wantId }: Actor) {
-  return { wanted: true, wantId, addedBy: memberId, addedAt: now };
+function request({ now, wantId }: Context) {
+  return { wanted: true, wantId, addedAt: now };
 }
 
 /** Whatever takes an item off the list also leaves it at 'have'; anything else would break rule a. */

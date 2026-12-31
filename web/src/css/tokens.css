@@ -6,6 +6,8 @@
      connection moves everything that sticks to the top. */
   --color-field: #8a7596;
   --bar-height: 0px;
+  /* The status bar of the phone, over which the app and the installed page reach. */
+  --safe-top: env(safe-area-inset-top, 0px);
 
   /* Brand & Core Surfaces */
   --color-bg: #FFFFFF;

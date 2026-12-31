@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Item, RecipeCard } from '../../core/api.ts';
+import type { Item, RecipeCard } from '../../core/shapes.ts';
 import type { PlanTask } from '../../core/plan.ts';
 import { fromLocal } from '../../core/time.ts';
 import { dayName, durationLabel, expiryLabel, fromPersian, toPersian, whenLabel } from '../../web/src/format.ts';
@@ -54,7 +54,7 @@ test('what has to be used first comes in the order of its day', () => {
     item(2, { lots: [{ ...lot, expiresOn: '2026-12-30' }] }),
     item(3, { lots: [late] }),
     item(4, { lots: [lot], stock: 'out' }),
-    item(5, {}),
+    item(5, { lots: [] }),
   ];
   assert.deepEqual(expiring(items, TODAY).map(({ item, day }) => [item.id, day]), [[2, '2026-12-30'], [1, '2027-01-01']]);
 });

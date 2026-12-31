@@ -1,6 +1,6 @@
-// A recipe of the home: written down by the AI from a wish or a pasted text, or by hand, and always looked at.
+// A recipe of one's own: written down by the AI from a wish or a pasted text, or by hand, and always looked at.
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import type { RecipeDraft, RecipeInput } from '../../../core/api.ts';
+import type { RecipeInput } from '../../../core/shapes.ts';
 import { foodOf } from '../../../core/foods.ts';
 import { displayName, nameKey } from '../../../core/normalize.ts';
 import type { Unit } from '../../../core/amounts.ts';
@@ -17,8 +17,9 @@ import {
   TASTES,
 } from '../../../core/recipes.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call } from '../api.ts';
+import type { Actions } from '../actions.tsx';
+import { useAi } from '../ai/useAi.ts';
+import { AiFailed, AiOffer } from '../components/AiParts.tsx';
 import { Button } from '../components/Button.tsx';
 import { DishPhoto } from '../components/DishPhoto.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
@@ -27,11 +28,12 @@ import { CheckIcon, PlusIcon, SparkIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { TextField } from '../components/TextField.tsx';
 import { fa } from '../format.ts';
-import { useCut, useLeaveGuard } from '../hooks.ts';
+import { useLeaveGuard } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
+import { Refusal } from '../kitchen/refusal.ts';
 import { KIND_LABELS } from '../meals.ts';
 import { recipePath } from '../route.ts';
-import { uuid } from '../store.ts';
-import { useAi } from '../useAi.ts';
+import { uuid } from '../uuid.ts';
 
 const WISH_MAX = 6000;
 
@@ -69,11 +71,10 @@ function inOrder(steps: RecipeInput['steps']): RecipeInput['steps'] {
   return sorted;
 }
 
-type Props = { actions: Actions; onStored(): void };
+type Props = { kitchen: Kitchen; actions: Actions };
 
-export function WriteRecipe({ actions, onStored }: Props) {
-  const cutOff = useCut() !== null;
-  const ai = useAi();
+export function WriteRecipe({ kitchen, actions }: Props) {
+  const ai = useAi(kitchen);
   const [wish, setWish] = useState('');
   const [head, setHead] = useState(EMPTY);
   const [needs, setNeeds] = useState<NeedRow[]>(() => [newNeed()]);
@@ -86,7 +87,6 @@ export function WriteRecipe({ actions, onStored }: Props) {
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const review = useRef<HTMLHeadingElement>(null);
-  const offline = cutOff ? () => actions.explain(NEEDS_NET) : undefined;
 
   useLeaveGuard(touched && stored === null, (leave) => {
     opener.current = document.activeElement as HTMLElement;
@@ -112,11 +112,10 @@ export function WriteRecipe({ actions, onStored }: Props) {
 
   async function ask(event: FormEvent) {
     event.preventDefault();
-    if (offline) return offline();
     if (wish.trim().length < 2) return;
-    const draft = await ai.ask<RecipeDraft>('/api/recipes/write', { text: wish });
+    const draft = await ai.ask((asking, context) => asking.writeRecipe(context, wish));
     if (!draft) return;
-    const { needs, steps, keeps, about = '', ...rest } = draft.recipe;
+    const { needs, steps, keeps, about = '', ...rest } = draft;
     setHead({ ...rest, about, fridge: writeNumber(keeps.fridge || null), freezer: writeNumber(keeps.freezer || null) });
     setNeeds(needs.map((need) => ({ id: uuid(), name: need.name, amount: writeNumber(need.amount), unit: need.unit ?? 'g', optional: need.optional })));
     setSteps(inOrder(steps).map((step) => ({ ...step, minutesText: writeNumber(step.minutes) })));
@@ -132,7 +131,7 @@ export function WriteRecipe({ actions, onStored }: Props) {
     setTouched(true);
   }
 
-  /** What is wrong with the form in words, or the recipe to send. */
+  /** What is wrong with the form in words, or the recipe. */
   function read(): string | RecipeInput {
     const wanted = needs.filter(({ name }) => displayName(name));
     const written = steps.filter(({ text }) => text.trim());
@@ -168,24 +167,26 @@ export function WriteRecipe({ actions, onStored }: Props) {
 
   async function store(event: FormEvent) {
     event.preventDefault();
-    if (busy || offline) return offline?.();
+    if (busy) return;
     const recipe = read();
     if (typeof recipe === 'string') return setError(recipe);
     setBusy(true);
     setError('');
-    const result = await call<{ id: string }>('/api/recipes', recipe);
-    setBusy(false);
-    if (!result.ok) {
-      return setError(result.failure.status === 0 ? 'ثبت تأیید نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
+    try {
+      const id = await kitchen.addRecipe(recipe);
+      actions.setToast({ text: 'رسپی به رسپی‌ها اضافه شد.' });
+      setStored(id);
+    } catch (refusal) {
+      if (!(refusal instanceof Refusal)) throw refusal;
+      setError(refusal.message);
+    } finally {
+      setBusy(false);
     }
-    onStored();
-    actions.setToast({ text: 'رسپی به رسپی‌های خانه اضافه شد.' });
-    setStored(result.data.id);
   }
 
   return (
     <div className="page">
-      {ai.configured && (
+      {ai.connected && (
         <form className="card wish" onSubmit={(event) => void ask(event)}>
           <label className="field-label" htmlFor="recipe-wish">
             نام غذا، توضیح، یا متن یک رسپی
@@ -199,18 +200,15 @@ export function WriteRecipe({ actions, onStored }: Props) {
             value={wish}
             onChange={(event) => setWish(event.target.value)}
           />
-          <Button variant="primary" type="submit" busy={ai.busy} offline={offline} inactive={ai.left === 0}>
+          <Button variant="primary" type="submit" busy={ai.busy}>
             <SparkIcon />
             <span>{ai.busy ? 'در حال نوشتن رسپی' : 'هوش مصنوعی بنویسد'}</span>
           </Button>
-          <p className="hint">
-            {ai.left === 0
-              ? 'سهم امروز خانه از هوش مصنوعی تمام شده است؛ فرم زیر بدون آن هم کار می‌کند.'
-              : 'تا دو دقیقه طول می‌کشد. نتیجه در فرم زیر می‌آید و تا نبینید ثبت نمی‌شود.'}
-          </p>
-          {ai.error && <Notice tone="problem">{ai.error}</Notice>}
+          <p className="hint">تا دو دقیقه طول می‌کشد. نتیجه در فرم زیر می‌آید و تا نبینید ثبت نمی‌شود.</p>
+          {ai.problem && <AiFailed problem={ai.problem} />}
         </form>
       )}
+      {!ai.connected && <AiOffer>هوش مصنوعی می‌تواند رسپی را از یک جمله یا متن کپی‌شده بنویسد.</AiOffer>}
 
       <form className="write-form" onSubmit={(event) => void store(event)} noValidate>
         <section className="card">
@@ -341,7 +339,7 @@ export function WriteRecipe({ actions, onStored }: Props) {
 
         <div className="save-bar">
           {error && <Notice tone="problem">{error}</Notice>}
-          <Button variant="primary" type="submit" className="wide" busy={busy} offline={offline}>
+          <Button variant="primary" type="submit" className="wide" busy={busy}>
             {busy ? 'در حال ثبت' : 'ثبت رسپی'}
           </Button>
         </div>
@@ -353,9 +351,6 @@ export function WriteRecipe({ actions, onStored }: Props) {
           text="اگر بروید، چیزهایی که نوشته‌اید پاک می‌شود."
           safeLabel="می‌مانم"
           confirmLabel="پاک شود"
-          busyLabel=""
-          busy={false}
-          error=""
           opener={opener}
           onSafe={() => setLeaving(null)}
           onConfirm={() => {

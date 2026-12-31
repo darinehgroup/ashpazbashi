@@ -1,6 +1,6 @@
 // Photos for the AI: made small on the device, which saves data and money and leaves the place data behind.
 
-import { uuid } from './store.ts';
+import { uuid } from './uuid.ts';
 
 /** The long side that the AI looks at; more would only be sent for nothing. */
 const LONG_SIDE = 1568;

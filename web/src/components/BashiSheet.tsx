@@ -1,19 +1,18 @@
 // What the cook in the middle of the bar offers: the ways to a meal, from what is at home to a wish.
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import type { Recipes } from '../../../core/api.ts';
+import { useAi } from '../ai/useAi.ts';
 import { fa } from '../format.ts';
-import { newPlanPath, PUT_AWAY_PATH, WRITE_RECIPE_PATH } from '../route.ts';
-import { useAi } from '../useAi.ts';
-import { useRead } from '../useRead.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
+import { AI_PATH, newPlanPath, PUT_AWAY_PATH, WRITE_RECIPE_PATH } from '../route.ts';
 import { Bashi } from './brand.tsx';
 import { Button } from './Button.tsx';
 import { CalendarIcon, CameraIcon, CloseIcon, EditIcon, SparkIcon, TickIcon } from './icons.tsx';
 
-/** As long as the server takes it: see WISH_MAX in PlanEditor.tsx. */
+/** See WISH_MAX in PlanEditor.tsx. */
 const WISH_MAX = 500;
 
 type Props = {
-  rev: number | undefined;
+  kitchen: Kitchen;
   /** Shows the recipes that need no shopping. */
   onReady(): void;
   /** Takes a wish like "فردا ناهار برای ۶ نفر قورمه‌سبزی" to the page of a new plan. */
@@ -21,12 +20,11 @@ type Props = {
   onClose(): void;
 };
 
-export function BashiSheet({ rev, onReady, onWish, onClose }: Props) {
+export function BashiSheet({ kitchen, onReady, onWish, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const recipes = useRead<Recipes>('/api/recipes', rev);
-  const ai = useAi();
+  const ai = useAi(kitchen);
   const [wish, setWish] = useState('');
-  const ready = recipes.data?.recipes.filter(({ missing }) => missing === 0).length;
+  const ready = kitchen.getRecipes().filter(({ missing }) => missing === 0).length;
 
   useEffect(() => {
     const element = dialog.current!;
@@ -86,15 +84,15 @@ export function BashiSheet({ rev, onReady, onWish, onClose }: Props) {
         <div className="bashi-choices">
           <button type="button" className="bashi-choice" onClick={onReady}>
             <Choice mood="khoresh" icon={<TickIcon />} title="با چیزهایی که داریم">
-              {ready === undefined ? 'غذاهایی که خرید لازم ندارند' : ready ? `${fa(ready)} غذا بدون خرید آماده است` : 'فعلاً هیچ غذایی بدون خرید نمی‌شود'}
+              {ready ? `${fa(ready)} غذا بدون خرید آماده است` : 'فعلاً هیچ غذایی بدون خرید نمی‌شود'}
             </Choice>
           </button>
           <a className="bashi-choice" href={PUT_AWAY_PATH} onClick={onClose}>
-            <Choice mood="polo" icon={<CameraIcon />} title={ai.configured ? 'از یخچال یا خریدها عکس بگیر' : 'بگو چه چیزهایی در خانه هست'}>
+            <Choice mood="polo" icon={<CameraIcon />} title={ai.connected ? 'از یخچال یا خریدها عکس بگیر' : 'بگو چه چیزهایی در خانه هست'}>
               موجودی را ثبت کن تا پیشنهادها دقیق شوند
             </Choice>
           </a>
-          {ai.configured ? (
+          {ai.connected ? (
             <form className="bashi-wish" onSubmit={ask}>
               <label htmlFor="bashi-wish">بنویس چه می‌خواهی:</label>
               <textarea
@@ -120,9 +118,14 @@ export function BashiSheet({ rev, onReady, onWish, onClose }: Props) {
           )}
           <a className="bashi-choice" href={WRITE_RECIPE_PATH} onClick={onClose}>
             <Choice mood="fast" icon={<EditIcon />} title="یک رسپی تازه بساز">
-              دستور غذای خودت را برای خانه نگه دار
+              دستور غذای خودت را نگه دار
             </Choice>
           </a>
+          {!ai.connected && (
+            <a className="bashi-more" href={AI_PATH} onClick={onClose}>
+              با هوش مصنوعی، نوشتن هم کافی است
+            </a>
+          )}
         </div>
       </div>
     </dialog>

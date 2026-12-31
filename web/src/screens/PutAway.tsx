@@ -1,13 +1,14 @@
-// "Add to the pantry": from photos or by hand. Nothing is stored before the member has looked at it.
+// "Add to the pantry": from photos or by hand. Nothing is stored before the user has looked at it.
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import type { PantryEntry, PantryResult, ScanResult } from '../../../core/api.ts';
+import type { PantryEntry } from '../../../core/shapes.ts';
 import type { Unit } from '../../../core/amounts.ts';
 import { foodOf, type Place } from '../../../core/foods.ts';
 import { displayName, isValidItemName, nameKey } from '../../../core/normalize.ts';
 import { guessExpiry, usualPlace } from '../../../core/pantry.ts';
 import { ITEM_NAME_MAX } from '../../../core/text.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call } from '../api.ts';
+import type { Actions } from '../actions.tsx';
+import { useAi } from '../ai/useAi.ts';
+import { AiFailed, AiOffer } from '../components/AiParts.tsx';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { AmountField, DateField, PlaceSelect, readNumber, writeNumber } from '../components/fields.tsx';
@@ -15,14 +16,14 @@ import { FoodMark } from '../components/FoodMark.tsx';
 import { BasketIcon, CameraIcon, PlusIcon, SparkIcon, TrashIcon, WarningIcon } from '../components/icons.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { count, fa } from '../format.ts';
-import { useCut, useLeaveGuard } from '../hooks.ts';
+import { useLeaveGuard } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { lotLabel } from '../lots.ts';
 import { type Photo, PHOTOS_MAX, readPhoto } from '../photos.ts';
 import { TAB_PATHS } from '../route.ts';
-import { uuid } from '../store.ts';
-import { useAi } from '../useAi.ts';
+import { uuid } from '../uuid.ts';
 
-/** The server takes no more at once. */
+/** More than this at once is hard to look through. */
 const ENTRIES_MAX = 60;
 
 type Row = {
@@ -39,38 +40,32 @@ type Row = {
 };
 
 type Props = {
-  today: string;
-  /** nameKey of what is on the shopping list: putting it away counts as buying it. */
-  listed: ReadonlySet<string>;
+  kitchen: Kitchen;
   actions: Actions;
-  onStored(): void;
 };
 
-export function PutAway({ today, listed, actions, onStored }: Props) {
-  const cutOff = useCut() !== null;
-  const ai = useAi();
+export function PutAway({ kitchen, actions }: Props) {
+  const today = kitchen.today();
+  // Putting away what is on the shopping list counts as buying it.
+  const listed = new Set(kitchen.getState().items.flatMap(({ wanted, name }) => (wanted ? [nameKey(name)] : [])));
+  const ai = useAi(kitchen);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [photoNote, setPhotoNote] = useState('');
   const [found, setFound] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLHeadingElement>(null);
-  // The same number for the same rows: sent twice, they are stored once.
-  const request = useRef({ id: '', body: '' });
   const stored = useRef(false);
 
   useLeaveGuard(rows.length > 0, (leave) => {
     opener.current = document.activeElement as HTMLElement;
     setLeaving(() => leave);
   });
-
-  const offline = cutOff ? () => actions.explain(NEEDS_NET) : undefined;
 
   async function takePhotos(input: HTMLInputElement) {
     const files = [...(input.files ?? [])];
@@ -87,16 +82,16 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
   async function scan() {
     setFound('');
     const images = photos.map(({ type, data }) => ({ type, data }));
-    const result = await ai.ask<ScanResult>('/api/pantry/scan', { images });
-    if (!result) return;
-    const seen = result.entries.map(
+    const entries = await ai.ask((asking, context) => asking.scan(context, images));
+    if (!entries) return;
+    const seen = entries.map(
       (entry): Row => ({
         id: uuid(),
         name: entry.name,
-        place: entry.place ?? 'cabinet',
-        amount: writeNumber(entry.amount ?? null),
+        place: entry.place,
+        amount: writeNumber(entry.amount),
         unit: entry.unit ?? foodOf(entry.name)?.unit ?? 'piece',
-        expiresOn: entry.expiresOn ?? null,
+        expiresOn: entry.expiresOn,
         guessed: entry.guessed,
         unsure: entry.unsure,
         open: false,
@@ -136,8 +131,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
 
   const isWrong = (row: Row) => !isValidItemName(displayName(row.name)) || Number.isNaN(readNumber(row.amount));
 
-  async function store() {
-    if (busy) return;
+  function store() {
     if (rows.some(isWrong)) {
       setRows(rows.map((row) => (isWrong(row) ? { ...row, open: true } : row)));
       return setError('نام یا مقدار بعضی قلم‌ها درست نیست؛ آن‌ها باز شده‌اند.');
@@ -148,23 +142,16 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         name: displayName(row.name),
         place: row.place,
         ...(amount === null ? {} : { amount, unit: row.unit }),
-        // The server makes the same guess, and then knows that it is one.
+        // The kitchen makes the same guess, and then knows that it is one.
         ...(row.guessed ? {} : { expiresOn: row.expiresOn }),
       };
     });
-    const body = JSON.stringify(entries);
-    if (request.current.body !== body) request.current = { id: uuid(), body };
-    setBusy(true);
     setError('');
-    const result = await call<PantryResult>('/api/pantry', { requestId: request.current.id, entries });
-    setBusy(false);
-    if (!result.ok) {
-      return setError(result.failure.status === 0 ? 'ثبت تأیید نشد. اتصال را بررسی کنید و دوباره بزنید؛ چیزی دو بار ثبت نمی‌شود.' : result.failure.message);
-    }
+    const result = actions.attempt(() => kitchen.putAway(entries));
+    if (!result) return;
     stored.current = true;
     setRows([]);
-    onStored();
-    const { bought } = result.data;
+    const { bought } = result;
     actions.setToast({ text: `${count(entries.length)} در خانه ثبت شد${bought.length ? ` و ${count(bought.length)} خریده شد` : ''}.` });
   }
 
@@ -175,16 +162,11 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
 
   return (
     <div className="page">
-      <section className={ai.configured ? 'camera-drop' : 'card'} aria-labelledby="scan-title">
+      <section className={ai.connected ? 'camera-drop' : 'card'} aria-labelledby="scan-title">
         <CameraIcon />
         <h2 id="scan-title">از یخچال یا خریدها عکس بگیر</h2>
-        {ai.configured === false && (
-          <p className="hint">
-            تشخیص از روی عکس روی این نصب روشن نیست. صاحب سرور می‌تواند با وصل کردن یک هوش مصنوعی روشنش کند؛ تا آن وقت قلم‌ها را
-            با نام اضافه کنید.
-          </p>
-        )}
-        {ai.configured && (
+        {!ai.connected && <AiOffer>با هوش مصنوعی، از روی عکس معلوم می‌شود چه دارید؛ بدون آن قلم‌ها را با نام اضافه کنید.</AiOffer>}
+        {ai.connected && (
           <>
             <p>از کیسه‌ی خرید، قفسه‌ی یخچال یا رسید فروشگاه عکس بگیرید. تا {fa(PHOTOS_MAX)} عکس با هم فرستاده می‌شود.</p>
             {photos.length < PHOTOS_MAX && !ai.busy && (
@@ -218,7 +200,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
               </ul>
             )}
             {photos.length > 0 && (
-              <Button variant="primary" busy={ai.busy} offline={offline} inactive={ai.left === 0} onClick={() => void scan()}>
+              <Button variant="primary" busy={ai.busy} onClick={() => void scan()}>
                 <SparkIcon />
                 <span>{ai.busy ? 'در حال نگاه کردن به عکس‌ها' : 'تشخیص بده چه چیزهایی است'}</span>
               </Button>
@@ -226,11 +208,9 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
             <p className="hint" role="status">
               {photoNote || (ai.busy ? 'معمولاً کمتر از نیم دقیقه طول می‌کشد؛ تا تمام شود همین‌جا بمانید.' : '')}
             </p>
-            {ai.error && <Notice tone="problem">{ai.error}</Notice>}
+            {ai.problem && <AiFailed problem={ai.problem} />}
             <p className="hint">
-              عکس‌ها کوچک می‌شوند و برای هوش مصنوعی‌ای که صاحب سرور انتخاب کرده است (<bdi dir="ltr">{ai.host}</bdi>) فرستاده
-              می‌شوند. سرور خانه عکس‌ها را نگه نمی‌دارد.
-              {ai.left < 10 && ` سهم امروز خانه: ${fa(ai.left)} درخواست دیگر.`}
+              عکس‌ها کوچک می‌شوند و فقط برای تشخیص به سرویس هوش مصنوعی خودتان می‌روند؛ در برنامه نمی‌مانند.
             </p>
           </>
         )}
@@ -292,8 +272,8 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         </ul>
         {error && <Notice tone="problem">{error}</Notice>}
         {rows.length > 0 && (
-          <Button variant="basil" className="wide" busy={busy} offline={offline} onClick={() => void store()}>
-            {busy ? 'در حال ثبت' : `ثبت ${count(rows.length)} در خانه`}
+          <Button variant="basil" className="wide" onClick={store}>
+            ثبت {count(rows.length)} در خانه
           </Button>
         )}
       </section>
@@ -304,9 +284,6 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
           text={`${count(rows.length)} هنوز در خانه ثبت نشده است. اگر بروید پاک می‌شود.`}
           safeLabel="می‌مانم"
           confirmLabel="پاک شود"
-          busyLabel=""
-          busy={false}
-          error=""
           opener={opener}
           onSafe={() => setLeaving(null)}
           onConfirm={() => {

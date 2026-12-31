@@ -5,7 +5,7 @@ import type { Need, Recipe, Step } from '../../core/recipes.ts';
 import { lastShopping, minutesNeeded, nightsBefore, schedule, USUAL_NIGHT, type Job } from '../../core/schedule.ts';
 import { fromLocal, HOUR, isDay, MINUTE } from '../../core/time.ts';
 import { localTime } from '../../core/quiet.ts';
-import { cookbook } from '../../server/cookbook/index.ts';
+import { cookbook } from '../../core/cookbook/index.ts';
 
 const TEHRAN = 'Asia/Tehran';
 const at = (day: number, time: string) => fromLocal(`2027-01-${String(day).padStart(2, '0')}`, time, TEHRAN);

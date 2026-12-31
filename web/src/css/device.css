@@ -10,19 +10,17 @@
   }
 
   /* Without motion the mark stays still until the row drops it. */
-  .flash,
-  [data-marked] {
+  .flash {
     border-color: var(--color-saffron);
     background: var(--color-saffron-soft);
   }
 }
 
 @media (forced-colors: active) {
-  .net,
   .toast,
-  .badge,
-  .chip,
-  .fab {
+.badge,
+.chip,
+.fab {
     border: 1px solid CanvasText;
   }
 

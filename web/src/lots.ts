@@ -1,5 +1,5 @@
 // How what is at home is told: where, how much, and until when.
-import type { Item } from '../../core/api.ts';
+import type { Item } from '../../core/shapes.ts';
 import { amountLabel } from '../../core/amounts.ts';
 import { PLACE_LABELS } from '../../core/foods.ts';
 import { type Freshness, freshness, type LotState } from '../../core/pantry.ts';
@@ -28,7 +28,7 @@ export function urgency(lots: readonly LotState[], today: string): Freshness | n
 export function expiring(items: readonly Item[], today: string): { item: Item; day: string }[] {
   return items
     .flatMap((item) => {
-      const days = (item.lots ?? []).flatMap((lot) => (['soon', 'over'].includes(freshness(lot, today)!) ? [lot.expiresOn!] : []));
+      const days = item.lots.flatMap((lot) => (['soon', 'over'].includes(freshness(lot, today)!) ? [lot.expiresOn!] : []));
       return item.stock !== 'out' && days.length ? [{ item, day: days.toSorted()[0]! }] : [];
     })
     .sort((a, b) => a.day.localeCompare(b.day));

@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { Page, Route } from 'playwright-core';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
-import { startTestServer } from '../helpers/server.ts';
+import { startSite } from '../helpers/site.ts';
 
 async function start(t: TestContext) {
-  const server = await startTestServer(t);
+  const site = await startSite(t);
   const browser = await launchBrowser(t);
-  return { browser, url: `${server.url}/api/health` };
+  return { browser, url: `${site.url}/icon.svg` };
 }
 
 test('a request that follows the first page of a new context is not held', async (t) => {
@@ -37,12 +37,12 @@ test('a request that follows the first page of a new context is not held', async
   }
 });
 
-/** Sends a request as web/src/api.ts does, jumps far past its time limit, and then lets it be answered. */
+/** Sends a request as web/src/ai/chat.ts does, jumps far past its time limit, and then lets it be answered. */
 async function jumpOverARequest(page: Page) {
   const held: Route[] = [];
-  await page.route('**/api/health?held', (route) => void held.push(route));
+  await page.route('**/icon.svg?held', (route) => void held.push(route));
   const answered = page.evaluate(() =>
-    fetch('/api/health?held', { signal: AbortSignal.timeout(8000) }).then(
+    fetch('/icon.svg?held', { signal: AbortSignal.timeout(8000) }).then(
       () => 'answered',
       (error: Error) => error.name,
     ),
@@ -52,7 +52,7 @@ async function jumpOverARequest(page: Page) {
   // An abort that the jump had set off would be here first.
   await page.waitForTimeout(100);
   await held[0]!.continue().catch(() => {});
-  await page.unroute('**/api/health?held');
+  await page.unroute('**/icon.svg?held');
   return answered;
 }
 

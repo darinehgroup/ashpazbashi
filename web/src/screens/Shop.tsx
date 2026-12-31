@@ -1,49 +1,34 @@
-import type { Item, Purchase, State } from '../../../core/api.ts';
+import type { Item, Purchase, State } from '../../../core/shapes.ts';
 import { FOOD_KIND_LABELS } from '../../../core/foods.ts';
 import { nameKey } from '../../../core/normalize.ts';
-import { type Actions, NEEDS_NET, type Next, SEND_FIRST } from '../actions.tsx';
-import type { Failure } from '../api.ts';
+import type { Actions, Next } from '../actions.tsx';
 import { Bashi } from '../components/brand.tsx';
 import { Composer } from '../components/Composer.tsx';
 import { FoodMark } from '../components/FoodMark.tsx';
 import { CheckIcon, PlusIcon } from '../components/icons.tsx';
-import { Jump, LoadFailed, Placeholder, RowMenu, useFlash, Waiting } from '../components/rows.tsx';
+import { Jump, RowMenu, useFlash } from '../components/rows.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { count, recentLabel } from '../format.ts';
-import { useCut } from '../hooks.ts';
 import { byKind, shoppingList } from '../lists.ts';
-import type { Snapshot } from '../store.ts';
 
 const STARTERS = ['شیر', 'نان', 'تخم‌مرغ', 'برنج'];
 const DAY = 24 * 60 * 60 * 1000;
 
 type Props = {
-  state: State | null;
-  /** What waits to be sent, what others have just changed, and what they have just bought. */
-  sync: Pick<Snapshot, 'waiting' | 'marked' | 'leaving'>;
-  loadError: Failure | null;
+  state: State;
   actions: Actions;
   now: number;
-  onRetry(): void;
+  timeZone: string;
 };
 
-export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
-  const off = useCut() !== null;
-  // A row that another member has bought stays in its place for a moment, without its buttons.
-  const leaving = new Map(sync.leaving.map((gone) => [nameKey(gone.item.name), gone]));
-  const wanted = shoppingList([
-    ...(state?.items ?? []).filter((item) => !leaving.has(nameKey(item.name))),
-    ...[...leaving.values()].map((gone) => gone.item),
-  ]);
-  const aisles = byKind(wanted);
+export function Shop({ state, actions, now, timeZone }: Props) {
+  const aisles = byKind(shoppingList(state.items));
   // In the order in which it stands on the screen: the next row is the one below.
   const list = aisles.flatMap(({ items }) => items);
-  const waitingFor = list.filter((item) => !leaving.has(nameKey(item.name))).length;
-  const recent = (state?.recentPurchases ?? []).filter((purchase) => now - purchase.boughtAt <= DAY);
-  const memberName = (id: number | null) => state?.members.find((member) => member.id === id)?.name;
+  const recent = state.recentPurchases.filter((purchase) => now - purchase.boughtAt <= DAY);
 
   function nextAfter(index: number): Next {
-    const next = list.slice(index + 1).find((item) => !leaving.has(nameKey(item.name)));
+    const next = list[index + 1];
     if (!next) return { place: 'shop-title', focus: 'shop-title' };
     const key = nameKey(next.name);
     return { place: `row:${key}`, focus: `buy:${key}` };
@@ -51,18 +36,15 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
 
   return (
     <div className="page shop">
-      <Composer items={state?.items ?? []} onAdd={actions.add} />
+      <Composer items={state.items} onAdd={actions.add} />
 
       <section aria-labelledby="shopping-title">
         <h2 id="shopping-title" className="visually-hidden" tabIndex={-1} data-focus="shop-title">
-          قلم‌های خرید{waitingFor > 0 && `، ${count(waitingFor)}`}
+          قلم‌های خرید{list.length > 0 && `، ${count(list.length)}`}
         </h2>
         <Jump actions={actions} place="shop-title" />
 
-        {!state && loadError && <LoadFailed title="فهرست بار نشد" failure={loadError} onRetry={onRetry} />}
-        {!state && !loadError && <Placeholder text="در حال دریافت فهرست خرید…" shape="shop" />}
-
-        {state && list.length === 0 && (
+        {list.length === 0 && (
           <div className="empty-list">
             <Bashi />
             <p className="empty-title">همه‌چی داریم! بریم سراغ قابلمه؟</p>
@@ -89,23 +71,9 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
               {FOOD_KIND_LABELS[kind]}
             </h3>
             <ul className="items" aria-labelledby={`aisle-${kind}`}>
-              {items.map((item) => {
-                const key = nameKey(item.name);
-                return (
-                  <ShopRow
-                    key={key}
-                    item={item}
-                    addedBy={memberName(item.addedBy)}
-                    gone={leaving.has(key)}
-                    waiting={sync.waiting.items.has(key)}
-                    blocked={sync.waiting.blocked.has(key)}
-                    marked={sync.marked.has(key)}
-                    off={off}
-                    actions={actions}
-                    next={() => nextAfter(list.indexOf(item))}
-                  />
-                );
-              })}
+              {items.map((item) => (
+                <ShopRow key={item.id} item={item} actions={actions} next={() => nextAfter(list.indexOf(item))} />
+              ))}
             </ul>
           </div>
         ))}
@@ -120,16 +88,7 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
           </div>
           <ul className="recent-items">
             {recent.map((purchase) => (
-              <RecentRow
-                key={purchase.id}
-                purchase={purchase}
-                buyer={memberName(purchase.buyerId)}
-                time={recentLabel(purchase.boughtAt, now, state!.home.timezone)}
-                waiting={sync.waiting.purchases.has(purchase.id)}
-                marked={sync.marked.has(`purchase:${purchase.id}`)}
-                off={off}
-                actions={actions}
-              />
+              <RecentRow key={purchase.id} purchase={purchase} time={recentLabel(purchase.boughtAt, now, timeZone)} actions={actions} />
             ))}
           </ul>
         </section>
@@ -138,41 +97,23 @@ export function Shop({ state, sync, loadError, actions, now, onRetry }: Props) {
   );
 }
 
-type RowProps = {
-  item: Item;
-  addedBy: string | undefined;
-  /** Another member has just bought it. */
-  gone: boolean;
-  /** Its "add" has not been sent. */
-  waiting: boolean;
-  /** And the server has no request of it that could be bought. */
-  blocked: boolean;
-  marked: boolean;
-  off: boolean;
-  actions: Actions;
-  next(): Next;
-};
+type RowProps = { item: Item; actions: Actions; next(): Next };
 
-function ShopRow({ item, addedBy, gone, waiting, blocked, marked, off, actions, next }: RowProps) {
+function ShopRow({ item, actions, next }: RowProps) {
   const key = nameKey(item.name);
-  // An item the server does not have yet shows only that it waits: nobody has told its state.
-  const status = !gone && item.id > 0 && item.tracked && item.stock !== 'have' ? item.stock : null;
-  const ref = useFlash<HTMLLIElement>(actions, key);
+  const status = item.tracked && item.stock !== 'have' ? item.stock : null;
   return (
-    <li className="item" ref={ref} data-marked={marked || gone || undefined} data-gone={gone || undefined} data-waiting={waiting || undefined}>
-      {!gone && (
-        <button
-          type="button"
-          // Its area is the whole row; what else can be pressed there lies above it.
-          className={`buy-button${blocked ? ' is-off' : ''}`}
-          data-focus={`buy:${key}`}
-          aria-label={blocked ? `خریدم، ${item.name}، تا فرستاده شدن غیرفعال است` : `خریدم، ${item.name}`}
-          aria-disabled={blocked || undefined}
-          onClick={(event) => (blocked ? actions.explain(SEND_FIRST) : actions.buy(item, event.detail === 0, next()))}
-        >
-          <CheckIcon />
-        </button>
-      )}
+    <li className="item" ref={useFlash<HTMLLIElement>(actions, key)}>
+      <button
+        type="button"
+        // Its area is the whole row; what else can be pressed there lies above it.
+        className="buy-button"
+        data-focus={`buy:${key}`}
+        aria-label={`خریدم، ${item.name}`}
+        onClick={(event) => actions.buy(item, event.detail === 0, next())}
+      >
+        <CheckIcon />
+      </button>
       <FoodMark name={item.name} />
       <div className="item-info">
         <div className="item-title">
@@ -185,88 +126,45 @@ function ShopRow({ item, addedBy, gone, waiting, blocked, marked, off, actions, 
             </span>
           )}
         </div>
-        {(item.note || (addedBy && !waiting)) && (
+        {item.note && (
           <p className="meta">
-            {addedBy && !waiting && (
-              <span>
-                <bdi dir="auto">{addedBy}</bdi> اضافه کرد
-              </span>
-            )}
-            {item.note && (
-              <span className="note">
-                <bdi dir="auto">{item.note}</bdi>
-              </span>
-            )}
+            <span className="note">
+              <bdi dir="auto">{item.note}</bdi>
+            </span>
           </p>
         )}
-        {(waiting || gone || status) && (
+        {status && (
           <p className="item-state">
-            {gone && <StatusBadge status="have" />}
-            {status && <StatusBadge status={status} />}
-            {waiting && <Waiting />}
+            <StatusBadge status={status} />
           </p>
         )}
       </div>
-      {!gone && (
-        <RowMenu
-          name={item.name}
-          label="از فهرست بردار"
-          off={off || (blocked && item.id < 0)}
-          onPick={(keyboard) => actions.remove(item, keyboard, next())}
-        />
-      )}
-      {!gone && <Jump actions={actions} place={`row:${key}`} />}
+      <RowMenu name={item.name} label="از فهرست بردار" onPick={(keyboard) => actions.remove(item, keyboard, next())} />
+      <Jump actions={actions} place={`row:${key}`} />
     </li>
   );
 }
 
-type RecentProps = {
-  purchase: Purchase;
-  buyer: string | undefined;
-  time: string;
-  waiting: boolean;
-  marked: boolean;
-  off: boolean;
-  actions: Actions;
-};
-
-function RecentRow({ purchase, buyer, time, waiting, marked, off, actions }: RecentProps) {
+function RecentRow({ purchase, time, actions }: { purchase: Purchase; time: string; actions: Actions }) {
   return (
-    <li
-      className="recent-item"
-      ref={useFlash<HTMLLIElement>(actions, nameKey(purchase.itemName))}
-      data-marked={marked || undefined}
-      data-waiting={waiting || undefined}
-    >
+    <li className="recent-item" ref={useFlash<HTMLLIElement>(actions, nameKey(purchase.itemName))}>
       <FoodMark name={purchase.itemName} />
       <div className="item-info">
         <h3>
           <bdi dir="auto">{purchase.itemName}</bdi>
         </h3>
-        {waiting && (
-          <p className="item-state">
-            <StatusBadge status="have" />
-            <Waiting />
-          </p>
-        )}
         <p className="meta">
-          <bdi dir="auto">{buyer}</bdi>
-          <span aria-hidden="true"> · </span>
           <time dateTime={new Date(purchase.boughtAt).toISOString()}>{time}</time>
         </p>
       </div>
-      {/* A purchase that is not sent yet has nothing to take back on the server. */}
-      {!waiting && (
-        <button
-          type="button"
-          className={`button button-secondary button-small${off ? ' is-off' : ''}`}
-          aria-label={off ? `برگردان، ${purchase.itemName}، ${NEEDS_NET}` : `خرید ${purchase.itemName} را برگردان`}
-          aria-disabled={off || undefined}
-          onClick={(event) => actions.undoBuy(purchase, event.detail === 0)}
-        >
-          برگردان
-        </button>
-      )}
+      <button
+        type="button"
+        className="button button-secondary button-small"
+        aria-label={`خرید ${purchase.itemName} را برگردان`}
+        onClick={(event) => actions.undoBuy(purchase, event.detail === 0)}
+      >
+        برگردان
+      </button>
     </li>
   );
 }

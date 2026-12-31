@@ -67,7 +67,8 @@ function plan() {
 function ring() {
   try {
     navigator.vibrate?.([300, 150, 300, 150, 300]);
-    if (!audio) return;
+    // A timer outlives the page that started it. The app may sound by itself then; a browser may stay silent.
+    audio ??= new AudioContext();
     void audio.resume();
     for (const [index, pitch] of [880, 1100, 880, 1100, 1320].entries()) {
       const at = audio.currentTime + index * 0.28;
@@ -108,20 +109,21 @@ export function dropTimer(id: string) {
   set(timers.filter((timer) => timer.id !== id));
 }
 
-/** Those of one dish or plan, when it is over; all of them when the member leaves. */
+/** Those of one dish or plan, when it is over; all of them without a prefix. */
 export function dropTimers(prefix = '') {
   if (timers.some(({ id }) => id.startsWith(prefix))) set(timers.filter(({ id }) => !id.startsWith(prefix)));
 }
 
+export const getTimers = () => timers;
+
+export function subscribeTimers(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /** All timers, drawn again every second while one is running. */
 export function useTimers(): readonly Timer[] {
-  const list = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => timers,
-  );
+  const list = useSyncExternalStore(subscribeTimers, getTimers);
   const [, setTick] = useState(0);
   const running = list.some(({ endsAt, rung }) => endsAt !== null && !rung);
   useEffect(() => {

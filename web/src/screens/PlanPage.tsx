@@ -1,34 +1,29 @@
 // A plan while it is being cooked: what is still to buy, and the steps to tick.
 import { useEffect, useRef, useState } from 'react';
-import type { Plan, State } from '../../../core/api.ts';
+import type { Plan } from '../../../core/shapes.ts';
 import type { PlanNeed } from '../../../core/plan.ts';
-import { type Actions, NEEDS_NET } from '../actions.tsx';
-import { call } from '../api.ts';
+import type { Actions } from '../actions.tsx';
 import { Button } from '../components/Button.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { DishPhoto } from '../components/DishPhoto.tsx';
 import { FoodMark } from '../components/FoodMark.tsx';
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronForwardIcon, PlayIcon, PlusIcon, WarningIcon } from '../components/icons.tsx';
 import { NeedState } from '../components/NeedState.tsx';
-import { LoadFailed, Placeholder } from '../components/rows.tsx';
 import { Timeline } from '../components/Timeline.tsx';
 import { count, fa, whenLabel } from '../format.ts';
-import { useCut } from '../hooks.ts';
+import type { Kitchen } from '../kitchen/kitchen.ts';
 import { byLabel, reasonLabel, toBuyLabel } from '../meals.ts';
+import { isApp } from '../native.ts';
 import { cookPlanPath, editPlanPath, newPlanPath, recipePath, TAB_PATHS } from '../route.ts';
 import { dropTimers } from '../timers.ts';
-import { useRead } from '../useRead.ts';
 
 /** How often "now" moves on. */
 const TICK_MS = 20_000;
 
 type Props = {
   id: number;
-  state: State | null;
-  now(): number;
-  timeZone: string;
+  kitchen: Kitchen;
   actions: Actions;
-  onChanged(): void;
   /** The title of the page is known only here. */
   onTitle(title: string): void;
 };
@@ -52,17 +47,12 @@ const ENDINGS = {
   },
 };
 
-export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle }: Props) {
-  const page = useRead<Plan>(`/api/plans/${id}`, state?.rev);
-  const cutOff = useCut() !== null;
-  /** Ticks on their way to the server, shown already. */
-  const [ticks, setTicks] = useState<ReadonlyMap<string, boolean>>(new Map());
+export function PlanPage({ id, kitchen, actions, onTitle }: Props) {
+  const plan = kitchen.findPlan(id);
+  const timeZone = kitchen.timezone();
   const [ending, setEnding] = useState<Ending | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [, setMinute] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
-  const plan = page.data;
 
   useEffect(() => {
     const timer = setInterval(() => setMinute((count) => count + 1), TICK_MS);
@@ -73,65 +63,31 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
   }, [plan?.title]);
 
   if (!plan) {
-    if (page.failure?.status === 404) {
-      return (
-        <div className="page empty-list">
-          <p className="empty-title">این برنامه پیدا نشد.</p>
-        </div>
-      );
-    }
     return (
-      <div className="page">
-        {page.failure ? (
-          <LoadFailed title="برنامه بار نشد" failure={page.failure} onRetry={page.reload} />
-        ) : (
-          <Placeholder text="در حال دریافت برنامه…" shape="home" />
-        )}
+      <div className="page empty-list">
+        <p className="empty-title">این برنامه پیدا نشد.</p>
       </div>
     );
   }
 
   const { serveAt, status, dishes, needs, tasks } = plan;
-  const at = now();
+  const at = kitchen.now();
   const isOpen = status === 'open';
-  const isDone = (task: Plan['tasks'][number]) => ticks.get(task.key) ?? task.doneAt !== null;
+  const isDone = (task: Plan['tasks'][number]) => task.doneAt !== null;
   const done = tasks.filter(isDone).length;
   const buy = needs.filter((need) => need.status === 'buy').toSorted((a, b) => a.buyBy - b.buyBy);
   const unlisted = buy.filter(({ listed }) => !listed);
   const check = needs.filter((need) => need.status === 'check');
   const have = needs.filter((need) => need.status === 'have');
-  const nameOf = (memberId: number | null) => state?.members.find((member) => member.id === memberId)?.name;
 
-  async function tick(key: string, isTicked: boolean) {
-    if (cutOff) return actions.explain(NEEDS_NET);
-    setTicks((old) => new Map(old).set(key, isTicked));
-    const result = await call<Plan>(`/api/plans/${id}/tasks`, { key, done: isTicked });
-    setTicks((old) => {
-      const next = new Map(old);
-      next.delete(key);
-      return next;
-    });
-    if (result.ok) return page.set(result.data);
-    actions.explain(result.failure.status === 0 ? 'تیک ثبت نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
-    page.reload();
-  }
-
-  async function end() {
-    if (!ending || busy) return;
-    setBusy(true);
-    setError('');
-    const result = await call<Plan>(`/api/plans/${id}/end`, { status: ending });
-    setBusy(false);
-    if (!result.ok) return setError(result.failure.status === 0 ? 'ثبت تأیید نشد. اتصال اینترنت را بررسی کنید.' : result.failure.message);
-    page.set(result.data);
-    onChanged();
+  function end() {
+    if (!ending || !actions.attempt(() => kitchen.endPlan(id, ending) ?? true)) return setEnding(null);
     actions.setToast({ text: ENDINGS[ending].done });
     setEnding(null);
     dropTimers(`plan/${id} `);
     location.hash = TAB_PATHS.cook;
   }
 
-  const offline = cutOff ? () => actions.explain(NEEDS_NET) : undefined;
   const openEnding = (which: Ending) => {
     opener.current = document.activeElement as HTMLElement;
     setEnding(which);
@@ -260,34 +216,30 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
             return task.endsAt > at ? 'now' : 'late';
           }}
           wrap={(task, text) => {
-            const doer = task.doneAt !== null && isDone(task) ? nameOf(task.doneBy) : undefined;
             if (!isOpen) return <p>{text}</p>;
             return (
               <label className="tick">
-                <input type="checkbox" checked={isDone(task)} aria-disabled={cutOff || undefined} onChange={(event) => void tick(task.key, event.target.checked)} />
-                <span>
-                  {text}
-                  {doer && <span className="meta doer">انجام شد، {doer}</span>}
-                </span>
+                <input type="checkbox" checked={isDone(task)} onChange={(event) => actions.attempt(() => kitchen.tickTask(id, task.key, event.target.checked))} />
+                <span>{text}</span>
               </label>
             );
           }}
         />
-        {isOpen && (
-          <p className="hint">برای مرحله‌هایی که باید سر وقت شروع شوند، ده دقیقه قبل یادآوری می‌آید؛ اگر خبرها در این دستگاه روشن باشند.</p>
+        {isOpen && isApp && kitchen.getSettings().reminders && (
+          <p className="hint">برای مرحله‌هایی که باید سر وقت شروع شوند، گوشی ده دقیقه قبل یادآوری می‌کند.</p>
         )}
       </section>
 
       {isOpen && (
         <div className="plan-actions">
-          <Button variant="basil" offline={offline} aria-haspopup="dialog" onClick={() => openEnding('cooked')}>
+          <Button variant="basil" aria-haspopup="dialog" onClick={() => openEnding('cooked')}>
             <CheckIcon />
             <span>پخته شد</span>
           </Button>
           <a className="button button-secondary" href={editPlanPath(id)}>
             تغییر برنامه
           </a>
-          <Button variant="danger" offline={offline} aria-haspopup="dialog" onClick={() => openEnding('cancelled')}>
+          <Button variant="danger" aria-haspopup="dialog" onClick={() => openEnding('cancelled')}>
             لغو برنامه
           </Button>
         </div>
@@ -297,18 +249,11 @@ export function PlanPage({ id, state, now, timeZone, actions, onChanged, onTitle
           title={ENDINGS[ending].title}
           text={ENDINGS[ending].text}
           safeLabel={ENDINGS[ending].safe}
-          confirmLabel={error ? 'تلاش دوباره' : ENDINGS[ending].confirm}
+          confirmLabel={ENDINGS[ending].confirm}
           confirmVariant={ending === 'cooked' ? 'secondary' : 'danger-solid'}
-          busyLabel="در حال ثبت…"
-          busy={busy}
-          error={error}
-          offline={cutOff}
           opener={opener}
-          onSafe={() => {
-            setEnding(null);
-            setError('');
-          }}
-          onConfirm={() => void end()}
+          onSafe={() => setEnding(null)}
+          onConfirm={end}
         />
       )}
     </div>
