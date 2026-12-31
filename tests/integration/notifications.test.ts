@@ -218,19 +218,23 @@ test('the server finishes what it is sending before it stops, and no tick sends 
   assert.equal(home.deliveries()[0]!.status, 'sent');
 });
 
-test('three attempts, then the failure is in the settings until something gets through', async (t) => {
+test('a push service out of reach is tried for an hour, then the failure is in the settings until something gets through', async (t) => {
   const home = await startHome(t);
-  home.server().push.failNext(3);
+  home.server().push.failNext(7);
   await home.add('قند');
   await home.after(MINUTE);
-  const failed = home.clock.time + 150 * SECOND;
+  const failed = home.clock.time + 62.5 * MINUTE;
   const counts = [];
-  for (const wait of [0, 29 * SECOND, SECOND, 119 * SECOND, SECOND, HOUR]) {
+  for (const wait of [0, 29 * SECOND, SECOND, 119 * SECOND, SECOND, 5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE - 1]) {
     await home.after(wait);
     counts.push(home.bodies().length);
   }
-  assert.deepEqual(counts, [1, 1, 2, 2, 3, 3]);
-  assert.partialDeepStrictEqual({ ...home.deliveries()[0] }, { status: 'failed', attempts: 3, last_error: 'unreachable' });
+  assert.deepEqual(counts, [1, 1, 2, 2, 3, 4, 5, 6, 6]);
+  assert.equal((await home.settings()).lastFailure, null);
+  await home.after(1);
+  await home.after(HOUR);
+  assert.equal(home.bodies().length, 7);
+  assert.partialDeepStrictEqual({ ...home.deliveries()[0] }, { status: 'failed', attempts: 7, last_error: 'unreachable' });
   const failure = { channel: 'push', at: failed, reason: 'unreachable' };
   assert.deepEqual((await home.settings()).lastFailure, failure);
   assert.equal((await home.settings(home.ali)).lastFailure, null);
@@ -243,8 +247,32 @@ test('three attempts, then the failure is in the settings until something gets t
   home.clock.time = failed + HOUR;
   await home.add('چای');
   await home.after(MINUTE);
-  assert.equal(home.bodies().length, 4);
+  assert.equal(home.bodies().length, 8);
   assert.equal((await home.settings()).lastFailure, null);
+});
+
+test('what waiting does not mend is given up after three attempts', async (t) => {
+  const home = await startHome(t);
+  home.server().push.failNext(7, 'rejected');
+  await home.add('قند');
+  for (const wait of [60, 30, 120, 3600]) await home.after(wait * SECOND);
+  assert.partialDeepStrictEqual({ ...home.deliveries()[0] }, { status: 'failed', attempts: 3, last_error: 'rejected' });
+});
+
+test('news that did not get through before the quiet hours comes once in the morning', async (t) => {
+  const home = await startHome(t);
+  home.clock.time = NOON + 10 * HOUR + 20 * MINUTE; // 22:20
+  home.server().push.failNext(4);
+  await home.add('شیر');
+  for (const wait of [60, 30, 120, 300]) await home.after(wait * SECOND); // 22:28:30
+  assert.equal(home.bodies().length, 4);
+  await home.after(HOUR);
+  await home.after(8 * HOUR + 1 * MINUTE); // 7:29:30
+  assert.equal(home.bodies().length, 4);
+  await home.after(MINUTE);
+  await home.after(HOUR);
+  assert.deepEqual(home.bodies(), Array(5).fill('لازم: شیر'));
+  assert.equal(home.deliveries()[0]!.status, 'sent');
 });
 
 test('one device that accepts is enough, and one that is gone is forgotten', async (t) => {

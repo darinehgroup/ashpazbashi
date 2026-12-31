@@ -9,6 +9,8 @@ import type { Config } from './config.ts';
 import type { Db, Delivery, Message, PushDelivery, Recipient, SmsDelivery } from './db.ts';
 import type { Senders, SendResult } from './senders/sender.ts';
 
+const MINUTE = 60 * 1000;
+
 export type Timing = {
   /** How long news is collected, from the first change on. */
   pushWindowMs: number;
@@ -16,6 +18,11 @@ export type Timing = {
   tickMs: number;
   /** The wait after each failed attempt; the attempt after the last wait is the final one. */
   retryDelaysMs: number[];
+  /**
+   * More waits after those, while the push service cannot be reached: the network of the server may be down for
+   * a while. Not for SMS: one that was sent but not confirmed would come, and cost, again and again.
+   */
+  outageDelaysMs: number[];
 };
 
 export const DEFAULT_TIMING: Timing = {
@@ -23,9 +30,10 @@ export const DEFAULT_TIMING: Timing = {
   smsWindowMs: 300_000,
   tickMs: 5_000,
   retryDelaysMs: [30_000, 120_000],
+  // With the two above, about an hour.
+  outageDelaysMs: [5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE],
 };
 
-const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 /** How long before a step or the last moment to shop the reminder comes. */
 const STEP_AHEAD_MS = 10 * MINUTE;
@@ -134,6 +142,14 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
     }
   }
 
+  /** News whose next attempt falls into the quiet hours waits for their end, like any other news. */
+  function mustWait({ memberId, kind }: Delivery, now: number): boolean {
+    const home = db.getHome();
+    if (kind !== 'news' || !home) return false;
+    const { quietEnabled, quietStart, quietEnd } = db.getNotificationSettings(memberId);
+    return quietEnabled && isQuiet(now, home.timezone, quietStart, quietEnd);
+  }
+
   function deliver(delivery: Delivery, now: number): Promise<TestResult> {
     const attempt = attemptDelivery(delivery, now).finally(() => sending.delete(delivery.id));
     sending.set(delivery.id, attempt);
@@ -180,7 +196,9 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
     const problem = results.find((result) => !result.ok && !result.gone);
     const reason = problem && !problem.ok ? problem.error : 'gone';
     // The member is waiting for the result of a test, so it gets only one attempt.
-    const delay = kind !== 'test' ? timing.retryDelaysMs[delivery.attempts] : undefined;
+    const isOutage = delivery.channel === 'push' && reason === 'unreachable';
+    const delays = isOutage ? [...timing.retryDelaysMs, ...timing.outageDelaysMs] : timing.retryDelaysMs;
+    const delay = kind !== 'test' ? delays[delivery.attempts] : undefined;
     db.deliveryFailed(id, reason, delay === undefined ? null : now + delay, now);
     return { ok: false, reason };
   }
@@ -193,7 +211,8 @@ export function createNotifier({ db, senders, sms, timing, log }: Options) {
         remind(now);
       });
       const due = db.getDueDeliveries(now).filter(({ id, channel }) => channels.includes(channel) && !sending.has(id));
-      await Promise.all(due.map((delivery) => deliver(delivery, now)));
+      const ready = due.filter((delivery) => !mustWait(delivery, now));
+      await Promise.all(ready.map((delivery) => deliver(delivery, now)));
     },
     /** Sends a test to this member at once, whatever the window and the quiet hours say. The caller checks the cap. */
     sendTest(memberId: number, channel: Channel, now: number): Promise<TestResult> {
