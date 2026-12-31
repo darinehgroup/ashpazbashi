@@ -7,10 +7,10 @@
 **[⬇️ دانلود برای اندروید (APK)](https://github.com/darinehgroup/ashpazbashi/releases/latest)**
 
 <p align="center">
-  <img src="docs/screenshots/today.png" width="200" alt="صفحه‌ی امروز با پیشنهاد غذا">
-  <img src="docs/screenshots/recipes.png" width="200" alt="فهرست رسپی‌ها">
-  <img src="docs/screenshots/plan.png" width="200" alt="برنامه‌ی پخت با خریدهای لازم">
-  <img src="docs/screenshots/shopping.png" width="200" alt="فهرست خرید">
+  <img src="docs/screenshots/today.png" width="180" alt="صفحه‌ی امروز با پیشنهاد غذا">
+  <img src="docs/screenshots/recipes.png" width="180" alt="فهرست رسپی‌ها">
+  <img src="docs/screenshots/plan.png" width="180" alt="برنامه‌ی پخت با خریدهای لازم">
+  <img src="docs/screenshots/shopping.png" width="180" alt="فهرست خرید">
 </p>
 
 - **فهرست خرید و آشپزخانه:** هر قلم کجاست، چقدر است و تا کی خوب می‌ماند.
@@ -33,10 +33,10 @@
 هیچ تنظیمی لازم نیست؛ برنامه را باز کنید و شروع کنید.
 
 <p align="center">
-  <img src="docs/screenshots/kitchen.png" width="200" alt="آشپزخانه با جا و تاریخ هر قلم">
-  <img src="docs/screenshots/recipe.png" width="200" alt="صفحه‌ی یک رسپی">
-  <img src="docs/screenshots/cooking.png" width="200" alt="حالت پخت، یک مرحله در هر صفحه">
-  <img src="docs/screenshots/dark.png" width="200" alt="حالت تیره">
+  <img src="docs/screenshots/kitchen.png" width="180" alt="آشپزخانه با جا و تاریخ هر قلم">
+  <img src="docs/screenshots/recipe.png" width="180" alt="صفحه‌ی یک رسپی">
+  <img src="docs/screenshots/cooking.png" width="180" alt="حالت پخت، یک مرحله در هر صفحه">
+  <img src="docs/screenshots/dark.png" width="180" alt="حالت تیره">
 </p>
 
 1. **بگویید چه دارید:** «آشپزخانه» ← «افزودن». نام را بنویسید؛ جا و تاریخ مصرف را خودش حدس می‌زند و می‌توانید اصلاح کنید.
@@ -52,9 +52,9 @@
 هوش مصنوعی سه کار را کوتاه می‌کند. حساب کردن کمبودها و زمان‌بندی همچنان کار خود برنامه است.
 
 <p align="center">
-  <img src="docs/screenshots/ai-settings.png" width="200" alt="گذاشتن کلید در تنظیمات">
-  <img src="docs/screenshots/ai-photo.png" width="200" alt="قلم‌هایی که از عکس شناخته شده‌اند">
-  <img src="docs/screenshots/ai-wish.png" width="200" alt="نوشتن برنامه با یک جمله">
+  <img src="docs/screenshots/ai-settings.png" width="180" alt="گذاشتن کلید در تنظیمات">
+  <img src="docs/screenshots/ai-photo.png" width="180" alt="قلم‌هایی که از عکس شناخته شده‌اند">
+  <img src="docs/screenshots/ai-wish.png" width="180" alt="نوشتن برنامه با یک جمله">
 </p>
 
 ### وصل کردن
