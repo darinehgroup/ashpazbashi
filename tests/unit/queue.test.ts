@@ -28,7 +28,7 @@ const milk = item(1, 'شیر');
 const state = (items: Item[] = [], rev = 1): State => ({
   rev,
   serverTime: 1000,
-  home: { name: 'خانه', timezone: 'Asia/Tehran' },
+  home: { id: 1, name: 'خانه', timezone: 'Asia/Tehran' },
   me: { id: 1, name: 'مریم', role: 'admin' },
   members: [],
   items,

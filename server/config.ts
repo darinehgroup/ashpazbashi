@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { USUAL_AI } from './ai/service.ts';
 
 export type Config = {
   port: number;
@@ -10,32 +11,20 @@ export type Config = {
   trustProxy: boolean;
   /** How a push service can reach whoever runs this server: an https or a mailto address. */
   vapidSubject: string;
-  sms: {
-    /** The longest value that a parameter of an SMS may have. */
-    paramMax: number;
-    /** How many SMS a member gets in a day at most. */
-    dailyCap: number;
-    /** Null when SMS is not set up. */
-    account: SmsAccount | null;
-  };
-  ai: {
-    /** How many requests the home can make to the AI in a day. */
-    dailyCap: number;
-    /** Null when the AI is not set up. */
-    account: AiAccount | null;
-  };
+  /** Where the app and the programs with a key find the server, when that is another address than publicUrl. */
+  apiUrl: string | null;
+  /** The pages of our own app, which come from the phone and not from this server. */
+  appOrigins: string[];
+  /** Cafe Bazaar; another address only for tests. */
+  bazaarUrl: string;
+  /** Null when the AI is not set up here; the panel can do that too. */
+  ai: AiAccount | null;
   /** What the owner should know when the server starts; it runs all the same. */
   warnings: string[];
 };
 
-/** The account of the owner at sms.ir, and their two templates there. */
-export type SmsAccount = { apiKey: string; templateCode: number; templateNews: number; baseUrl: string };
-
 /** The service of the AI. Photos may have a model of their own; a model at home may need no key. */
 export type AiAccount = { baseUrl: string; apiKey: string | null; model: string; visionModel: string };
-
-/** What is used when .env has only the key. */
-const USUAL_AI = { baseUrl: 'https://api.avalai.ir/v1', model: 'gpt-6-luna' };
 
 export class ConfigError extends Error {}
 
@@ -45,9 +34,9 @@ const PUBLIC_URL_MESSAGE =
 const VAPID_SUBJECT_MESSAGE =
   'VAPID_SUBJECT باید نشانی https:// یا mailto: باشد؛ مثل mailto:admin@example.com';
 
-const SMSIR_API_KEY_MESSAGE = 'SMSIR_API_KEY نویسه‌ی نادرست دارد؛ آن را دوباره از پنل sms.ir کپی کنید.';
-const SMSIR_BASE_URL_MESSAGE =
-  'SMSIR_BASE_URL باید با https:// شروع شود و مسیر نداشته باشد؛ http:// فقط برای همین دستگاه پذیرفته است.';
+const API_URL_MESSAGE = 'API_URL باید با http:// یا https:// شروع شود و مسیر نداشته باشد؛ مثل https://api.sabad.example.com';
+const APP_ORIGINS_MESSAGE = 'APP_ORIGINS باید یک یا چند نشانی بدون مسیر باشد که با ویرگول جدا شده‌اند؛ مثل https://localhost';
+const BAZAAR_URL_MESSAGE = 'BAZAAR_URL باید با https:// شروع شود؛ http:// فقط برای همین دستگاه پذیرفته است.';
 
 const AI_BASE_URL_MESSAGE =
   'AI_BASE_URL باید نشانی یک سرویس سازگار با OpenAI باشد که با https:// یا http:// شروع می‌شود؛ مثل https://api.openai.com/v1';
@@ -58,17 +47,6 @@ const AI_NO_HTTPS_WARNING =
 
 const NO_HTTPS_WARNING =
   'PUBLIC_URL با http:// شروع می‌شود؛ نوتیفیکیشن و نصب روی گوشی بدون HTTPS کار نمی‌کنند.';
-
-/** A whole number from min to max. */
-function integer(name: string, min: number, max: number) {
-  const message = `${name} باید عددی از ${min} تا ${max} باشد.`;
-  return z
-    .string()
-    .trim()
-    .regex(/^\d+$/, message)
-    .transform(Number)
-    .refine((value) => value >= min && value <= max, message);
-}
 
 const envSchema = z.object({
   PORT: z
@@ -87,22 +65,28 @@ const envSchema = z.object({
     .default(null),
   TRUST_PROXY: z.enum(['0', '1'], 'TRUST_PROXY باید 0 یا 1 باشد.').default('0'),
   VAPID_SUBJECT: z.string().trim().refine(isContact, VAPID_SUBJECT_MESSAGE).optional(),
-  SMSIR_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, SMSIR_API_KEY_MESSAGE).optional(),
-  SMSIR_TEMPLATE_CODE: integer('SMSIR_TEMPLATE_CODE', 1, 999_999_999).optional(),
-  SMSIR_TEMPLATE_NEWS: integer('SMSIR_TEMPLATE_NEWS', 1, 999_999_999).optional(),
-  SMSIR_BASE_URL: z
+  API_URL: z
     .string()
-    .refine((url) => isOrigin(url) && isPrivateTransport(url), SMSIR_BASE_URL_MESSAGE)
+    .refine(isOrigin, API_URL_MESSAGE)
     .transform((url) => new URL(url).origin)
-    .default('https://api.sms.ir'),
-  // The text of a test always fits.
-  SMS_PARAM_MAX: integer('SMS_PARAM_MAX', 15, 100).default(25),
-  SMS_DAILY_CAP: integer('SMS_DAILY_CAP', 1, 1000).default(10),
+    .nullable()
+    .default(null),
+  // Capacitor serves the pages of an Android app from there.
+  APP_ORIGINS: z
+    .string()
+    .default('https://localhost')
+    .transform((text) => text.split(',').map((origin) => origin.trim()).filter(Boolean))
+    .refine((origins) => origins.every(isOrigin), APP_ORIGINS_MESSAGE)
+    .transform((origins) => origins.map((origin) => new URL(origin).origin)),
+  BAZAAR_URL: z
+    .string()
+    .refine((url) => isServiceUrl(url) && isPrivateTransport(url), BAZAAR_URL_MESSAGE)
+    .transform((url) => url.replace(/\/+$/, ''))
+    .default('https://pardakht.cafebazaar.ir/devapi/v2/api'),
   AI_BASE_URL: z.string().trim().refine(isServiceUrl, AI_BASE_URL_MESSAGE).transform(cutServiceUrl).optional(),
   AI_API_KEY: z.string().trim().regex(/^[\x21-\x7e]+$/, AI_API_KEY_MESSAGE).optional(),
   AI_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, modelMessage('AI_MODEL')).optional(),
   AI_VISION_MODEL: z.string().trim().regex(/^[\x21-\x7e]{1,200}$/, modelMessage('AI_VISION_MODEL')).optional(),
-  AI_DAILY_CAP: integer('AI_DAILY_CAP', 1, 10_000).default(50),
 });
 
 function isOrigin(text: string): boolean {
@@ -111,19 +95,19 @@ function isOrigin(text: string): boolean {
   return url.href === `${url.origin}/`;
 }
 
-function isServiceUrl(text: string): boolean {
+export function isServiceUrl(text: string): boolean {
   if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return false;
   const { username, password, search, hash } = new URL(text);
   return !username && !password && !search && !hash;
 }
 
 /** Services write their address with or without the last part, which the program adds itself. */
-function cutServiceUrl(url: string): string {
+export function cutServiceUrl(url: string): string {
   return new URL(url).href.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
 }
 
 /** Whether nobody on the way can read what is sent there. */
-function isPrivateTransport(url: string): boolean {
+export function isPrivateTransport(url: string): boolean {
   const { protocol, hostname } = new URL(url);
   return protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 }
@@ -140,10 +124,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     const problems = new Set(result.error.issues.map((issue) => `- ${issue.message}`));
     throw new ConfigError(`پیکربندی نادرست است:\n${[...problems].join('\n')}`);
   }
-  const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, SMS_PARAM_MAX, SMS_DAILY_CAP } = result.data;
-  const { account, warnings } = readSmsAccount(result.data);
-  const ai = readAiAccount(result.data);
-  warnings.push(...ai.warnings);
+  const { PORT, HOST, DATA_DIR, PUBLIC_URL, TRUST_PROXY, VAPID_SUBJECT, API_URL, APP_ORIGINS, BAZAAR_URL } = result.data;
+  const { account: ai, warnings } = readAiAccount(result.data);
   if (PUBLIC_URL && !isPrivateTransport(PUBLIC_URL)) warnings.push(NO_HTTPS_WARNING);
   return {
     port: PORT,
@@ -152,22 +134,12 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     publicUrl: PUBLIC_URL,
     trustProxy: TRUST_PROXY === '1',
     vapidSubject: VAPID_SUBJECT ?? (PUBLIC_URL?.startsWith('https:') ? PUBLIC_URL : 'mailto:admin@example.com'),
-    sms: { paramMax: SMS_PARAM_MAX, dailyCap: SMS_DAILY_CAP, account },
-    ai: { dailyCap: result.data.AI_DAILY_CAP, account: ai.account },
+    apiUrl: API_URL,
+    appOrigins: APP_ORIGINS,
+    bazaarUrl: BAZAAR_URL,
+    ai,
     warnings,
   };
-}
-
-function readSmsAccount(env: z.infer<typeof envSchema>): { account: SmsAccount | null; warnings: string[] } {
-  const { SMSIR_API_KEY, SMSIR_TEMPLATE_CODE, SMSIR_TEMPLATE_NEWS, SMSIR_BASE_URL: baseUrl } = env;
-  if (SMSIR_API_KEY && SMSIR_TEMPLATE_CODE && SMSIR_TEMPLATE_NEWS) {
-    const account = { apiKey: SMSIR_API_KEY, templateCode: SMSIR_TEMPLATE_CODE, templateNews: SMSIR_TEMPLATE_NEWS, baseUrl };
-    return { account, warnings: [] };
-  }
-  const needed = Object.entries({ SMSIR_API_KEY, SMSIR_TEMPLATE_CODE, SMSIR_TEMPLATE_NEWS });
-  const missing = needed.filter(([, value]) => !value).map(([name]) => name);
-  if (missing.length === needed.length) return { account: null, warnings: [] };
-  return { account: null, warnings: [`پیامک خاموش است، چون این متغیرها خالی‌اند: ${missing.join('، ')}`] };
 }
 
 function readAiAccount(env: z.infer<typeof envSchema>): { account: AiAccount | null; warnings: string[] } {

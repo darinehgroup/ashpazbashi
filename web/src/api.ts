@@ -1,6 +1,7 @@
 // The only place that talks to the server. No DOM here, so node:test can run it.
 import type { ApiError } from '../../core/api.ts';
 import { report } from './net.ts';
+import { API_URL, keepToken, readToken } from './native.ts';
 
 export type Failure = ApiError & {
   /** 0 when no answer arrived. */
@@ -12,8 +13,8 @@ export type Failure = ApiError & {
 export type Result<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 
 export const TIMEOUT_MS = 8000;
-/** For a request that sends an SMS: the server itself waits up to 10 seconds for the service. */
-export const SMS_TIMEOUT_MS = 15_000;
+/** For a request that asks Cafe Bazaar: the server itself waits up to 10 seconds for it. */
+export const STORE_TIMEOUT_MS = 15_000;
 
 // A proxy in front of a server that is down answers with these.
 const NO_SERVER = new Set([502, 503, 504]);
@@ -55,12 +56,14 @@ export async function send<T>(
   let response: Response;
   let text: string;
   try {
-    response = await fetch(path, {
+    const token = readToken();
+    response = await fetch(API_URL + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       credentials: 'same-origin',
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(etag === undefined ? {} : { 'if-none-match': etag }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? null : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -78,15 +81,18 @@ export async function send<T>(
   }
 
   const json = parseObject(text);
-  const { error, message, setupNeeded } = (json ?? {}) as Partial<ApiError>;
+  const { error, message } = (json ?? {}) as Partial<ApiError>;
   const ours = typeof error === 'string' && typeof message === 'string';
-  // Our own server answers 502 when an SMS could not be sent; that says nothing against the connection.
+  // Our own server answers 502 when the AI or Bazaar did not answer; that says nothing against the connection.
   // A page that is not ours, such as the sign-in page of a public network, is no answer either.
   report(ours || (!NO_SERVER.has(response.status) && !(response.ok && !json)));
-  if (response.ok && json) return { ok: true, data: json as T };
+  if (response.ok && json) {
+    // Every way in gives the app a new token; a browser has a cookie instead.
+    if ('token' in json && typeof json.token === 'string') keepToken(json.token);
+    return { ok: true, data: json as T };
+  }
 
   const failure: Failure = { status: response.status, ...(ours ? { error, message } : BROKEN) };
-  if (typeof setupNeeded === 'boolean') failure.setupNeeded = setupNeeded;
   if (response.status === 429) failure.retryAfter = Number(response.headers.get('retry-after')) || 60;
   return { ok: false, failure };
 }

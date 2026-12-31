@@ -11,7 +11,7 @@ import { errorOf } from '../helpers/server.ts';
 const JPEG = { type: 'image/jpeg' as const, data: `/9j/${'A'.repeat(200)}` };
 
 /** An AI that answers with these, and remembers what it was asked. */
-type Questions = Omit<Ai, 'host'>;
+type Questions = Omit<Ai, 'host' | 'check'>;
 function fakeAi(answers: { [Name in keyof Questions]?: Awaited<ReturnType<Questions[Name]>> | AiError }) {
   const asked: unknown[] = [];
   const answer = (name: keyof Questions) => async (input: unknown) => {
@@ -27,7 +27,7 @@ const seen = { amount: null, unit: null, place: null, expiresOn: null, unsure: f
 
 test('without a service the AI is off, and says so', async (t) => {
   const kitchen = await startKitchen(t);
-  assert.deepEqual(await kitchen.get<AiStatus>('/api/ai'), { configured: false, host: null, left: 0 });
+  assert.deepEqual(await kitchen.get<AiStatus>('/api/ai'), { configured: false, left: 0 });
   await assert.rejects(kitchen.post('/api/plans/ask', { text: 'فردا ناهار' }), /409 ai_not_configured/);
 });
 
@@ -69,12 +69,14 @@ test('only pictures are taken, at most four', async (t) => {
   assert.deepEqual([refused.statusCode, refused.json().error], [413, 'body_too_large']);
 });
 
-test('when the service refuses a photo, the member hears that the model may not see', async (t) => {
-  const refusal = new AiError('account', 'x');
+test('trouble with the account of the owner is not told to the members', async (t) => {
+  const refusal = new AiError('account', 'the key sk-1 is wrong');
   const kitchen = await startKitchen(t, { ai: fakeAi({ readPantry: refusal, readWish: refusal }).ai });
   const say = async (path: string, body: object) => (await errorOf(await kitchen.server.request(path, { method: 'POST', body, cookie: kitchen.maryam }))).message;
-  assert.match(await say('/api/pantry/scan', { images: [JPEG] }), /نشانی سرویس، کلید.*این مدل عکس نمی‌بیند/);
-  assert.doesNotMatch(await say('/api/plans/ask', { text: 'شام' }), /عکس/);
+  assert.equal(await say('/api/pantry/scan', { images: [JPEG] }), 'هوش مصنوعی الان در دسترس نیست؛ کمی بعد دوباره امتحان کنید.');
+  assert.doesNotMatch(await say('/api/plans/ask', { text: 'شام' }), /کلید|sk-1/);
+  // The owner reads it in the log.
+  assert.match(kitchen.server.log(), /the AI did not help/);
 });
 
 test('a sentence becomes dishes, a day and a time', async (t) => {
@@ -116,16 +118,31 @@ test('a written recipe must pass the checks for every recipe', async (t) => {
   await assert.rejects(bad.post('/api/recipes/write', { text: 'نان و پنیر' }), /502 ai_unreadable/);
 });
 
-test('the home has a share for each day, which failures use up too', async (t) => {
-  const kitchen = await startKitchen(t, { ai: fakeAi({ readWish: new AiError('busy', 'secret detail') }).ai, aiCap: 2 });
+test('the home has a share for each day; what goes wrong at the service does not use it up', async (t) => {
+  const answers: { readWish: AiError } = { readWish: new AiError('refused', 'secret detail') };
+  const kitchen = await startKitchen(t, { ai: fakeAi(answers).ai, aiCap: 2 });
   const ali = kitchen.addMember('علی');
-  assert.deepEqual(await kitchen.get<AiStatus>('/api/ai'), { configured: true, host: 'ai.example.com', left: 2 });
-  await assert.rejects(kitchen.post('/api/plans/ask', { text: 'شام' }), /503 ai_busy/);
-  await assert.rejects(kitchen.post('/api/plans/ask', { text: 'شام' }, ali), /503 ai_busy/);
-  await assert.rejects(kitchen.post('/api/plans/ask', { text: 'شام' }), /429 ai_cap/);
+  const ask = (cookie?: string) => kitchen.post('/api/plans/ask', { text: 'شام' }, cookie);
+  assert.deepEqual(await kitchen.get<AiStatus>('/api/ai'), { configured: true, left: 2 });
+  await assert.rejects(ask(), /422 ai_refused/);
+  for (const reason of ['busy', 'unreachable', 'account'] as const) {
+    answers.readWish = new AiError(reason, 'x');
+    await assert.rejects(ask(), new RegExp(`ai_${reason}`));
+  }
+  assert.equal((await kitchen.get<AiStatus>('/api/ai')).left, 1);
+  answers.readWish = new AiError('unreadable', 'x');
+  await assert.rejects(ask(ali), /502 ai_unreadable/);
+  await assert.rejects(ask(), /429 ai_cap/);
   // Midnight in Tehran.
   kitchen.clock.time += 14 * 60 * 60 * 1000;
   assert.equal((await kitchen.get<AiStatus>('/api/ai')).left, 2);
+});
+
+test('requests at the same time cannot pass the share', async (t) => {
+  const ai = { readWish: async () => ({ dishes: [], day: null, time: null, unknown: [], note: '' }) } as unknown as Ai;
+  const kitchen = await startKitchen(t, { ai, aiCap: 2 });
+  const answers = await Promise.allSettled(Array.from({ length: 6 }, () => kitchen.post('/api/plans/ask', { text: 'شام' })));
+  assert.equal(answers.filter(({ status }) => status === 'fulfilled').length, 2);
 });
 
 // ---------- The adapter ----------

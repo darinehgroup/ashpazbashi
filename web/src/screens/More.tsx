@@ -9,20 +9,24 @@ import {
   DeviceIcon,
   DevicesIcon,
   HistoryIcon,
+  HomeIcon,
   InstallIcon,
   KeyIcon,
   LogoutAllIcon,
   LogoutIcon,
   MoonIcon,
   PeopleIcon,
+  SparkIcon,
   SunIcon,
   WarningIcon,
 } from '../components/icons.tsx';
 import { fa } from '../format.ts';
 import { useCut } from '../hooks.ts';
 import type { RowStatus } from '../news.ts';
+import { isApp } from '../native.ts';
 import { dropSubscription, forgetDevice } from '../push.ts';
 import {
+  ACCOUNT_PATH,
   DEVICE_PATH,
   HISTORY_PATH,
   INSTALL_PATH,
@@ -30,6 +34,7 @@ import {
   MEMBERS_PATH,
   NOTIFICATIONS_PATH,
   type Route,
+  SUBSCRIPTION_PATH,
 } from '../route.ts';
 import { setTheme, type Theme, useTheme } from '../theme.ts';
 import type { Farewell } from './SignedOut.tsx';
@@ -37,11 +42,14 @@ import type { Farewell } from './SignedOut.tsx';
 const ROLES = { admin: 'مدیر', member: 'عضو' };
 
 const PAGES = [
+  { page: 'account', href: ACCOUNT_PATH, icon: <HomeIcon />, mood: 'polo', label: 'حساب من و خانه‌ها' },
+  { page: 'subscription', href: SUBSCRIPTION_PATH, icon: <SparkIcon />, mood: 'feast', label: 'پلن و اشتراک' },
   { page: 'members', href: MEMBERS_PATH, icon: <PeopleIcon />, mood: 'khoresh', label: 'اعضا و دعوت' },
   { page: 'device', href: DEVICE_PATH, icon: <DevicesIcon />, mood: 'salad', label: 'وصل کردن دستگاه دیگر' },
   { page: 'history', href: HISTORY_PATH, icon: <HistoryIcon />, mood: 'polo', label: 'تاریخچه' },
   { page: 'keys', href: KEYS_PATH, icon: <KeyIcon />, mood: 'feast', label: 'دسترسی از بیرون (MCP)' },
-  { page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, mood: 'salad', label: 'راهنمای نصب' },
+  // Who has the app from the store has nothing to install.
+  ...(isApp ? [] : [{ page: 'install', href: INSTALL_PATH, icon: <InstallIcon />, mood: 'salad', label: 'راهنمای نصب' } as const]),
 ] as const;
 
 const OTHERS_SHOWN = 4;
@@ -234,15 +242,7 @@ export function More({ info, members, from, unsent, news, onLeaving, onLoggedOut
             asking === 'all' ? (
               <>
                 {waiting}
-                عضویت شما در خانه می‌ماند.{' '}
-                {info.member.role === 'admin' ? (
-                  <>
-                    برای ورود دوباره، روی سرور خانه فرمان <bdi dir="ltr">npm run owner-code</bdi> را اجرا کنید و کدی را
-                    که چاپ می‌شود بنویسید.
-                  </>
-                ) : (
-                  'برای ورود دوباره، از مدیر خانه کد ورود بگیرید.'
-                )}
+                عضویت شما در خانه می‌ماند. برای ورود دوباره شماره و رمزتان لازم است؛ اگر هنوز نگذاشته‌اید، اول از «حساب من» بگذارید.
               </>
             ) : (
               waiting

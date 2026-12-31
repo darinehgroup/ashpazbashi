@@ -23,6 +23,7 @@ import { byLabel, findRecipes, NO_FILTERS, nextMeal, reasonLabel, toBuyLabel } f
 import { clockLabel, timeChoices } from '../news.ts';
 import { type Draft, newPlanPath, planPath } from '../route.ts';
 import { uuid } from '../store.ts';
+import { UsedUp } from '../components/UsedUp.tsx';
 import { useAi } from '../useAi.ts';
 import { useRead } from '../useRead.ts';
 
@@ -231,7 +232,7 @@ function Editor({ draft, replaces, rev, now, timeZone, actions, onStored, wish: 
             <span>{ai.busy ? 'باشی دارد فکر می‌کند' : 'بچینیم!'}</span>
           </Button>
           <p className="hint">
-            {ai.left === 0 ? 'سهم امروز خانه از هوش مصنوعی تمام شده است؛ فرم زیر بدون آن هم کار می‌کند.' : 'یا فرم زیر را خودتان پر کنید.'}
+            {ai.left === 0 ? <UsedUp /> : 'یا فرم زیر را خودتان پر کنید.'}
           </p>
           <div role="status">
             {answer?.note && <p>{answer.note}</p>}

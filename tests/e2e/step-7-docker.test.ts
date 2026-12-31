@@ -15,7 +15,7 @@ import {
   PLAIN_ENV,
   README,
   ROOT,
-  SETUP_LINK,
+  PANEL_LINK,
   setUpHome,
   shell,
   succeed,
@@ -89,10 +89,10 @@ test('Docker Compose, with a .env that has local values', { skip, timeout: 1_200
   const uids = status.match(/^Uid:\s+(.+)$/m)![1]!.split(/\s+/).map(Number);
   assert.ok(uids.every((uid) => uid > 0), `runs as ${uids}`);
 
-  const setupLink = (await run('docker compose logs app')).match(SETUP_LINK)?.[0];
-  assert.ok(setupLink, 'the setup link is in the log');
+  const panelLink = (await run('docker compose logs app')).match(PANEL_LINK)?.[0];
+  assert.ok(panelLink, 'the link to the panel is in the log');
   const page = await newPage(t);
-  await setUpHome(page, setupLink);
+  await setUpHome(page, 'http://localhost/');
   await addItem(page, 'شیر');
 
   const container = (await succeed('docker compose ps -q app', here)).trim();
@@ -113,7 +113,7 @@ test('Docker Compose, with a .env that has local values', { skip, timeout: 1_200
     documented(`docker compose exec app npm run ${script}`);
     return succeed(`docker compose exec -T app npm run ${script}`, here);
   };
-  assert.match(await exec('owner-code'), /کد ورود مدیر: \S+/);
+  assert.match(await exec('panel-link'), PANEL_LINK);
   const file = (await exec('backup')).match(/\/data\/backups\/sabad-\d{8}-\d{6}\.db/)![0];
   assert.ok((await exec('restore')).includes(file));
 
@@ -191,8 +191,8 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
   );
   await run(start);
   let log = '';
-  await until('the setup link is in the log', async () => SETUP_LINK.test((log = await run('sudo journalctl -u ashpazbashi'))));
-  assert.match(log.match(SETUP_LINK)![0], /^https:\/\/sabad\.localhost\//);
+  await until('the link to the panel is in the log', async () => PANEL_LINK.test((log = await run('sudo journalctl -u ashpazbashi'))));
+  assert.match(log.match(PANEL_LINK)![0], /^https:\/\/sabad\.localhost\//);
   await run(
     caddy.replace('sudo nano /etc/caddy/Caddyfile', "sed -i 's/sabad.example.com/sabad.localhost/' /etc/caddy/Caddyfile"),
   );
@@ -201,7 +201,6 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
   await healthy();
   assert.equal((await run('stat -c %U /proc/$(systemctl show -P MainPID ashpazbashi)')).trim(), 'sabad');
 
-  const code = log.match(SETUP_LINK)![0].split('/').at(-1)!;
   const post = (path: string, body: object) =>
     run(
       `curl -skf -b /tmp/jar -c /tmp/jar -H 'Origin: https://sabad.localhost' -H 'Content-Type: application/json' ` +
@@ -211,11 +210,11 @@ test('README.md without Docker: systemd and Caddy', { skip, timeout: 1_200_000 }
     (JSON.parse(await run('curl -skf -b /tmp/jar https://sabad.localhost/api/state')) as { items: { name: string }[] }).items.map(
       ({ name }) => name,
     );
-  await post('/api/setup', { code, homeName: 'خانه‌ی ما', memberName: 'مریم' });
+  await post('/api/signup', { phone: '09121111111', password: 'ghormeh-sabzi', name: 'مریم', homeName: 'خانه‌ی ما' });
   await post('/api/ops', { opId: crypto.randomUUID(), type: 'add', name: 'شیر' });
 
   // The other column of the table in section 7, the restore and the update.
-  assert.match(await run(documented('sudo -H -u sabad npm run owner-code')), /کد ورود مدیر: \S+/);
+  assert.match(await run(documented('sudo -H -u sabad npm run panel-link')), PANEL_LINK);
   const file = (await run(documented('sudo -H -u sabad npm run backup'))).match(/\/var\/lib\/ashpazbashi\/backups\/(\S+\.db)/)!;
   assert.ok((await run(documented('sudo -H -u sabad npm run restore'))).includes(file[0]));
   await post('/api/ops', { opId: crypto.randomUUID(), type: 'add', name: 'نان' });

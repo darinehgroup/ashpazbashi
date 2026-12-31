@@ -21,6 +21,7 @@ const PNG = Buffer.from(
 const seen = { amount: null, unit: null, place: null, expiresOn: null, unsure: false };
 const ai: Ai = {
   host: 'ai.example.com',
+  check: async () => {},
   readPantry: async ({ images }) => {
     assert.equal(images[0]!.type, 'image/jpeg', 'the photo was made small on the device');
     return [
@@ -90,7 +91,7 @@ test('photos fill the pantry, and the pantry shows what to use first', { timeout
   await heading(page, 'افزودن به موجودی').waitFor();
   await page.locator('input[type=file][multiple]').setInputFiles({ name: 'bag.png', mimeType: 'image/png', buffer: PNG });
   await page.getByRole('img', { name: 'عکس ۱' }).waitFor();
-  await page.getByText('ai.example.com').waitFor();
+  await page.getByText(/به یک سرویس هوش مصنوعی فرستاده می‌شوند/).waitFor();
   await page.getByRole('button', { name: /تشخیص بده/ }).click();
   await page.getByText('خوب دیده نشد؛ نگاهی بیندازید').waitFor();
   await page.getByText('در فهرست خرید است و خریده حساب می‌شود').waitFor();
@@ -252,7 +253,7 @@ test('a key is shown once, works at once, and stops when it is deleted', { timeo
   await page.getByLabel('نام کلید تازه').fill('Claude گوشی');
   await page.getByRole('button', { name: 'ساختن کلید' }).click();
   const key = (await page.locator('.secret .link').textContent())!;
-  assert.match(key, /^sabad_[\w-]{20,}$/);
+  assert.match(key, /^sabad_1\.[\w-]{20,}$/);
   const ask = () =>
     fetch(`${kitchen.server.url}/mcp`, {
       method: 'POST',

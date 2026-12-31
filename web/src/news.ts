@@ -14,16 +14,9 @@ export const REASONS: Record<FailureReason, string> = {
 /** The server may one day know more reasons than this page does. */
 export const reasonText = (reason: string) => REASONS[reason as FailureReason] ?? 'دلیلش مشخص نیست.';
 
-/** Whether this member gets SMS. */
-export const smsOn = ({ smsConfigured, notifySms, phoneVerified }: Notifications) =>
-  smsConfigured && notifySms && phoneVerified;
-
-/** The failure to tell about: a channel that is off has none. */
+/** The failure to tell about: while the news is off there is none. */
 export function visibleFailure(settings: Notifications): Notifications['lastFailure'] {
-  const failure = settings.lastFailure;
-  if (!failure) return null;
-  const on = failure.channel === 'push' ? settings.notifyPush : smsOn(settings);
-  return on ? failure : null;
+  return settings.notifyPush ? settings.lastFailure : null;
 }
 
 export type RowStatus = { text: string; warning: boolean };
@@ -31,11 +24,8 @@ export type RowStatus = { text: string; warning: boolean };
 /** The second line of the row under "more"; null while it is not known. */
 export function rowStatus(settings: Notifications | null, device: Device): RowStatus | null {
   if (!settings) return null;
-  const failure = visibleFailure(settings);
-  if (failure) {
-    return { text: failure.channel === 'sms' ? 'آخرین پیامک فرستاده نشد' : 'آخرین خبر فرستاده نشد', warning: true };
-  }
-  if (!settings.notifyPush) return { text: smsOn(settings) ? 'فقط پیامک' : 'خاموش', warning: false };
+  if (visibleFailure(settings)) return { text: 'آخرین خبر فرستاده نشد', warning: true };
+  if (!settings.notifyPush) return { text: 'خاموش', warning: false };
   if (device === 'unknown') return null;
   return { text: device === 'connected' ? 'روشن' : 'این دستگاه وصل نیست', warning: false };
 }

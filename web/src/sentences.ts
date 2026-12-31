@@ -16,6 +16,7 @@ const strong = (value: string): Part => ({ kind: 'user', text: value, strong: tr
 export function sentence(event: HistoryEvent): Part[] {
   const member = strong(event.memberName);
   if (event.type === 'member_joined') return [member, text(' به خانه پیوست.')];
+  if (event.type === 'member_left') return [member, text(' از خانه رفت.')];
   if (event.type === 'member_removed') {
     return [member, text('، '), strong(event.detail.removedName), text(' را از خانه حذف کرد.')];
   }

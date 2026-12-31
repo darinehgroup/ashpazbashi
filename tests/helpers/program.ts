@@ -8,11 +8,11 @@ import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { launchBrowser } from './browser.ts';
-import { openPage } from './pages.ts';
+import { openPage, signUp } from './pages.ts';
 
 export const ROOT = join(import.meta.dirname, '../..');
 export const README = readFileSync(join(ROOT, 'README.md'), 'utf8');
-export const SETUP_LINK = /https?:\/\/\S+\/#\/setup\/[\w-]+/;
+export const PANEL_LINK = /https?:\/\/\S+\/panel\/#[\w-]+/;
 
 /** What a terminal of someone who has just logged in knows: no variable of the program. */
 export const PLAIN_ENV = Object.fromEntries(
@@ -83,11 +83,11 @@ export async function npmStart(t: TestContext, cwd: string, env: Record<string, 
     assert.ok(running, `the server did not start:\n${output}`);
     return /آماده است/.test(output);
   });
-  // The setup link is printed right after that line.
+  // The link to the panel is printed right after that line.
   await sleep(300);
   return {
     url: output.match(/آشپزباشی روی (\S+) آماده است/)![1]!,
-    setupLink: output.match(SETUP_LINK)?.[0],
+    panelLink: output.match(PANEL_LINK)?.[0],
     async stop() {
       signal('SIGINT');
       await closed;
@@ -107,11 +107,9 @@ export async function newPage(t: TestContext): Promise<Page> {
   return page;
 }
 
-export async function setUpHome(page: Page, setupLink: string) {
-  await page.goto(setupLink);
-  await page.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await page.getByLabel('نام شما').fill('مریم');
-  await page.getByRole('button', { name: 'ساختن خانه', exact: true }).click();
+export async function setUpHome(page: Page, url: string) {
+  await page.goto(url);
+  await signUp(page);
   await heading(page, 'امروز').waitFor();
   await openPage(page, 'خرید');
 }

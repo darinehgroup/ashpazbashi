@@ -8,7 +8,7 @@ import type { Page } from 'playwright-core';
 import type { PushMessage, SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { newSubscription, startTestServer } from '../helpers/server.ts';
-import { openPage } from '../helpers/pages.ts';
+import { joinAs, openPage, signUp } from '../helpers/pages.ts';
 
 const TIMING = { pushWindowMs: 4000, tickMs: 200 };
 /** What the product promises between two devices. */
@@ -87,10 +87,8 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
   }
 
   // Maryam makes the home with the link that the server printed, and an invite.
-  await a.goto(`${url}/#/setup/${server.setupCode}`);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await a.getByLabel('نام شما').fill('مریم');
-  await button(a, 'ساختن خانه').click();
+  await a.goto(url);
+  await signUp(a);
   await heading(a, 'امروز').waitFor();
   await openPage(a, 'خرید');
   await open(a, 'خانه‌ی ما', 'اعضا و دعوت');
@@ -100,8 +98,7 @@ test('acceptance: two members and the whole cycle of an item', { timeout: 180_00
 
   // Ali joins. The link is made with the configured port, which a test server does not have.
   await b.goto(`${url}/${new URL(invite).hash}`);
-  await b.getByLabel('نام شما').fill('علی');
-  await button(b, 'ورود به خانه').click();
+  await joinAs(b, 'علی');
   await heading(b, 'امروز').waitFor();
   await openPage(b, 'خرید');
 

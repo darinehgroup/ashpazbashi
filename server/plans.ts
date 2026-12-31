@@ -30,7 +30,7 @@ import { RECIPE_LIMITS } from '../core/recipes.ts';
 import { type Night, PLAN_AHEAD_MS, USUAL_NIGHT } from '../core/schedule.ts';
 import { cleanText, isValidText, NOTE_MAX, QUANTITY_MAX } from '../core/text.ts';
 import { DAY, fromLocal, isDay, TIME_PATTERN } from '../core/time.ts';
-import type { AppContext } from './app.ts';
+import type { AppContext } from './homes.ts';
 import type { PlanRow, ShoppingRow } from './db.ts';
 import { HttpError } from './errors.ts';
 import { performOp } from './items.ts';

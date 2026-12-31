@@ -15,21 +15,15 @@ import { parseRoute } from '../../web/src/route.ts';
 
 const settings = (changes: Partial<Notifications> = {}): Notifications => ({
   notifyPush: true,
-  notifySms: false,
   quietEnabled: true,
   quietStart: '22:30',
   quietEnd: '07:30',
   pushKey: 'key',
   subscriptionCount: 1,
-  smsConfigured: false,
-  phone: null,
-  phoneVerified: false,
-  smsToday: 0,
-  smsCap: 10,
   lastFailure: null,
   ...changes,
 });
-const FAILURE = { channel: 'push', at: 0, reason: 'unreachable' } as const;
+const FAILURE = { at: 0, reason: 'unreachable' } as const;
 
 test('the news page has its own address', () => {
   assert.deepEqual(parseRoute('#/more/notifications'), { name: 'notifications' });

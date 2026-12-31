@@ -1,5 +1,7 @@
 // The connection to GET /api/stream. It only tells that something changed; the state is fetched apart.
 import type { Changed } from '../../core/api.ts';
+import { isApp } from './native.ts';
+import { openTokenStream, type Source } from './tokenStream.ts';
 
 /** Without any data for this long, the connection is closed and opened again. */
 export const SILENCE_MS = 40 * 1000;
@@ -13,8 +15,8 @@ type Listeners = {
   onLost(): void;
 };
 
-export function createLive(listeners: Listeners, connect = () => new EventSource('/api/stream')) {
-  let source: EventSource | null = null;
+export function createLive(listeners: Listeners, connect: () => Source = () => (isApp ? openTokenStream('/api/stream') : new EventSource('/api/stream'))) {
+  let source: Source | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function stop() {

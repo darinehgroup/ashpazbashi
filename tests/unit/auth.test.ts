@@ -11,15 +11,15 @@ test('newCode has 12 characters of the alphabet in three groups', () => {
 });
 
 test('hashCode ignores dashes, spaces and case', () => {
-  const hash = hashCode('setup', 'ABCD-EFGH-JK23');
+  const hash = hashCode('device', 'ABCD-EFGH-JK23');
   assert.match(hash, /^[0-9a-f]{64}$/);
-  assert.equal(hashCode('setup', 'ABCDEFGHJK23'), hash);
-  assert.equal(hashCode('setup', ' abcd efgh-jk23 '), hash);
+  assert.equal(hashCode('device', 'ABCDEFGHJK23'), hash);
+  assert.equal(hashCode('device', ' abcd efgh-jk23 '), hash);
 });
 
 test('hashCode depends on the code and its kind', () => {
-  assert.notEqual(hashCode('setup', 'ABCD-EFGH-JK23'), hashCode('setup', 'ABCD-EFGH-JK24'));
-  assert.notEqual(hashCode('setup', 'ABCD-EFGH-JK23'), hashCode('invite', 'ABCD-EFGH-JK23'));
+  assert.notEqual(hashCode('device', 'ABCD-EFGH-JK23'), hashCode('device', 'ABCD-EFGH-JK24'));
+  assert.notEqual(hashCode('device', 'ABCD-EFGH-JK23'), hashCode('invite', 'ABCD-EFGH-JK23'));
 });
 
 test('newToken is 32 random bytes in base64url', () => {
@@ -31,7 +31,7 @@ test('newToken is 32 random bytes in base64url', () => {
 });
 
 test('codeStatus names the state of a code', () => {
-  const row = { id: 1, member_id: null, expires_at: null, consumed_at: null, revoked_at: null };
+  const row = { id: 1, member_id: null, created_by: null, expires_at: null, consumed_at: null, revoked_at: null };
   assert.equal(codeStatus(undefined, 100), 'invalid');
   assert.equal(codeStatus(row, 100), 'valid');
   assert.equal(codeStatus({ ...row, expires_at: 101 }, 100), 'valid');

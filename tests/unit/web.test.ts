@@ -13,8 +13,8 @@ test('routes come from the hash', () => {
   assert.deepEqual(parseRoute('#/home'), { name: 'home' });
   assert.deepEqual(parseRoute('#/more'), { name: 'more' });
   assert.deepEqual(parseRoute('#/more/history'), { name: 'history' });
-  assert.deepEqual(parseRoute('#/setup/AB-CD'), { name: 'setup', code: 'AB-CD' });
-  assert.deepEqual(parseRoute('#/setup/'), { name: 'setup', code: '' });
+  assert.deepEqual(parseRoute('#/more/account'), { name: 'account' });
+  assert.deepEqual(parseRoute('#/more/plan'), { name: 'subscription' });
   assert.deepEqual(parseRoute('#/nothing'), { name: 'today' });
   assert.deepEqual(parseRoute('#/join/AB-CD'), { name: 'join', code: 'AB-CD' });
   assert.deepEqual(parseRoute('#/more/members'), { name: 'members' });
@@ -107,15 +107,15 @@ test('errors become {error, message}, and every 401 is reported', async (t) => {
   onUnauthorized(() => reported++);
   t.after(() => onUnauthorized(() => {}));
 
-  answer(t, () => Response.json({ error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false }, { status: 401 }));
-  const expected = { ok: false, failure: { status: 401, error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false } };
+  answer(t, () => Response.json({ error: 'unauthenticated', message: 'وارد نشده‌اید.' }, { status: 401 }));
+  const expected = { ok: false, failure: { status: 401, error: 'unauthenticated', message: 'وارد نشده‌اید.' } };
   assert.deepEqual(await send('/api/session'), expected);
   assert.equal(reported, 0);
   assert.deepEqual(await call('/api/anything'), expected);
   assert.equal(reported, 1);
 
   answer(t, () => Response.json({ error: 'too_many_attempts', message: 'زیاد' }, { status: 429, headers: { 'retry-after': '90' } }));
-  const limited = await call('/api/setup', {});
+  const limited = await call('/api/login', {});
   assert.ok(!limited.ok && limited.failure.retryAfter === 90);
 
   // A proxy's own error page.
@@ -132,10 +132,10 @@ test('errors become {error, message}, and every 401 is reported', async (t) => {
   });
 });
 
-test('a 502 of our own server, after an SMS that was not sent, is not a lost connection', async (t) => {
-  answer(t, () => Response.json({ error: 'sms_not_sent', message: 'پیامک فرستاده نشد' }, { status: 502 }));
-  const result = await call('/api/me/phone', { phone: '09123456789' });
-  assert.ok(!result.ok && result.failure.error === 'sms_not_sent');
+test('a 502 of our own server, when Bazaar did not answer, is not a lost connection', async (t) => {
+  answer(t, () => Response.json({ error: 'store_unreachable', message: 'بازار جواب نداد' }, { status: 502 }));
+  const result = await call('/api/plan/bazaar', { productId: 'x', purchaseToken: 'y' });
+  assert.ok(!result.ok && result.failure.error === 'store_unreachable');
   assert.equal(isUnreachable(), false);
 });
 

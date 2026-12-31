@@ -9,15 +9,13 @@ import { type TestContext, test } from 'node:test';
 import type { Browser, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
-import { openPage, OUR_HOME } from '../helpers/pages.ts';
+import { fillAccount, logIn, openPage, OUR_HOME, signUp } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
-const NOT_SET_UP = 'این خانه هنوز راه‌اندازی نشده است.';
-const ALREADY_BUILT = 'این خانه قبلاً ساخته شده است';
-const ASK_FOR_INVITE = 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.';
+const NEW_HERE = 'ساخت حساب';
+const KNOWN_HERE = 'ورود به آشپزباشی';
 const EMPTY_LIST = 'فهرست خرید خالی است';
 const LOGOUT = 'خروج از آشپزباشی در این دستگاه';
-const MADE_UP = '/#/setup/AAAA-AAAA-AAAA';
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, '127.0.0.1');
@@ -28,7 +26,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/** Runs the program as `npm start` does, and reads the setup link from what it prints. */
+/** Runs the program as `npm start` does, and reads the link to the panel from what it prints. */
 async function startProgram(t: TestContext, dataDir: string, port: number) {
   const child = spawn(process.execPath, ['server/main.ts'], {
     cwd: ROOT,
@@ -44,7 +42,7 @@ async function startProgram(t: TestContext, dataDir: string, port: number) {
     if (i > 200 || child.exitCode !== null) assert.fail(`the server did not start:\n${all}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  return { child, url, output: () => all, link: stdout.match(/http\S+\/#\/setup\/\S+/)?.[0] };
+  return { child, url, output: () => all, link: stdout.match(/http\S+\/panel\/#\S+/)?.[0] };
 }
 
 async function stopProgram(child: ChildProcess) {
@@ -56,9 +54,8 @@ async function stopProgram(child: ChildProcess) {
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const homeName = (page: Page) => page.getByLabel('نام خانه');
 const memberName = (page: Page) => page.getByLabel('نام شما');
-const createHome = (page: Page) => page.getByRole('button', { name: 'ساختن خانه' });
+const createHome = (page: Page) => page.getByRole('button', { name: 'ساختن حساب و خانه' });
 const tabs = (page: Page) => page.getByRole('navigation').getByRole('link');
-const fields = (page: Page) => page.locator('form, input');
 
 async function checkLayout(page: Page, where: string) {
   const { extra, direction } = await page.evaluate(() => ({
@@ -109,20 +106,16 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
   const program = await startProgram(t, dataDir, port);
   const browser = await launchBrowser(t);
   const page = await newPage(browser);
-  const link = program.link ?? '';
+  let phone = '';
 
-  await t.test('1. a setup link is printed, and the plain address says there is no home yet', async () => {
-    assert.ok(link.startsWith(`${program.url}/#/setup/`), program.output());
+  await t.test('1. the link to the panel is printed, and the plain address offers a new account', async () => {
+    assert.match(program.link ?? '', new RegExp(`^${program.url}/panel/#[A-Z2-9-]{14}$`), program.output());
     await page.goto(program.url);
-    await heading(page, NOT_SET_UP).waitFor();
-    assert.equal(await fields(page).count(), 0);
+    await heading(page, NEW_HERE).waitFor();
   });
 
-  await t.test('2. the setup link makes the home and leads to the shell', async () => {
-    await page.goto(link);
-    await homeName(page).fill('خانه‌ی ما');
-    await memberName(page).fill('مریم');
-    await createHome(page).click();
+  await t.test('2. a new account has a home and leads to the shell', async () => {
+    phone = await signUp(page);
     await heading(page, 'امروز').waitFor();
     assert.deepEqual(await tabs(page).allTextContents(), ['امروز', 'غذاها', 'خرید', 'آشپزخانه']);
     await tabs(page).nth(2).click();
@@ -139,36 +132,26 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
     assert.equal(await tabs(page).count(), 4);
   });
 
-  await t.test('4. the used link and a made-up one give no form in a fresh browser', async (t) => {
-    const other = await launchBrowser(t);
-    for (const address of [link, program.url + MADE_UP]) {
-      const visitor = await newPage(other);
-      await visitor.goto(address);
-      await heading(visitor, ALREADY_BUILT).waitFor();
-      assert.equal(await fields(visitor).count(), 0);
-    }
+  await t.test('4. a second home on the same server has nothing of the first one', async (t) => {
+    const visitor = await newPage(await launchBrowser(t));
+    // Before the server stops, which every open page would report.
+    t.after(() => visitor.context().close());
+    await visitor.goto(program.url);
+    await signUp(visitor, 'علی', 'خانه‌ی علی');
+    await openPage(visitor, OUR_HOME);
+    await visitor.getByRole('main').getByText('خانه‌ی علی', { exact: true }).waitFor();
+    assert.equal(await visitor.getByText('مریم').count(), 0);
   });
 
-  await t.test('5. an empty name is reported under its own field and makes no home', async (t) => {
-    const freshPort = await freePort();
-    ownHosts.push(`localhost:${freshPort}`);
-    const fresh = await startProgram(t, tempDir(t), freshPort);
-    const visitor = await newPage(browser);
-
-    // Before there is a home, a made-up code gives no form either (point 4).
-    await visitor.goto(fresh.url + MADE_UP);
-    await heading(visitor, 'این پیوند دیگر معتبر نیست').waitFor();
-    assert.equal(await fields(visitor).count(), 0);
-
+  await t.test('5. an empty field is reported under itself and makes no home', async () => {
     const cases = [
       { home: '', member: 'مریم', field: homeName, message: 'نام خانه را بنویسید.' },
       { home: 'خانه‌ی ما', member: '', field: memberName, message: 'نام خود را بنویسید.' },
     ];
     for (const { home, member, field, message } of cases) {
       const form = await newPage(browser);
-      await form.goto(fresh.link!);
-      await homeName(form).fill(home);
-      await memberName(form).fill(member);
+      await form.goto(program.url);
+      await fillAccount(form, member, home);
       await createHome(form).click();
       const error = form.getByText(message);
       await error.waitFor();
@@ -176,31 +159,38 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       const input = (await field(form).boundingBox())!;
       const below = (await error.boundingBox())!.y - (input.y + input.height);
       assert.ok(below >= 0 && below < 30, `the error is ${below}px below its field`);
-      await form.goto(fresh.url);
-      await form.reload();
-      await heading(form, NOT_SET_UP).waitFor();
     }
   });
 
-  await t.test('6. a confirmed logout lasts, and tells how to get an invitation', async () => {
-    await page.getByRole('button', { name: LOGOUT }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'خارج می‌شوم' }).click();
-    await heading(page, ASK_FOR_INVITE).waitFor();
+  await t.test('6. a confirmed logout lasts, and the number and the password lead back', async () => {
+    const logOut = async () => {
+      await page.getByRole('button', { name: LOGOUT }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'خارج می‌شوم' }).click();
+      await heading(page, KNOWN_HERE).waitFor();
+    };
+    await logOut();
     await page.reload();
-    await heading(page, ASK_FOR_INVITE).waitFor();
+    await heading(page, KNOWN_HERE).waitFor();
     assert.equal(await tabs(page).count(), 0);
+    await logIn(page, phone);
+    await openPage(page, OUR_HOME);
+    await logOut();
   });
 
-  await t.test('7. a restart with the same data prints no new setup link', async (t) => {
+  await t.test('7. after a restart with the same data the account is still there', async (t) => {
+    for (const context of browser.contexts()) for (const other of context.pages()) if (other !== page) await other.close();
     await stopProgram(program.child);
     const again = await startProgram(t, dataDir, port);
     assert.match(again.output(), /آماده است/);
-    assert.equal(again.link, undefined);
-    assert.doesNotMatch(again.output(), /setup\/|پیوند راه‌اندازی/);
-    // The home is still there.
+    // The panel has no password yet, so there is a new link, and the old one is over.
+    assert.notEqual(again.link, program.link);
     await page.goto(again.url);
     await page.reload();
-    await heading(page, ASK_FOR_INVITE).waitFor();
+    await heading(page, KNOWN_HERE).waitFor();
+    await logIn(page, phone);
+    await heading(page, 'امروز').waitFor();
+    // Before this server is killed too.
+    await page.goto('about:blank');
   });
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
@@ -212,21 +202,21 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       const press = (key: 'Enter' | 'Escape') => user.keyboard.press(key);
 
       await user.goto(own.url);
-      await heading(user, NOT_SET_UP).waitFor();
-      await checkLayout(user, 'no home yet');
-
-      await user.goto(own.link!);
-      await homeName(user).waitFor();
-      await checkLayout(user, 'setup form');
-      await tabTo(user, 'ساختن خانه');
+      await heading(user, NEW_HERE).waitFor();
+      await checkLayout(user, 'new account');
+      await tabTo(user, 'ساختن حساب و خانه');
       await press('Enter');
       await user.getByText('نام خانه را بنویسید.').waitFor();
-      await checkLayout(user, 'setup form with errors');
+      await checkLayout(user, 'new account with errors');
       // The focus is on the first wrong field now.
-      await user.keyboard.type('خانه‌ی ما');
+      await user.keyboard.type('09121111111');
+      await tabTo(user, 'رمز');
+      await user.keyboard.type('ghormeh-sabzi');
       await tabTo(user, 'نام شما');
       await user.keyboard.type('مریم');
-      await tabTo(user, 'ساختن خانه');
+      await tabTo(user, 'نام خانه');
+      await user.keyboard.type('خانه‌ی ما');
+      await tabTo(user, 'ساختن حساب و خانه');
       await press('Enter');
       await heading(user, 'امروز').waitFor();
       await checkLayout(user, 'today');
@@ -255,7 +245,7 @@ test('step 1: the base, the setup of the home and the shell', { timeout: 180_000
       await dialog.waitFor();
       await tabTo(user, 'خارج می‌شوم');
       await press('Enter');
-      await heading(user, ASK_FOR_INVITE).waitFor();
+      await heading(user, KNOWN_HERE).waitFor();
       await checkLayout(user, 'signed out');
       // Before its server stops: a page that is still open may be fetching its icon.
       await user.context().close();

@@ -11,14 +11,14 @@ import { DISHES_MAX } from '../core/plan.ts';
 import { localDay, localTime } from '../core/quiet.ts';
 import { COURSES, CUISINES, PROTEINS, RECIPE_LIMITS, STYLES, TASTES } from '../core/recipes.ts';
 import { DAY_PATTERN, isDay, MINUTE, TIME_PATTERN } from '../core/time.ts';
-import type { AppContext } from './app.ts';
-import { hashToken } from './auth.ts';
+import { hashToken, homeOf } from './auth.ts';
 import { HttpError } from './errors.ts';
+import type { AppContext, Shared } from './homes.ts';
 import { performOp } from './items.ts';
 import { changeLot, endLot, putAway } from './pantry.ts';
 import { describePlan, endPlan, listPlans, previewPlan, savePlan, tickTask } from './plans.ts';
 import { addRecipe, recipeBody, recipeCards, recipePage } from './recipes.ts';
-import { KEY_IDLE_MS } from './routes/keys.ts';
+import { homeOfKey, KEY_IDLE_MS } from './routes/keys.ts';
 
 const INSTRUCTIONS = `The household app of a Persian-speaking home: a shared shopping list, a pantry with places and expiry dates, a recipe bank, and meal plans that work out what to buy by when and when to start each cooking step.
 Names of food, recipes and notes are Persian; write new ones in Persian too. Days and times are local to the home; get them from get_home.
@@ -51,11 +51,12 @@ const ADD = { readOnlyHint: false, destructiveHint: false, openWorldHint: false 
 const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 /** The way in for AI assistants and other programs, with a key that acts as the member who made it. */
-export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
-  const { db, clock, publicUrl } = ctx;
+export function mcpRoutes(scope: FastifyInstance, { homes, publicUrl, apiUrl }: Shared) {
   const handler = createMcpHandler(({ authInfo }) => {
     const server = new McpServer({ name: 'ashpazbashi', title: 'آشپزباشی', version: '1.0.0' }, { instructions: INSTRUCTIONS });
-    addTools(server, ctx, scope.log, db.findMember(Number(authInfo!.clientId))!);
+    const [homeId, memberId] = authInfo!.clientId.split(':').map(Number);
+    const home = homes.get(homeId!)!;
+    addTools(server, home, scope.log, home.db.findMember(memberId!)!);
     return server;
   });
   // Before the server waits for its open connections: a program may be listening for changes.
@@ -68,12 +69,16 @@ export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
   }
 
   /** The member whose key it is. */
-  function findMember(key: string): Member | undefined {
+  function findMember(key: string): { home: AppContext; member: Member } | undefined {
+    const home = homes.get(homeOfKey(key));
+    if (!home) return undefined;
+    const { db, clock } = home;
     const row = db.findAccessKey(hashToken(key));
     const now = clock.now();
     if (!row || now - row.usedAt > KEY_IDLE_MS) return undefined;
     if (now - row.usedAt > MINUTE) db.accessKeyUsed(row.id, now);
-    return db.findMember(row.memberId);
+    const member = db.findMember(row.memberId);
+    return member && { home, member };
   }
 
   scope.route({
@@ -84,16 +89,18 @@ export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
       reply.header('cache-control', 'no-store');
       // Assistants send no Origin; a page of somebody else's site does.
       const { origin } = request.headers;
-      if (origin !== undefined && origin !== publicUrl) {
+      if (origin !== undefined && origin !== publicUrl && origin !== apiUrl) {
         throw new HttpError(403, 'bad_origin', 'این درخواست از نشانی خود برنامه نیامده است.');
       }
       const key = readKey(request);
-      const member = key ? findMember(key) : undefined;
-      if (!member) {
+      const found = key ? findMember(key) : undefined;
+      if (!found) {
         reply.header('www-authenticate', 'Bearer realm="ashpazbashi"');
         throw new HttpError(401, 'unauthenticated', 'کلید دسترسی نیست یا دیگر کار نمی‌کند؛ از «خانه‌ی ما» کلید تازه بسازید.');
       }
-      request.session = { tokenHash: '', member };
+      request.session = { tokenHash: '', ...found };
+      // A program may listen for hours; its home stays open that long.
+      reply.raw.once('close', found.home.pin());
     },
     handler: async (request, reply) => {
       const headers = Object.entries(request.headers).flatMap(([header, value]): [string, string][] =>
@@ -102,8 +109,8 @@ export function mcpRoutes(scope: FastifyInstance, ctx: AppContext) {
       );
       const { method, body } = request;
       const hasBody = method === 'POST';
-      const web = new Request(`${publicUrl}/mcp`, { method, headers, ...(hasBody ? { body: JSON.stringify(body) } : {}) });
-      const authInfo = { token: '', clientId: String(request.session!.member.id), scopes: [] };
+      const web = new Request(`${apiUrl}/mcp`, { method, headers, ...(hasBody ? { body: JSON.stringify(body) } : {}) });
+      const authInfo = { token: '', clientId: `${homeOf(request).homeId}:${request.session!.member.id}`, scopes: [] };
       const response = await handler.fetch(web, { authInfo, ...(hasBody ? { parsedBody: body } : {}) });
       return reply.send(response);
     },

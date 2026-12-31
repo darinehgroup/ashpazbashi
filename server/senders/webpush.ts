@@ -1,10 +1,11 @@
 import { generateRequestDetails, generateVAPIDKeys, type VapidKeys } from 'web-push';
-import type { Db, PushDelivery, SubscriptionRow } from '../db.ts';
+import type { Central } from '../central.ts';
+import type { Delivery, SubscriptionRow } from '../db.ts';
 import type { Sender, SendResult } from './sender.ts';
 
 const TTL_SECONDS = 12 * 60 * 60;
 const TIMEOUT_MS = 10 * 1000;
-const KEYS_SETTING = 'vapid_keys';
+export const KEYS_SETTING = 'vapid_keys';
 
 const PUSH_HOSTS = [
   'fcm.googleapis.com',
@@ -22,7 +23,7 @@ export function isPushEndpoint(text: string): boolean {
 }
 
 /** The keys that identify this server to the push services. They are made once: new ones would end every subscription. */
-export function loadVapidKeys(db: Db): VapidKeys {
+export function loadVapidKeys(db: Pick<Central, 'tx' | 'getSetting' | 'addSetting'>): VapidKeys {
   return db.tx(() => {
     const saved = db.getSetting(KEYS_SETTING);
     if (saved) return JSON.parse(saved) as VapidKeys;
@@ -36,7 +37,7 @@ export function createWebPushSender(
   subject: string,
   vapidKeys: VapidKeys,
   timeoutMs = TIMEOUT_MS,
-): Sender<PushDelivery, SubscriptionRow> {
+): Sender<Delivery, SubscriptionRow> {
   return {
     async send({ payload }, { endpoint, p256dh, auth }): Promise<SendResult> {
       let request;

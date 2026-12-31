@@ -3,7 +3,7 @@ export type Limit = { max: number; windowMs: number };
 export type Limiter = ReturnType<typeof createLimiter>;
 
 /** Counts failed attempts per key (an IP address) in a sliding window, in memory. */
-export function createLimiter({ max, windowMs }: Limit, now: () => number) {
+export function createLimiter({ max: usualMax, windowMs }: Limit, now: () => number) {
   const failures = new Map<string, number[]>();
 
   function recent(key: string): number[] {
@@ -16,10 +16,14 @@ export function createLimiter({ max, windowMs }: Limit, now: () => number) {
 
   return {
     /** Seconds to wait before the next attempt; 0 means it is allowed now. */
-    retryAfter(key: string): number {
+    retryAfter(key: string, max = usualMax): number {
       const times = recent(key);
       const oldest = times[times.length - max];
       return oldest === undefined ? 0 : Math.ceil((oldest + windowMs - now()) / 1000);
+    },
+    /** The attempt was right after all: none of the ones before counts any more. */
+    clear(key: string) {
+      failures.delete(key);
     },
     fail(key: string) {
       failures.set(key, [...recent(key), now()]);

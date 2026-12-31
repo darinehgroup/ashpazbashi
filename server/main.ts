@@ -1,22 +1,15 @@
-import { createChatAi } from './ai/chat.ts';
 import { buildApp } from './app.ts';
 import { baseUrl, readConfig } from './config.ts';
 import { removePid, writePid } from './pid.ts';
-import { createSmsIrSender } from './senders/smsir.ts';
 import { createWebPushSender } from './senders/webpush.ts';
 
 const config = readConfig();
 for (const warning of config.warnings) console.error(`هشدار: ${warning}`);
-const { account } = config.sms;
-let setupLink: string | undefined;
+let panelLink: string | undefined;
 const app = buildApp({
   config,
-  senders: (vapidKeys) => ({
-    push: createWebPushSender(config.vapidSubject, vapidKeys),
-    sms: account ? createSmsIrSender(account) : undefined,
-  }),
-  ai: config.ai.account ? createChatAi(config.ai.account) : undefined,
-  onSetupLink: (link) => (setupLink = link),
+  senders: (vapidKeys) => ({ push: createWebPushSender(config.vapidSubject, vapidKeys) }),
+  onPanelLink: (link) => (panelLink = link),
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -37,4 +30,4 @@ try {
 // Not earlier: a start that fails because the port is taken must not claim the place of the running server.
 writePid(config.dataDir);
 console.log(`آشپزباشی روی ${baseUrl(config)} آماده است`);
-if (setupLink) console.log(`پیوند راه‌اندازی (یک‌بارمصرف): ${setupLink}`);
+if (panelLink) console.log(`پیوند گذاشتن رمز پنل مدیریت (یک‌بارمصرف): ${panelLink}`);

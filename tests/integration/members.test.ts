@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
-import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { DeviceCode, History, Invites, NewInvite, SessionInfo, State } from '../../core/api.ts';
 import {
@@ -10,7 +8,9 @@ import {
   errorOf,
   fakeClock,
   openSql,
+  readFiles,
   setupHome,
+  signUpWith,
   START,
   startTestServer,
   WITHOUT_KITCHEN,
@@ -37,7 +37,7 @@ async function startHome(t: TestContext) {
   const post = async <T>(path: string, cookie = maryam) => ok<T>(await server.post(path, {}, { cookie }));
   const remove = (path: string, cookie = maryam) => server.request(path, { method: 'DELETE', body: {}, cookie });
   const invite = () => post<NewInvite>('/api/invites');
-  const join = (code: string, name: string) => server.post('/api/join', { code, name });
+  const join = (code: string, name: string) => signUpWith(server, code, name);
   const enter = (code: string) => server.post('/api/auth/device', { code });
 
   return {
@@ -98,9 +98,9 @@ test('an invite lets one new member into the same home', async (t) => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     member: { id: 2, name: 'علی', role: 'member' },
-    home: { name: 'خانه‌ی ما', timezone: 'Asia/Tehran' },
+    home: { id: 1, name: 'خانه‌ی ما', timezone: 'Asia/Tehran' },
   });
-  assert.match(response.headers.getSetCookie()[0]!, /^sabad_sid=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=7776000$/);
+  assert.match(response.headers.getSetCookie()[0]!, /^sabad_sid=1\.[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=7776000$/);
 
   const mine = await home.state(cookieOf(response));
   const hers = await home.state();
@@ -154,7 +154,6 @@ test('a code works only as its own kind', async (t) => {
   const { code: device } = await home.post<DeviceCode>('/api/me/device-code');
   assert.equal(await home.check('device', invite), 'invalid');
   assert.equal(await home.check('invite', device), 'invalid');
-  assert.equal(await home.check('setup', invite), 'invalid');
   await refused(await home.enter(invite), 400, 'invalid_code');
   await refused(await home.join(device, 'علی'), 400, 'invalid_code');
   assert.equal(await home.check('invite', invite), 'valid');
@@ -261,7 +260,7 @@ test('a device code signs the same member in once, within ten minutes', async (t
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     member: { id: ali.id, name: 'علی', role: 'member' },
-    home: { name: 'خانه‌ی ما', timezone: 'Asia/Tehran' },
+    home: { id: 1, name: 'خانه‌ی ما', timezone: 'Asia/Tehran' },
   });
   const cookie = cookieOf(response);
   assert.notEqual(cookie, ali.cookie);
@@ -316,8 +315,8 @@ test('a removed member loses every access at once, and the name stays in the his
   const { code: second } = await home.post<DeviceCode>('/api/me/device-code', ali.cookie);
   const phone = cookieOf(await home.enter(second));
   const { code: open } = await home.post<DeviceCode>('/api/me/device-code', ali.cookie);
-  home.sql.exec(`UPDATE members SET phone = '0912', phone_verified_at = 1, notify_push = 1, notify_sms = 1`);
-  assert.ok(!JSON.stringify(await home.state(ali.cookie)).includes('0912'));
+  home.sql.exec('UPDATE members SET notify_push = 1');
+  assert.ok(!JSON.stringify(await home.state(ali.cookie)).includes('0935'), 'nobody sees the number of another');
   const { rev } = await home.state();
 
   home.clock.time += MINUTE;
@@ -332,10 +331,10 @@ test('a removed member loses every access at once, and the name stays in the his
   assert.equal(after.rev, rev + 1);
   assert.deepEqual(after.members[1], { id: ali.id, name: 'علی', role: 'member', removed: true });
   const row = home.sql
-    .prepare('SELECT removed_at, phone, phone_verified_at, notify_push, notify_sms FROM members ORDER BY id')
+    .prepare('SELECT removed_at, notify_push FROM members ORDER BY id')
     .all()
     .map((columns) => Object.values(columns));
-  assert.deepEqual(row, [[null, '0912', 1, 1, 1], [START + MINUTE, null, null, 0, 0]]);
+  assert.deepEqual(row, [[null, 1], [START + MINUTE, 0]]);
   assert.equal(home.sql.prepare('SELECT count(*) AS n FROM sessions WHERE member_id = ?').get(ali.id)!.n, 0);
 
   assert.deepEqual((await home.history()).events, [
@@ -408,7 +407,7 @@ test('logout-all ends every session and open device code of the member, and of n
   for (const old of [open, fresh]) await refused(await home.enter(old), 410, 'code_revoked');
 });
 
-test('wrong codes on all four routes count together', async (t) => {
+test('wrong codes on all routes count together', async (t) => {
   const home = await startHome(t);
   const { code } = await home.invite();
   for (let i = 0; i < 4; i++) {
@@ -418,9 +417,8 @@ test('wrong codes on all four routes count together', async (t) => {
   for (let i = 0; i < 2; i++) await refused(await home.enter(WRONG), 400, 'invalid_code');
   for (const [path, body] of [
     ['/api/codes/check', { kind: 'invite', code }],
-    ['/api/join', { code, name: 'علی' }],
+    ['/api/signup', { phone: '09350000000', password: 'long enough', name: 'علی', invite: code }],
     ['/api/auth/device', { code: WRONG }],
-    ['/api/setup', { code, homeName: 'خانه', memberName: 'علی' }],
   ] as const) {
     const response = await home.server.post(path, body);
     assert.equal(response.headers.get('retry-after'), '600');
@@ -438,7 +436,7 @@ test('codes are neither in the database nor in the log', async (t) => {
   const { code } = await home.post<DeviceCode>('/api/me/device-code');
   await home.enter(code);
   const { dataDir, log } = home.server;
-  const files = readdirSync(dataDir).map((file) => readFileSync(join(dataDir, file), 'latin1'));
+  const files = readFiles(dataDir);
   for (const secret of [invite.code, code].flatMap((text) => [text, text.replaceAll('-', '')])) {
     for (const text of [log(), ...files]) assert.ok(!text.includes(secret));
   }
@@ -453,8 +451,18 @@ test('every route is open to exactly the right people', async (t) => {
     'GET /api/health': [undefined, 200, 200, 200],
     'GET /api/session': [undefined, 401, 200, 200],
     'POST /api/codes/check': [{}, 400, 400, 400],
-    'POST /api/setup': [{}, 400, 400, 400],
-    'POST /api/join': [{}, 400, 400, 400],
+    'POST /api/signup': [{}, 400, 400, 400],
+    'POST /api/login': [{}, 400, 400, 400],
+    'POST /api/device': [{}, 400, 400, 400],
+    'POST /api/join': [{}, 401, 400, 400],
+    'GET /api/account': [undefined, 401, 200, 200],
+    'POST /api/account': [{}, 401, 400, 400],
+    'DELETE /api/account': [{}, 401, 400, 400],
+    'POST /api/account/password': [{}, 401, 400, 400],
+    'POST /api/account/switch': [{}, 401, 400, 400],
+    'POST /api/account/homes': [{}, 401, 400, 400],
+    'POST /api/account/leave': [{ x: 1 }, 401, 400, 400],
+    'POST /api/plan/bazaar': [{}, 401, 400, 400],
     'POST /api/auth/device': [{}, 400, 400, 400],
     'GET /api/state': [undefined, 401, 200, 200],
     'GET /api/history': [undefined, 401, 200, 200],
@@ -465,12 +473,9 @@ test('every route is open to exactly the right people', async (t) => {
     'POST /api/me/device-code': [{ x: 1 }, 401, 400, 400],
     'GET /api/me/notifications': [undefined, 401, 200, 200],
     'PATCH /api/me/notifications': [{ x: 1 }, 401, 400, 400],
-    'POST /api/me/phone': [{}, 401, 400, 400],
-    'POST /api/me/phone/verify': [{}, 401, 400, 400],
-    'DELETE /api/me/phone': [{ x: 1 }, 401, 400, 400],
     'POST /api/push/subscriptions': [{}, 401, 400, 400],
     'DELETE /api/push/subscriptions': [{}, 401, 400, 400],
-    'POST /api/notify/test': [{}, 401, 400, 400],
+    'POST /api/notify/test': [{ x: 1 }, 401, 400, 400],
     'POST /api/pantry': [{}, 401, 400, 400],
     'PATCH /api/lots/:id': [{}, 401, 404, 404],
     'DELETE /api/lots/:id': [{ finished: true }, 401, 404, 404],
@@ -497,7 +502,8 @@ test('every route is open to exactly the right people', async (t) => {
     'DELETE /api/members/:id': [{}, 401, 403, 404],
     'POST /api/members/:id/device-code': [{}, 401, 403, 404],
   };
-  const isOwn = (route: string) => /^(GET|POST|PUT|PATCH|DELETE) \/api\/[^*]+$/.test(route);
+  // The panel has its own test.
+  const isOwn = (route: string) => /^(GET|POST|PUT|PATCH|DELETE) \/api\/(?!panel\/)[^*]+$/.test(route);
   assert.deepEqual([...new Set(home.server.routes.filter(isOwn))].sort(), Object.keys(table).sort());
 
   for (const [route, [body, ...statuses]] of Object.entries(table)) {
@@ -526,6 +532,7 @@ test('an older database gets the new name keys', async (t) => {
   sql.exec(`${WITHOUT_KITCHEN} DROP TABLE push_subscriptions; DROP TABLE deliveries`);
   sql.exec(`DROP INDEX members_active_name; UPDATE members SET name = 'عل\u064a رضا', name_key = 'عل\u064a رضا'; PRAGMA user_version = 2`);
   const second = await startTestServer(t, { dataDir: first.dataDir });
+  second.homes.get(1);
   assert.equal(sql.prepare('SELECT name_key FROM members').get()!.name_key, 'علیرضا');
   assert.equal((await second.request('/api/session', { cookie })).status, 200);
   const insert = sql.prepare(`INSERT INTO members (name, name_key, role, created_at, removed_at) VALUES ('x', 'علیرضا', 'member', 0, ?)`);

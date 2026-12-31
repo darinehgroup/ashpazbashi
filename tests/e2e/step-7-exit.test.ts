@@ -29,7 +29,7 @@ test('backup, a later change, restore: the list and the session are those of the
   const dir = installation(t, `DATA_DIR=${dataDir}\nPORT=${await freePort()}\n`);
   const server = await npmStart(t, dir);
   const page = await newPage(t);
-  await setUpHome(page, server.setupLink!);
+  await setUpHome(page, server.url);
   for (const name of ['شیر', 'نان', 'پنیر']) await addItem(page, name);
 
   const backup = await npmRun(dir, 'backup');
@@ -48,7 +48,6 @@ test('backup, a later change, restore: the list and the session are those of the
   const restored = await npmRun(dir, 'restore', file);
   assert.equal(restored.exitCode, 0, restored.stderr);
   const next = await npmStart(t, dir);
-  assert.equal(next.setupLink, undefined, 'the home is there');
   await expectList(page, ['شیر', 'نان', 'پنیر']);
   await next.stop();
 });
@@ -69,17 +68,14 @@ test('README.md, on your own computer: a fresh copy runs with three commands and
   if (taken) t.diagnostic('port 3000 is taken on this machine, so npm start got a PORT');
   const server = await npmStart(t, dir, taken ? { PORT: String(await freePort()) } : {});
   assert.deepEqual(readdirSync(browsers), []);
-  assert.ok(server.setupLink, 'the setup link is printed');
+  assert.ok(server.panelLink, 'the link to the panel is printed');
   if (!taken) assert.equal(server.url, 'http://localhost:3000');
 
   const page = await newPage(t);
-  await setUpHome(page, server.setupLink);
-  assert.ok(existsSync(join(dir, 'data', 'sabad.db')));
+  await setUpHome(page, server.url);
+  assert.ok(existsSync(join(dir, 'data', 'homes', '1.db')));
   await openPage(page, 'خانه‌ی ما');
   await page.getByRole('main').getByRole('link', { name: /^خبرها/ }).click();
   await heading(page, 'خبرها').waitFor();
-  await page.getByText('پیامک روی این نصب راه‌اندازی نشده است.').waitFor();
-  assert.equal(await page.getByRole('switch', { name: 'پیامک' }).isDisabled(), true);
-  assert.equal(await page.getByRole('switch', { name: 'پیامک' }).isChecked(), false);
   await server.stop();
 });

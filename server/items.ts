@@ -8,7 +8,7 @@ import { guessExpiry, type LotState, usualPlace } from '../core/pantry.ts';
 import { localDay } from '../core/quiet.ts';
 import { type Action, applyAction, sameState } from '../core/stock.ts';
 import { cleanText, isValidText, NOTE_MAX, QUANTITY_MAX } from '../core/text.ts';
-import type { AppContext } from './app.ts';
+import type { AppContext } from './homes.ts';
 import type { Cause, ItemRow } from './db.ts';
 import { HttpError } from './errors.ts';
 

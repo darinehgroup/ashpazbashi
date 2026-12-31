@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { cookieOf, DAY, fakeClock, setupHome, startTestServer } from '../helpers/server.ts';
+import { cookieOf, DAY, fakeClock, MARYAM, openSql, PASSWORD, readFiles, setupHome, startTestServer } from '../helpers/server.ts';
 
 test('the session cookie has the right attributes', async (t) => {
   for (const [publicUrl, secure] of [[undefined, false], ['https://sabad.example.com', true]] as const) {
     const server = await startTestServer(t, { publicUrl });
-    const response = await server.post('/api/setup', { code: server.setupCode, homeName: 'خانه', memberName: 'مریم' });
+    const response = await server.post('/api/signup', { phone: MARYAM, password: PASSWORD, name: 'مریم', homeName: 'خانه' });
     const [pair, ...attributes] = response.headers.getSetCookie()[0]!.split('; ');
-    assert.match(pair!, /^sabad_sid=[A-Za-z0-9_-]{43}$/);
+    assert.match(pair!, /^sabad_sid=1\.[A-Za-z0-9_-]{43}$/);
     assert.deepEqual(attributes, [
       'Path=/',
       'HttpOnly',
@@ -21,14 +18,14 @@ test('the session cookie has the right attributes', async (t) => {
   }
 });
 
-test('the token, the code and the cookie are neither in the database nor in the log', async (t) => {
+test('the token, the password and the cookie are neither in the database nor in the log', async (t) => {
   const server = await startTestServer(t);
   const cookie = await setupHome(server);
   await server.request('/api/session?secret=in-query', { cookie, headers: { authorization: 'Bearer in-header' } });
-  await server.post('/api/setup', '{"code": broken-body', { cookie });
-  const files = readdirSync(server.dataDir).map((file) => readFileSync(join(server.dataDir, file), 'latin1'));
+  await server.post('/api/signup', '{"password": broken-body', { cookie });
+  const files = readFiles(server.dataDir);
   const token = cookie.split('=')[1]!;
-  const secrets = [token, server.setupCode, server.setupCode.replaceAll('-', '')];
+  const secrets = [token, token.split('.')[1]!, PASSWORD, server.panelLink!.split('#')[1]!];
   for (const secret of secrets) for (const file of files) assert.ok(!file.includes(secret));
   assert.match(server.log(), /"path":"\/api\/session"/);
   for (const secret of [...secrets, 'in-query', 'in-header', 'broken-body', 'sabad_sid']) {
@@ -66,8 +63,7 @@ test('a session is extended once a day', async (t) => {
 test('the session of a removed member is refused and deleted', async (t) => {
   const server = await startTestServer(t);
   const cookie = await setupHome(server);
-  const sql = new DatabaseSync(join(server.dataDir, 'sabad.db'));
-  t.after(() => sql.close());
+  const sql = openSql(t, server);
   sql.exec('UPDATE members SET removed_at = 1');
   assert.equal((await server.request('/api/session', { cookie })).status, 401);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions').get()!.n, 0);

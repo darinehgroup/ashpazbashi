@@ -29,16 +29,21 @@ export type ReadWish = {
   note: string;
 };
 
+/** What an answer has used; every question adds to it. */
+export type Usage = { tokensIn: number; tokensOut: number };
+
 /** What the program asks an AI. It proposes, and never changes anything itself. Failures are AiErrors. */
 export type Ai = {
   /** Where the questions go, such as api.example.com; the members are told, because their photos go there. */
   host: string;
   /** The food in photos. known has the names the home already uses. */
-  readPantry(input: { images: ScanRequest['images']; known: string[]; today: string }): Promise<SeenFood[]>;
+  readPantry(input: { images: ScanRequest['images']; known: string[]; today: string }, usage?: Usage): Promise<SeenFood[]>;
   /** What meal a sentence asks for. now is the local day and time, like '2026-12-31 14:05 (Thursday)'. */
-  readWish(input: { text: string; recipes: RecipeLine[]; now: string }): Promise<ReadWish>;
+  readWish(input: { text: string; recipes: RecipeLine[]; now: string }, usage?: Usage): Promise<ReadWish>;
   /** A recipe from a wish or from pasted text; it still has to pass the checks for every recipe. */
-  writeRecipe(input: { text: string }): Promise<RecipeInput>;
+  writeRecipe(input: { text: string }, usage?: Usage): Promise<RecipeInput>;
+  /** A tiny question, to see whether the service, the key and the model work. */
+  check(): Promise<void>;
 };
 
 /**

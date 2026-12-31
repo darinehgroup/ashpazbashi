@@ -3,7 +3,7 @@ import { isDay, TIME_PATTERN } from '../../core/time.ts';
 export type Tab = 'today' | 'cook' | 'shop' | 'home';
 
 /** The page of the home and its members, and those under it. */
-export type Subpage = 'more' | 'history' | 'members' | 'device' | 'install' | 'notifications' | 'keys';
+export type Subpage = 'more' | 'history' | 'members' | 'device' | 'install' | 'notifications' | 'keys' | 'account' | 'subscription';
 
 /** What a new plan starts with; it stays in the address while it is being made, so nothing gets lost. */
 export type Draft = { dishes: { recipeId: string; servings: number }[]; day: string | null; time: string | null };
@@ -21,7 +21,6 @@ export type Route =
   | { name: 'new-plan'; draft: Draft }
   | { name: 'plan'; id: number }
   | { name: 'edit-plan'; id: number }
-  | { name: 'setup'; code: string }
   | { name: 'join'; code: string };
 
 export const MORE_PATH = '#/more';
@@ -31,6 +30,8 @@ export const DEVICE_PATH = '#/more/device';
 export const INSTALL_PATH = '#/more/install';
 export const NOTIFICATIONS_PATH = '#/more/notifications';
 export const KEYS_PATH = '#/more/keys';
+export const ACCOUNT_PATH = '#/more/account';
+export const SUBSCRIPTION_PATH = '#/more/plan';
 
 export const PUT_AWAY_PATH = '#/home/add';
 export const WRITE_RECIPE_PATH = '#/cook/write';
@@ -81,13 +82,14 @@ const PAGES: Record<string, Route> = {
   [INSTALL_PATH]: { name: 'install' },
   [NOTIFICATIONS_PATH]: { name: 'notifications' },
   [KEYS_PATH]: { name: 'keys' },
+  [ACCOUNT_PATH]: { name: 'account' },
+  [SUBSCRIPTION_PATH]: { name: 'subscription' },
   [PUT_AWAY_PATH]: { name: 'put-away' },
   [WRITE_RECIPE_PATH]: { name: 'write-recipe' },
 };
 
 /** Anything unknown is the page of today. */
 export function parseRoute(hash: string): Route {
-  if (hash.startsWith('#/setup/')) return { name: 'setup', code: hash.slice('#/setup/'.length) };
   if (hash.startsWith('#/join/')) return { name: 'join', code: hash.slice('#/join/'.length) };
   if (Object.hasOwn(PAGES, hash)) return PAGES[hash]!;
   if (hash === NEW_PLAN_PATH || hash.startsWith(`${NEW_PLAN_PATH}?`)) {
@@ -110,7 +112,7 @@ export function parseRoute(hash: string): Route {
 type Back = { href: string; label: string };
 
 /** The tab that a page belongs to, none for those of the home and its members, and where its way back leads. */
-export function placeOf(route: Exclude<Route, { name: 'setup' | 'join' }>): { tab: Tab | null; back: Back | null } {
+export function placeOf(route: Exclude<Route, { name: 'join' }>): { tab: Tab | null; back: Back | null } {
   switch (route.name) {
     case 'today':
     case 'shop':

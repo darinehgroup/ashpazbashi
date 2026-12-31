@@ -10,6 +10,8 @@ import {
   errorOf,
   fakeClock,
   openStream,
+  newPhone,
+  PASSWORD,
   setupHome,
   startTestServer,
 } from '../helpers/server.ts';
@@ -38,7 +40,7 @@ async function startHome(t: TestContext) {
       post('/api/ops', { opId, type: 'add', name }, cookie),
     async addMember(name: string) {
       const { code } = (await post<NewInvite>('/api/invites')).data;
-      const { data, cookie } = await post<SessionInfo>('/api/join', { code, name });
+      const { data, cookie } = await post<SessionInfo>('/api/signup', { phone: newPhone(), password: PASSWORD, name, invite: code });
       return { id: data.member.id, cookie };
     },
     /** Signs another device of the same member in and returns its cookie. */

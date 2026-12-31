@@ -1,8 +1,8 @@
 import type { OutgoingHttpHeaders } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import type { AppContext } from '../app.ts';
+import { homeOf } from '../auth.ts';
 
-export function streamRoutes(api: FastifyInstance, { streams }: AppContext) {
+export function streamRoutes(api: FastifyInstance) {
   // A HEAD request would open a stream that nobody reads.
   api.get('/stream', { exposeHeadRoute: false }, (request, reply) => {
     reply.header('content-type', 'text/event-stream');
@@ -12,6 +12,6 @@ export function streamRoutes(api: FastifyInstance, { streams }: AppContext) {
     // From here on the answer belongs to the streams, not to Fastify.
     reply.hijack();
     reply.raw.writeHead(200, reply.getHeaders() as OutgoingHttpHeaders);
-    streams.open(request.session!, reply.raw);
+    homeOf(request).streams.open(request.session!, reply.raw);
   });
 }

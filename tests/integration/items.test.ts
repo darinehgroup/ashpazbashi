@@ -503,7 +503,7 @@ test('the state holds the home, the members and at most 30 recent purchases', as
     await home.buy((await home.add(`قلم ${i}`, { tracked: false })).item);
   }
   const state = await home.state(home.ali);
-  assert.deepEqual(state.home, { name: 'خانه‌ی ما', timezone: 'Asia/Tehran' });
+  assert.deepEqual(state.home, { id: 1, name: 'خانه‌ی ما', timezone: 'Asia/Tehran' });
   assert.deepEqual(state.me, { id: 2, name: 'علی', role: 'member' });
   assert.equal(state.serverTime, home.clock.time);
   assert.equal(state.rev, 63);
@@ -574,7 +574,7 @@ test('nothing works without a session or from another origin', async (t) => {
   assert.equal(count('items'), 0);
 });
 
-test('operations are forgotten after 30 days, at the start and once a day', async (t) => {
+test('operations are forgotten after 30 days, when the home is opened and once a day', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const home = await startHome(t);
   await home.add('شیر');
@@ -588,7 +588,8 @@ test('operations are forgotten after 30 days, at the start and once a day', asyn
 
   await home.server.close();
   home.clock.time += 30 * DAY + 1;
-  await startTestServer(t, { clock: home.clock, dataDir: home.server.dataDir });
+  const next = await startTestServer(t, { clock: home.clock, dataDir: home.server.dataDir });
+  next.homes.get(1);
   assert.equal(home.count('operations'), 0);
   assert.equal(home.count('items'), 2);
 });

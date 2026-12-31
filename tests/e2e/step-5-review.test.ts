@@ -8,6 +8,7 @@ import type { Browser, Page, Route } from 'playwright-core';
 import type { SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { addMember, newSubscription, openSql, startTestServer, type TestServer } from '../helpers/server.ts';
+import { signUp } from '../helpers/pages.ts';
 
 /** As in a real browser, every new subscription has an address of its own. */
 function stubPush(subscription: SubscriptionRequest) {
@@ -59,10 +60,8 @@ async function start(t: TestContext) {
   const browser = await launchBrowser(t);
   const device = await newDevice(t, browser, server);
   const { page, context } = device;
-  await page.goto(`${server.url}/#/setup/${server.setupCode}`);
-  await page.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await page.getByLabel('نام شما').fill('مریم');
-  await page.getByRole('button', { name: 'ساختن خانه' }).click();
+  await page.goto(server.url);
+  await signUp(page);
   await page.getByRole('heading', { level: 1, name: 'امروز' }).waitFor();
   await page.goto(`${server.url}/#/more/notifications`);
   await turnOn(page).click();

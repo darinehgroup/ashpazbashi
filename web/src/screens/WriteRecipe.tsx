@@ -31,6 +31,7 @@ import { useCut, useLeaveGuard } from '../hooks.ts';
 import { KIND_LABELS } from '../meals.ts';
 import { recipePath } from '../route.ts';
 import { uuid } from '../store.ts';
+import { UsedUp } from '../components/UsedUp.tsx';
 import { useAi } from '../useAi.ts';
 
 const WISH_MAX = 6000;
@@ -205,7 +206,7 @@ export function WriteRecipe({ actions, onStored }: Props) {
           </Button>
           <p className="hint">
             {ai.left === 0
-              ? 'سهم امروز خانه از هوش مصنوعی تمام شده است؛ فرم زیر بدون آن هم کار می‌کند.'
+              ? <UsedUp />
               : 'تا دو دقیقه طول می‌کشد. نتیجه در فرم زیر می‌آید و تا نبینید ثبت نمی‌شود.'}
           </p>
           {ai.error && <Notice tone="problem">{ai.error}</Notice>}

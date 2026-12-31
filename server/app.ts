@@ -5,33 +5,35 @@ import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, ty
 import type { VapidKeys } from 'web-push';
 import type { ApiError } from '../core/api.ts';
 import type { Ai } from './ai/ai.ts';
-import { issueSetupCode, newPhoneCode, readSession, type Session } from './auth.ts';
+import { createAiService } from './ai/service.ts';
+import { hashCode, homeOf, isApp, newCode, readSession, type Session } from './auth.ts';
 import { dailyBackup } from './backup.ts';
+import { createBilling } from './billing.ts';
+import { type Central, openCentral } from './central.ts';
 import { type Clock, systemClock } from './clock.ts';
 import { baseUrl, type Config } from './config.ts';
-import { type Db, openDb } from './db.ts';
 import { HttpError } from './errors.ts';
-import { createLimiter, type Limit, type Limiter } from './limiter.ts';
-import { createNotifier, DEFAULT_TIMING, type Notifier, type Timing } from './notifier.ts';
+import { adoptLegacyHome, centralFile, createHomes, type Homes, type Shared } from './homes.ts';
+import { createLimiter, type Limit } from './limiter.ts';
 import { mcpRoutes } from './mcp.ts';
+import { DEFAULT_TIMING, type Timing } from './notifier.ts';
 import { trustOneProxy } from './proxy.ts';
-import { adminRoutes } from './routes/admin.ts';
+import { accountRoutes } from './routes/account.ts';
 import { aiRoutes } from './routes/ai.ts';
-import { joinRoutes } from './routes/join.ts';
-import { notificationRoutes } from './routes/notifications.ts';
+import { deviceRoutes } from './routes/device.ts';
 import { keyRoutes } from './routes/keys.ts';
+import { memberRoutes } from './routes/members.ts';
+import { notificationRoutes } from './routes/notifications.ts';
 import { opsRoutes } from './routes/ops.ts';
+import { panelRoutes } from './routes/panel.ts';
 import { pantryRoutes } from './routes/pantry.ts';
-import { phoneRoutes } from './routes/phone.ts';
 import { planRoutes } from './routes/plans.ts';
 import { recipeRoutes } from './routes/recipes.ts';
 import { sessionRoutes } from './routes/session.ts';
-import { setupRoutes } from './routes/setup.ts';
 import { stateRoutes } from './routes/state.ts';
 import { streamRoutes } from './routes/stream.ts';
-import type { Senders, SmsSender } from './senders/sender.ts';
+import type { Senders } from './senders/sender.ts';
 import { loadVapidKeys } from './senders/webpush.ts';
-import { createStreams, type Streams } from './streams.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -39,7 +41,8 @@ declare module 'fastify' {
     session: Session | null;
   }
   interface FastifyInstance {
-    notifier: Notifier;
+    homes: Homes;
+    central: Central;
   }
 }
 
@@ -47,47 +50,26 @@ export type AppOptions = {
   config: Config;
   /** Gets the keys of this server, which are in its database. */
   senders: (vapidKeys: VapidKeys) => Senders;
-  /** Without it the AI is not set up, and everything that does not need it works all the same. */
+  /** Takes the place of the one that is set up in the panel or in the environment. */
   ai?: Ai | undefined;
   clock?: Clock;
-  /** Gets the setup link as soon as the server listens, only when there is no home yet. */
-  onSetupLink?: (link: string) => void;
+  /** Gets the link to the panel as soon as the server listens, only while the panel has no password yet. */
+  onPanelLink?: (link: string) => void;
   limits?: { attempts?: Limit };
   timing?: Partial<Timing>;
   /** How often the server looks whether the backup of the day is due. */
   backupCheckMs?: number;
-  /** Makes the codes that verify a phone number; random ones by default. */
-  newPhoneCode?: () => string;
   /** Folder of the built interface. */
   webDir?: string;
   /** Where the log goes; stderr by default. */
   logStream?: { write(line: string): void };
 };
 
-/** What the routes work with. */
-export type AppContext = {
-  db: Db;
-  clock: Clock;
-  limiter: Limiter;
-  streams: Streams;
-  notifier: Notifier;
-  /** Undefined when SMS is not set up. */
-  sms: SmsSender | undefined;
-  smsCap: number;
-  /** Undefined when the AI is not set up. */
-  ai: Ai | undefined;
-  aiCap: number;
-  newPhoneCode: () => string;
-  /** The public one of the VAPID keys. */
-  pushKey: string;
-  publicUrl: string;
-  https: boolean;
-};
-
 const ATTEMPTS: Limit = { max: 10, windowMs: 10 * 60 * 1000 };
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const KEEP_OPERATIONS_MS = 30 * DAY;
+/** How long the first link to the panel works; the server prints a new one at each start. */
+const PANEL_LINK_MS = 7 * DAY;
 const WEB_DIR = join(import.meta.dirname, '../dist/web');
 
 // Route patterns that work without a session. Every other /api route answers 401.
@@ -95,10 +77,14 @@ const PUBLIC_ROUTES = new Set([
   '/api/health',
   '/api/session',
   '/api/codes/check',
-  '/api/setup',
-  '/api/join',
+  '/api/signup',
+  '/api/login',
   '/api/auth/device',
+  '/api/device',
 ]);
+
+/** What members do with the program, which the panel counts as use. */
+const USES = /^\/api\/(ops|pantry|lots|plans|recipes)(\/|$)/;
 
 const CSP = [
   "default-src 'self'",
@@ -117,11 +103,13 @@ const CSP = [
 export function buildApp(options: AppOptions): FastifyInstance {
   const { config, clock = systemClock, webDir = WEB_DIR } = options;
   const publicUrl = baseUrl(config);
+  const apiUrl = config.apiUrl ?? publicUrl;
   const https = publicUrl.startsWith('https:');
-  const db = openDb(config.dataDir);
+  const central = openCentral(centralFile(config.dataDir));
   const limiter = createLimiter(options.limits?.attempts ?? ATTEMPTS, () => clock.now());
-  const streams = createStreams(db, clock);
-  const vapidKeys = loadVapidKeys(db);
+  // Before the keys: those of a server from before the accounts are in its only home.
+  adoptLegacyHome(config.dataDir, central, clock.now());
+  const vapidKeys = loadVapidKeys(central);
   const timing = { ...DEFAULT_TIMING, ...options.timing };
 
   const app = Fastify({
@@ -147,24 +135,14 @@ export function buildApp(options: AppOptions): FastifyInstance {
     },
   });
 
-  const senders = options.senders(vapidKeys);
-  const notifier = createNotifier({ db, senders, sms: config.sms, timing, log: app.log });
-  const ctx: AppContext = {
-    db,
-    clock,
-    limiter,
-    streams,
-    notifier,
-    sms: senders.sms,
-    smsCap: config.sms.dailyCap,
-    ai: options.ai,
-    aiCap: config.ai.dailyCap,
-    newPhoneCode: options.newPhoneCode ?? newPhoneCode,
-    pushKey: vapidKeys.publicKey,
-    publicUrl,
-    https,
-  };
-  app.decorate('notifier', notifier);
+  const ai = createAiService({ central, clock, account: config.ai, fixed: options.ai });
+  const billing = createBilling({ central, clock, baseUrl: config.bazaarUrl, log: app.log });
+  const { appOrigins } = config;
+  const common = { central, clock, limiter, ai, billing, pushKey: vapidKeys.publicKey, publicUrl, apiUrl, https, appOrigins };
+  const homes = createHomes({ dataDir: config.dataDir, shared: common, senders: options.senders(vapidKeys), timing, log: app.log });
+  const shared: Shared = { ...common, homes };
+  app.decorate('homes', homes);
+  app.decorate('central', central);
 
   function setSecurityHeaders(reply: FastifyReply) {
     reply.header('content-security-policy', CSP);
@@ -176,13 +154,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.decorateRequest('session', null);
   app.addHook('onRequest', async (_request, reply) => setSecurityHeaders(reply));
   // Before the server waits for its open connections.
-  app.addHook('preClose', async () => streams.closeAll());
+  app.addHook('preClose', async () => homes.closeStreams());
   app.addHook('onClose', async () => {
     clearInterval(cleaning);
     clearInterval(ticking);
     clearInterval(backingUp);
-    await notifier.idle();
-    db.close();
+    clearInterval(renewing);
+    await homes.closeAll();
+    await backup?.catch(() => {});
+    central.close();
   });
   app.setErrorHandler<FastifyError | HttpError>(sendError);
   app.setNotFoundHandler(notFound);
@@ -191,44 +171,58 @@ export function buildApp(options: AppOptions): FastifyInstance {
     async (api) => {
       api.addHook('onRequest', async (request, reply) => {
         reply.header('cache-control', 'no-store');
-        if (request.method !== 'GET') assertSafeRequest(request, config.publicUrl);
-        // The route pattern, not the address: an encoded address cannot pass for a public one.
-        if (PUBLIC_ROUTES.has(request.routeOptions.url ?? '')) return;
-        request.session = readSession(ctx, request, reply);
+        const route = request.routeOptions.url ?? '';
+        const isPanel = route.startsWith('/api/panel/');
+        const fromApp = isApp(shared, request) && !isPanel;
+        if (fromApp) allowApp(request, reply);
+        // The question of a browser whether our app may ask at all.
+        if (request.method === 'OPTIONS') return;
+        if (request.method !== 'GET') assertSafeRequest(request, fromApp ? request.headers.origin! : config.publicUrl);
+        // The panel has a hook and sessions of its own. The route pattern, not the address: an encoded address cannot
+        // pass for a public one.
+        if (isPanel || PUBLIC_ROUTES.has(route)) return;
+        request.session = readSession(shared, request, reply);
         if (!request.session) throw unauthenticated();
       });
       // The body may arrive long after the headers; a session that ended meanwhile does nothing more.
       api.addHook('preHandler', async (request) => {
-        if (request.session && !db.getSession(request.session.tokenHash)) throw unauthenticated();
+        if (request.session && !homeOf(request).db.getSession(request.session.tokenHash)) throw unauthenticated();
       });
-      sessionRoutes(api, ctx);
-      setupRoutes(api, ctx);
-      stateRoutes(api, ctx);
-      streamRoutes(api, ctx);
-      opsRoutes(api, ctx);
-      joinRoutes(api, ctx);
-      notificationRoutes(api, ctx);
-      phoneRoutes(api, ctx);
-      pantryRoutes(api, ctx);
-      recipeRoutes(api, ctx);
-      planRoutes(api, ctx);
-      aiRoutes(api, ctx);
-      keyRoutes(api, ctx);
-      // A scope of its own, because its hook refuses everyone but the admin.
-      api.register(async (admin) => adminRoutes(admin, ctx));
+      api.addHook('onResponse', async (request, reply) => {
+        if (!request.session || request.method === 'GET' || reply.statusCode >= 400) return;
+        if (USES.test(request.routeOptions.url ?? '')) central.countChange(homeOf(request).homeId, clock.now());
+      });
+      sessionRoutes(api, shared);
+      accountRoutes(api, shared);
+      deviceRoutes(api, shared);
+      stateRoutes(api);
+      streamRoutes(api);
+      opsRoutes(api);
+      notificationRoutes(api);
+      pantryRoutes(api);
+      recipeRoutes(api);
+      planRoutes(api);
+      aiRoutes(api);
+      keyRoutes(api);
+      // Scopes of their own, because their hooks refuse everyone but the admin of the home, and but the owner.
+      api.register(async (admin) => memberRoutes(admin));
+      api.register(async (panel) => panelRoutes(panel, shared, { dataDir: config.dataDir }), { prefix: '/panel' });
+      api.options('/*', (_request, reply) => reply.code(204).send());
       // Unknown addresses belong to this scope too; otherwise the static files would answer them.
       api.all('/', notFound);
-      api.all('/*', notFound);
+      api.route({ method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], url: '/*', handler: notFound });
     },
     { prefix: '/api' },
   );
   // Outside /api: programs come here with a key, not a browser with a cookie.
-  app.register(async (scope) => mcpRoutes(scope, ctx));
+  app.register(async (scope) => mcpRoutes(scope, shared));
 
   if (existsSync(join(webDir, 'index.html'))) {
     const assets = join(webDir, 'assets/');
     app.register(fastifyStatic, {
       root: webDir,
+      // /panel without the slash at its end
+      redirect: true,
       cacheControl: false,
       setHeaders: (reply, path) => {
         reply.header('cache-control', path.startsWith(assets) ? 'public, max-age=31536000, immutable' : 'no-cache');
@@ -240,51 +234,67 @@ export function buildApp(options: AppOptions): FastifyInstance {
     );
   }
 
-  function deleteOldOperations() {
-    try {
-      db.deleteOperationsBefore(clock.now() - KEEP_OPERATIONS_MS);
-    } catch (error) {
-      // The next round tries again; this must never stop the server.
-      app.log.error(error);
-    }
+  /** Something that is done again and again; an error must not stop the server, and the next round tries again. */
+  function regularly(what: string, everyMs: number, action: () => void | Promise<void>, atOnce = true): NodeJS.Timeout {
+    const run = async () => {
+      try {
+        await action();
+      } catch (error) {
+        app.log.error(error, `${what} failed`);
+      }
+    };
+    if (atOnce) void run();
+    return setInterval(run, everyMs).unref();
   }
   let cleaning: NodeJS.Timeout | undefined;
-  app.addHook('onListen', () => {
-    deleteOldOperations();
-    cleaning = setInterval(deleteOldOperations, DAY).unref();
-  });
-
   let ticking: NodeJS.Timeout | undefined;
-  app.addHook('onListen', () => {
-    // An error must not stop the server; the next tick tries again.
-    const tick = () => void notifier.tick(clock.now()).catch((error) => app.log.error(error));
-    ticking = setInterval(tick, timing.tickMs).unref();
-  });
-
-  function backUp() {
-    try {
-      const home = db.getHome();
-      const file = home && dailyBackup(config.dataDir, home.timezone, clock.now());
-      if (file) app.log.info({ file }, 'backup made');
-    } catch (error) {
-      // The next round tries again; a full disk, for example, must not stop the server.
-      app.log.error(error, 'backup failed');
-    }
-  }
   let backingUp: NodeJS.Timeout | undefined;
-  app.addHook('onListen', () => {
-    backUp();
-    backingUp = setInterval(backUp, options.backupCheckMs ?? HOUR).unref();
-  });
+  let renewing: NodeJS.Timeout | undefined;
+  let backup: Promise<void> | undefined;
 
-  // Only once we listen: a new code ends the old one, and a start that fails because the port is
-  // taken must not end the code of the server that is running there.
+  async function backUp() {
+    const file = await dailyBackup(config.dataDir, clock.now());
+    if (file) app.log.info({ file }, 'backup made');
+  }
+
+  /** One at a time: with many homes it may take a while. */
+  function backUpOnce(): Promise<void> {
+    backup ??= backUp().finally(() => (backup = undefined));
+    return backup;
+  }
+
+  // Only once we listen: a new link ends the old one, and a start that fails because the port is
+  // taken must not end the link of the server that is running there.
   app.addHook('onListen', () => {
-    const code = issueSetupCode(ctx);
-    if (code) options.onSetupLink?.(`${publicUrl}/#/setup/${code}`);
+    cleaning = regularly('cleaning', DAY, () => {
+      central.deleteOld(clock.now());
+      homes.deleteOldOperations(clock.now());
+    });
+    ticking = regularly('news', timing.tickMs, () => homes.tick(clock.now()), false);
+    renewing = regularly('renewing', HOUR, () => billing.renew());
+    backingUp = regularly('backup', options.backupCheckMs ?? HOUR, backUpOnce);
+    if (central.getOwnerHash() === undefined) options.onPanelLink?.(makePanelLink(central, publicUrl, clock.now()));
   });
 
   return app;
+}
+
+/** The only link with which the owner can choose the password of the panel. */
+export function makePanelLink(central: Central, publicUrl: string, now: number): string {
+  const code = newCode();
+  central.setOwnerCode(hashCode('owner', code), now + PANEL_LINK_MS);
+  return `${publicUrl}/panel/#${code}`;
+}
+
+/** Lets the pages of our app, which come from the phone, read the answers. They have no cookies here. */
+function allowApp(request: FastifyRequest, reply: FastifyReply) {
+  reply.header('access-control-allow-origin', request.headers.origin!);
+  reply.header('vary', 'Origin');
+  reply.header('access-control-expose-headers', 'etag, retry-after');
+  if (request.method !== 'OPTIONS') return;
+  reply.header('access-control-allow-methods', 'GET, POST, PATCH, DELETE');
+  reply.header('access-control-allow-headers', 'authorization, content-type, if-none-match');
+  reply.header('access-control-max-age', '7200');
 }
 
 function unauthenticated() {

@@ -24,13 +24,13 @@ import { dropTimers, useTimers } from '../timers.ts';
 import { useAnnouncedChanges } from '../useAnnouncedChanges.ts';
 import { useNews } from '../useNews.ts';
 import { forgetReadings } from '../useRead.ts';
-import { useSms } from '../useSms.ts';
 import { useSync } from '../useSync.ts';
 import { Cook } from './Cook.tsx';
 import { CookPlan, CookRecipe, OtherTimers } from './Cooking.tsx';
 import { DeviceCodePage } from './DeviceCode.tsx';
 import { History } from './History.tsx';
 import { Home } from './Home.tsx';
+import { AccountPage } from './Account.tsx';
 import { InstallGuide } from './InstallGuide.tsx';
 import { ItemPage } from './ItemPage.tsx';
 import { KeysPage } from './Keys.tsx';
@@ -43,6 +43,7 @@ import { PutAway } from './PutAway.tsx';
 import { RecipeView } from './RecipeView.tsx';
 import { Shop } from './Shop.tsx';
 import type { Farewell } from './SignedOut.tsx';
+import { SubscriptionPage } from './Subscription.tsx';
 import { Today } from './Today.tsx';
 import { WriteRecipe } from './WriteRecipe.tsx';
 
@@ -61,12 +62,14 @@ const TABS: [TabItem[], TabItem[]] = [
 ];
 
 /** How this device has just got in. */
-export type Welcome = 'created' | 'joined' | 'connected';
+export type Welcome = 'created' | 'joined' | 'connected' | 'back' | 'moved';
 
 const WELCOMES: Record<Welcome, string> = {
   created: 'خانه ساخته شد. شما مدیر خانه هستید.',
   joined: 'به خانه پیوستید.',
   connected: 'این دستگاه وصل شد.',
+  back: 'خوش برگشتید!',
+  moved: 'حالا در این خانه هستید.',
 };
 
 const NEWS_WHEN_BACK = 'تنظیم خبرها با وصل شدن دوباره باز می‌شود.';
@@ -79,6 +82,8 @@ const SUBPAGE_TITLES = {
   install: 'راهنمای نصب',
   notifications: 'خبرها',
   keys: 'دسترسی از بیرون',
+  account: 'حساب من',
+  subscription: 'پلن و اشتراک',
   'put-away': 'افزودن به موجودی',
   item: 'موجودی',
   recipe: 'رسپی',
@@ -94,7 +99,7 @@ const SUBPAGE_TITLES = {
 const WITH_STATE = new Set<Route['name']>(['today', 'shop', 'home', 'members', 'item']);
 
 type Props = {
-  route: Exclude<Route, { name: 'setup' | 'join' }>;
+  route: Exclude<Route, { name: 'join' }>;
   info: SessionInfo;
   welcome: Welcome | null;
   /** The welcome is said once: a later visit to these screens must not say it again. */
@@ -102,9 +107,11 @@ type Props = {
   /** Changes when the member signs out. */
   epoch(): number;
   onLoggedOut(farewell: Farewell): void;
+  /** This device goes on in another home of the same account. */
+  onMoved(info: SessionInfo, welcome: Welcome): void;
 };
 
-export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut }: Props) {
+export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut, onMoved }: Props) {
   const [store] = useState(() => {
     const mine = epoch();
     return createStore(Date.now, () => epoch() === mine, { local });
@@ -113,7 +120,6 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const { state, loadError } = snapshot;
   const actions = useActions(store);
   const news = useNews();
-  const sms = useSms(news, () => actions.setToast({ text: 'شماره‌ی همراه تأیید شد.' }));
   const [announcement, setAnnouncement] = useState('');
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -243,6 +249,12 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
   const retry = () => void store.load();
   const toBuy = state?.items.filter(({ wanted }) => wanted).length ?? 0;
   const items = { state, loadError, actions, onRetry: retry };
+
+  /** While a request that ends this session is on its way, nothing else is asked. */
+  function setLeaving(leaving: boolean) {
+    store.setQuiet(leaving);
+    news.setLeaving(leaving);
+  }
 
   return (
     <div className="shell" data-page={page}>
@@ -440,6 +452,15 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
             />
           )}
           {page === 'keys' && <KeysPage now={store.now} timeZone={timezone} actions={actions} />}
+          {page === 'subscription' && <SubscriptionPage timeZone={timezone} actions={actions} />}
+          {page === 'account' && (
+            <AccountPage
+              actions={actions}
+              onLeaving={setLeaving}
+              onMoved={(next) => onMoved(next, 'moved')}
+              onLoggedOut={onLoggedOut}
+            />
+          )}
           {page === 'more' && (
             <More
               info={info}
@@ -447,10 +468,7 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
               from={from.name}
               unsent={store.unsent()}
               news={rowStatus(news.settings, news.device)}
-              onLeaving={(leaving) => {
-                store.setQuiet(leaving);
-                news.setLeaving(leaving);
-              }}
+              onLeaving={setLeaving}
               onLoggedOut={onLoggedOut}
             />
           )}
@@ -459,7 +477,6 @@ export function Shell({ route, info, welcome, onWelcomeShown, epoch, onLoggedOut
           {page === 'notifications' && (
             <NotificationsPage
               news={news}
-              sms={sms}
               now={store.now}
               timeZone={timezone}
               onToast={actions.setToast}

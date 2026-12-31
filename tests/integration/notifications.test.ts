@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { type TestContext, test } from 'node:test';
 import type { Notifications, NotificationSettings, OpResult, SubscriptionRequest, TestResult } from '../../core/api.ts';
+import { homeFile } from '../../server/homes.ts';
 import {
   addMember,
   DAY,
   errorOf,
   fakeClock,
+  makeLegacy,
   newSubscription,
   openSql,
   type OpInput,
@@ -65,7 +68,7 @@ async function startHome(t: TestContext) {
     subscribe,
     refused,
     unsubscribe: (endpoint: string, cookie = maryam) => call('DELETE', '/api/push/subscriptions', { endpoint }, cookie),
-    sendTest: () => call<TestResult>('POST', '/api/notify/test', { channel: 'push' }, maryam),
+    sendTest: () => call<TestResult>('POST', '/api/notify/test', {}, maryam),
     op,
     add: async (name: string, cookie = ali) => (await op({ type: 'add', name }, cookie)).item!,
     server: () => server,
@@ -210,7 +213,7 @@ test('the server finishes what it is sending before it stops, and no tick sends 
   };
   await home.add('چای');
   home.clock.time += MINUTE;
-  const ticks = [app.notifier.tick(home.clock.time), app.notifier.tick(home.clock.time)];
+  const ticks = [app.homes.tick(home.clock.time), app.homes.tick(home.clock.time)];
   const closing = app.close();
   accept();
   await Promise.all([...ticks, closing]);
@@ -235,7 +238,7 @@ test('a push service out of reach is tried for an hour, then the failure is in t
   await home.after(HOUR);
   assert.equal(home.bodies().length, 7);
   assert.partialDeepStrictEqual({ ...home.deliveries()[0] }, { status: 'failed', attempts: 7, last_error: 'unreachable' });
-  const failure = { channel: 'push', at: failed, reason: 'unreachable' };
+  const failure = { at: failed, reason: 'unreachable' };
   assert.deepEqual((await home.settings()).lastFailure, failure);
   assert.equal((await home.settings(home.ali)).lastFailure, null);
 
@@ -312,16 +315,10 @@ test('the settings begin with the defaults and take only valid changes', async (
   assert.equal(Buffer.from(pushKey, 'base64url').length, 65);
   assert.deepEqual(rest, {
     notifyPush: false,
-    notifySms: false,
     quietEnabled: true,
     quietStart: '22:30',
     quietEnd: '07:30',
     subscriptionCount: 0,
-    smsConfigured: true,
-    phone: null,
-    phoneVerified: false,
-    smsToday: 0,
-    smsCap: 10,
     lastFailure: null,
   });
   const changed = await home.change({ quietEnabled: false, quietStart: '00:00', quietEnd: '23:59' });
@@ -442,7 +439,7 @@ test('a test goes out at once, also in the quiet hours, three times in ten minut
 
   home.server().push.failNext(1, 'rejected');
   assert.deepEqual(await home.sendTest(), { ok: false, reason: 'rejected' });
-  assert.deepEqual((await home.settings()).lastFailure, { channel: 'push', at: NOON, reason: 'rejected' });
+  assert.deepEqual((await home.settings()).lastFailure, { at: NOON, reason: 'rejected' });
   // It is over for the member who waited for it, so it is not tried again.
   await home.after(5 * MINUTE);
   assert.equal(home.server().push.attempts.length, 2);
@@ -451,7 +448,7 @@ test('a test goes out at once, also in the quiet hours, three times in ten minut
   assert.deepEqual(home.deliveries().map(({ kind, status }) => `${kind} ${status}`), ['test sent', 'test failed', 'test sent']);
 
   await home.restart();
-  await home.refused('POST', '/api/notify/test', { channel: 'push' }, 429, 'too_many_tests');
+  await home.refused('POST', '/api/notify/test', {}, 429, 'too_many_tests');
   await home.refused('POST', '/api/notify/test', { channel: 'mail' }, 400, 'invalid_request');
   home.clock.time = NOON + 10 * MINUTE;
   assert.deepEqual(await home.sendTest(), { ok: true });
@@ -489,8 +486,7 @@ test('logging out everywhere also disconnects the devices from the news', async 
 test('the VAPID keys are made once, and the private one stays in the database', async (t) => {
   const home = await startHome(t);
   const { pushKey } = await home.settings();
-  const { value } = home.sql.prepare(`SELECT value FROM settings WHERE key = 'vapid_keys'`).get()!;
-  const { publicKey, privateKey } = JSON.parse(value as string);
+  const { publicKey, privateKey } = JSON.parse(home.server().central.getSetting('vapid_keys')!);
   assert.equal(pushKey, publicKey);
   assert.equal(Buffer.from(privateKey, 'base64url').length, 32);
   const { log: earlierLog } = home.server();
@@ -527,10 +523,14 @@ test('a database of the step before keeps its members and gets the new tables', 
   const first = await startTestServer(t);
   const cookie = await setupHome(first);
   await first.close();
-  openSql(t, first).exec(`
+  const sql = new DatabaseSync(homeFile(first.dataDir, 1));
+  sql.exec(`
     ${WITHOUT_KITCHEN}
     DROP TABLE push_subscriptions; DROP TABLE deliveries; DELETE FROM settings WHERE key = 'vapid_keys';
     PRAGMA user_version = 3`);
+  sql.close();
+  // Such a server had no accounts and only this one database.
+  makeLegacy(first.dataDir);
   const second = await startTestServer(t, { dataDir: first.dataDir });
   assert.equal((await second.request('/api/me/notifications', { cookie })).status, 200);
 });

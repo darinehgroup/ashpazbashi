@@ -11,18 +11,62 @@ export type Role = 'admin' | 'member';
 
 export type Member = { id: number; name: string; role: Role };
 
-export type Home = { name: string; timezone: string };
+export type Home = { id: number; name: string; timezone: string };
 
-/** GET /api/session, and the answer of every way in: POST /api/setup, /api/join and /api/auth/device */
-export type SessionInfo = { member: Member; home: Home };
+/**
+ * GET /api/session, and the answer of every way in: POST /api/signup, /api/login, /api/join, /api/auth/device and
+ * /api/account/switch. The token comes only to the app, which has no cookies; it sends it as a Bearer token.
+ */
+export type SessionInfo = { member: Member; home: Home; token?: string };
 
-/** Every error response. setupNeeded comes only with the 401 of GET /api/session. */
-export type ApiError = { error: string; message: string; setupNeeded?: boolean };
+/** Every error response. */
+export type ApiError = { error: string; message: string };
 
 export type CodeStatus = 'valid' | 'used' | 'expired' | 'revoked' | 'invalid';
 
-/** POST /api/codes/check with the kind 'setup', 'invite' or 'device' */
-export type CodeCheck = { status: CodeStatus };
+/** POST /api/codes/check with the kind 'invite' or 'device'. home is the name of the home of a valid invite. */
+export type CodeCheck = { status: CodeStatus; home?: string };
+
+// ---------- Accounts and plans ----------
+
+/** POST /api/signup: a new account, with a home of its own or, with invite, in the home of that code. */
+export type SignupRequest = { phone: string; password: string; name: string } & ({ homeName: string } | { invite: string });
+export type LoginRequest = { phone: string; password: string };
+
+/** What a home may use. The free one has no end. */
+export type PlanId = 'free' | 'base' | 'pro';
+export type PlanOffer = {
+  id: PlanId;
+  title: string;
+  /** How many requests the home can make to the AI in a day. */
+  aiDaily: number;
+  /** The subscription in Cafe Bazaar; null for the free plan, or while nothing is on sale. */
+  productId: string | null;
+  /** What it costs, in words; the app asks Bazaar itself. */
+  price: string;
+};
+
+/** GET /api/account */
+export type Account = {
+  /** Null for a member from before the accounts, who has none yet: see POST /api/account. */
+  phone: string | null;
+  homes: { id: number; name: string; role: Role; current: boolean }[];
+  plan: PlanOffer & {
+    /** Null when it does not end. */
+    until: number | null;
+    renews: boolean;
+    /** How many more requests the home can make to the AI today. */
+    aiLeft: number;
+  };
+  offers: PlanOffer[];
+};
+
+/** POST /api/plan/bazaar with what the app got from Bazaar. Answers with the Account. */
+export type BazaarPurchase = { productId: string; purchaseToken: string };
+
+/** POST /api/device, at each start and now and then while the app is open. id is a UUID made by the device. */
+export type DeviceKind = 'web' | 'pwa' | 'android';
+export type DeviceReport = { id: string; kind: DeviceKind; version: string };
 
 export type Invite = { id: number; createdAt: number; expiresAt: number };
 
@@ -123,6 +167,7 @@ export type ItemEvent = EventBase & { type: ItemEventType; itemId: number; itemN
 export type MemberEvent = EventBase &
   (
     | { type: 'member_joined'; detail: Record<string, never> }
+    | { type: 'member_left'; detail: Record<string, never> }
     /** The detail tells who was removed. */
     | { type: 'member_removed'; detail: { removedId: number; removedName: string } }
   );
@@ -132,43 +177,28 @@ export type HistoryEvent = ItemEvent | MemberEvent;
 /** GET /api/history, newest first. nextBefore is the before of the next page, null on the last one. */
 export type History = { events: HistoryEvent[]; nextBefore: number | null };
 
-export type Channel = 'push' | 'sms';
-
 /**
  * Why nothing arrived. unreachable: no answer from the service, or it is in trouble; gone: no device of the
- * member is connected any more, or for SMS their number was deleted; rejected: the service refused the message.
+ * member is connected any more; rejected: the service refused the message.
  */
 export type FailureReason = 'unreachable' | 'gone' | 'rejected';
 
 export type NotificationSettings = {
   notifyPush: boolean;
-  /** Can be turned on only when SMS is set up and the member has a verified number; else 409. */
-  notifySms: boolean;
   quietEnabled: boolean;
   /** Local time of the home as HH:MM. The span may pass midnight; when both are equal it is empty. */
   quietStart: string;
   quietEnd: string;
 };
 
-/**
- * GET /api/me/notifications, and the answer of PATCH, which takes any of the NotificationSettings.
- * POST /api/me/phone/verify and DELETE /api/me/phone answer with it too.
- */
+/** GET /api/me/notifications, and the answer of PATCH, which takes any of the NotificationSettings. */
 export type Notifications = NotificationSettings & {
   /** The applicationServerKey for pushManager.subscribe(). */
   pushKey: string;
   /** Devices of this member that are connected. */
   subscriptionCount: number;
-  /** Whether this installation can send SMS at all. */
-  smsConfigured: boolean;
-  /** The whole number, like 09123456789. Nobody but the member ever gets it. */
-  phone: string | null;
-  phoneVerified: boolean;
-  /** SMS of this member since midnight, news and tests, and how many there may be in a day. */
-  smsToday: number;
-  smsCap: number;
-  /** The latest failure of the last 7 days, unless something got through on the same channel since. */
-  lastFailure: { channel: Channel; at: number; reason: FailureReason } | null;
+  /** The latest failure of the last 7 days, unless something got through since. */
+  lastFailure: { at: number; reason: FailureReason } | null;
 };
 
 /**
@@ -186,15 +216,7 @@ export type SubscriptionRequest = {
   held?: boolean;
 };
 
-/** POST /api/me/phone with {phone}, in any usual form. From now on, not from the clock of the server. */
-export type PhoneCode = {
-  /** How long the code still works. */
-  expiresInMs: number;
-  /** How long to wait before the next one can be asked for. */
-  resendInMs: number;
-};
-
-/** POST /api/notify/test with {channel: 'push'} or {channel: 'sms'} */
+/** POST /api/notify/test */
 export type TestResult = { ok: true } | { ok: false; reason: FailureReason };
 
 /** The JSON that the push event of the service worker gets. url is an address inside the program. */
@@ -230,8 +252,6 @@ export type LotEnd = { finished: boolean };
 export type AiStatus = {
   /** Whether this installation is connected to an AI at all. */
   configured: boolean;
-  /** Whose server gets the photos and the sentences, such as api.example.com. */
-  host: string | null;
   /** How many more requests the home can make today. */
   left: number;
 };

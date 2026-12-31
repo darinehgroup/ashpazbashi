@@ -1,4 +1,4 @@
-// The "news" page: turning notifications on, a test, SMS, and the quiet hours.
+// The "news" page: turning notifications on, a test, and the quiet hours.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Notifications, NotificationSettings, TestResult } from '../../../core/api.ts';
 import { isQuiet } from '../../../core/quiet.ts';
@@ -8,7 +8,6 @@ import { Button } from '../components/Button.tsx';
 import { AppIcon } from '../components/brand.tsx';
 import { BellIcon, CheckIcon, MoonIcon, WarningIcon } from '../components/icons.tsx';
 import { NewsPart } from '../components/NewsPart.tsx';
-import { COST, NOT_SET_UP, SmsPart } from '../components/SmsPart.tsx';
 import type { ToastMessage } from '../components/Toast.tsx';
 import { useCut } from '../hooks.ts';
 import {
@@ -17,15 +16,12 @@ import {
   quietNote,
   reasonText,
   rulerPieces,
-  smsOn,
   timeChoices,
   visibleFailure,
 } from '../news.ts';
 import { pushSupport, type Support } from '../push.ts';
 import { INSTALL_PATH } from '../route.ts';
-import { smsFailureText } from '../sms.ts';
 import type { News, TurnOn } from '../useNews.ts';
-import type { Sms } from '../useSms.ts';
 
 const fa = (number: number) => number.toLocaleString('fa-IR');
 
@@ -58,12 +54,11 @@ type Step =
 type Run = Step & { place: 'card' | 'section'; kept: Notifications['lastFailure'] };
 
 const YES_MS = 5000;
-/** How often the page looks again: an SMS goes out, or fails, without any sign to this device. */
+/** How often the page looks again: news may fail without any sign to this device. */
 const LOOK_AGAIN_MS = 10_000;
 
 type Props = {
   news: News;
-  sms: Sms;
   now(): number;
   timeZone: string;
   onToast(message: ToastMessage): void;
@@ -71,7 +66,7 @@ type Props = {
   onExplain(text: string): void;
 };
 
-export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain }: Props) {
+export function NotificationsPage({ news, now, timeZone, onToast, onExplain }: Props) {
   const off = useCut() !== null;
   const explain = off ? () => onExplain(NEEDS_NET) : undefined;
   const { settings, failure, device, permission } = news;
@@ -156,18 +151,16 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
   const previousStep = useRef<Step['step']>(undefined);
 
   const failed = settings && visibleFailure(settings);
-  const pushFailed = failed?.channel === 'push' ? failed : null;
-  const smsFailed = failed?.channel === 'sms' ? failed : null;
-  const warning = settings?.notifyPush ? (run?.place === 'card' ? run.kept : pushFailed) : null;
+  const warning = settings?.notifyPush ? (run?.place === 'card' ? run.kept : failed) : null;
   const place = run?.place ?? (warning ? 'card' : 'section');
   const testable = run !== null || device === 'connected';
 
   async function sendTest() {
     if (sending.current) return;
     sending.current = true;
-    const at = { place, kept: run ? run.kept : pushFailed };
+    const at = { place, kept: run ? run.kept : failed };
     setRun({ step: 'sending', ...at });
-    const result = await call<TestResult>('/api/notify/test', { channel: 'push' });
+    const result = await call<TestResult>('/api/notify/test', {});
     sending.current = false;
     if (result.ok) {
       if (result.data.ok) return setRun({ step: 'asking', ...at });
@@ -207,23 +200,6 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
       testButton.current?.focus({ preventScroll: true });
     }
   }, [run?.step]);
-
-  // ---------- The way to SMS ----------
-
-  const smsHeading = useRef<HTMLHeadingElement>(null);
-
-  /** To the title, so that no keyboard opens and nothing is sent by the way. */
-  function goToSms() {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    smsHeading.current?.scrollIntoView({ behavior: calm ? 'instant' : 'smooth', block: 'start' });
-    smsHeading.current?.focus({ preventScroll: true });
-  }
-
-  const toSms = (
-    <Button variant="secondary" onClick={goToSms}>
-      رفتن به پیامک
-    </Button>
-  );
 
   function test(): ReactNode {
     if (run?.step === 'yes') {
@@ -265,15 +241,6 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
             </li>
             <li>حالت «مزاحم نشوید» گوشی را ببینید.</li>
           </ul>
-          {settings?.smsConfigured ? (
-            <div className="news-suggest">
-              <p>می‌توانید خبرهای خانه را با پیامک هم بگیرید.</p>
-              <p className="news-small">{COST}</p>
-              {toSms}
-            </div>
-          ) : (
-            <p className="news-suggest">{NOT_SET_UP}</p>
-          )}
           <Button variant="secondary" onClick={() => setRun(null)}>
             دوباره امتحان می‌کنم
           </Button>
@@ -375,24 +342,10 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
         </section>
       )}
 
-      {smsFailed && (
-        <section className="news-alert" aria-labelledby="news-sms-warning">
-          <div className="news-alert-title">
-            <WarningIcon />
-            <h2 id="news-sms-warning">ارسال نشد</h2>
-          </div>
-          <div className="news-alert-body">
-            <p className="news-reason" role="alert">
-              {smsFailureText(smsFailed.reason)}
-            </p>
-            {toSms}
-          </div>
-        </section>
-      )}
 
       <p className="news-intro">
         وقتی دیگران چیزی به فهرست اضافه کنند، بردارند یا بخرند خبر می‌گیرید. از کار خودتان خبر نمی‌آید. وقت خرید و وقت
-        شروع مرحله‌های برنامه‌ی پخت هم با اعلان همین دستگاه یادآوری می‌شود، نه با پیامک.
+        شروع مرحله‌های برنامه‌ی پخت هم با اعلان همین دستگاه یادآوری می‌شود.
       </p>
 
       {!settings && !off && !failure && (
@@ -482,17 +435,7 @@ export function NotificationsPage({ news, sms, now, timeZone, onToast, onExplain
               )}
           </NewsPart>
 
-          <SmsPart
-            news={news}
-            settings={settings}
-            sms={sms}
-            off={off}
-            headingRef={smsHeading}
-            onToast={onToast}
-            onExplain={onExplain}
-          />
-
-          {(settings.notifyPush || smsOn(settings)) && (
+          {settings.notifyPush && (
             <QuietHours news={news} settings={settings} now={now} timeZone={timeZone} off={off} onExplain={onExplain} />
           )}
         </div>

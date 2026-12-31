@@ -9,7 +9,7 @@ import { type TestContext, test } from 'node:test';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
-import { openPage, tabLink } from '../helpers/pages.ts';
+import { fillAccount, joinAs, logIn, nextPhone, openCodeForm, openPage, signUp, tabLink } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 
@@ -27,19 +27,14 @@ async function startProgram(t: TestContext) {
   const env = { PATH: process.env.PATH, PORT: String(port), DATA_DIR: tempDir(t) };
   const child: ChildProcess = spawn(process.execPath, ['server/main.ts'], { cwd: ROOT, env });
   t.after(() => void child.kill('SIGKILL'));
-  let stdout = '';
-  child.stdout!.on('data', (chunk) => (stdout += chunk));
+  child.stdout!.resume();
   child.stderr!.resume();
   const url = `http://localhost:${port}`;
   for (let i = 0; !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) {
     if (i > 200 || child.exitCode !== null) assert.fail('the server did not start');
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  const ownerCode = () => {
-    const output = execFileSync('npm', ['run', 'owner-code'], { cwd: ROOT, env, encoding: 'utf8' });
-    return output.match(/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/)![0];
-  };
-  return { url, link: stdout.match(/http\S+\/#\/setup\/\S+/)![0], ownerCode };
+  return { url, link: url };
 }
 
 /** A new profile of the browser: nothing stored, nobody signed in. */
@@ -64,7 +59,7 @@ const invites = (page: Page) => page.locator('.invite');
 const members = (page: Page) => page.locator('.member');
 const link = (page: Page) => page.locator('.invite-card .link');
 const dialog = (page: Page) => page.getByRole('dialog');
-const ENDED = 'دسترسی شما به این خانه برداشته شده یا نشست تمام شده است';
+const ENDED = 'نشست شما تمام شده یا دسترسی‌تان به خانه برداشته شده است. دوباره وارد شوید.';
 
 const open = openPage;
 
@@ -103,9 +98,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   const b = await freshBrowser(browser, problems);
 
   await a.goto(program.link);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await nameBox(a).fill('مریم');
-  await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  const phone = await signUp(a);
   await openPage(a, 'خرید');
   for (const item of ['شیر', 'نان']) {
     await a.getByRole('combobox', { name: 'افزودن به فهرست' }).fill(item);
@@ -145,9 +138,8 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await b.close();
   const b2 = await newPage(b.context(), problems);
   await b2.goto(first);
-  await heading(b2, 'به آشپزباشی خوش آمدید').waitFor();
-  await nameBox(b2).fill('علی');
-  await joinButton(b2).click();
+  await heading(b2, 'دعوت به «خانه‌ی ما»').waitFor();
+  await joinAs(b2, 'علی');
   await b2.getByText('به خانه پیوستید.').waitFor();
   assert.equal(b2.url(), `${program.url}/#/`);
   assert.equal(await b2.evaluate(() => document.activeElement?.textContent), 'امروز');
@@ -165,11 +157,12 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await c.goto(first);
   await heading(c, 'این دعوت قبلاً استفاده شده است.').waitFor();
   assert.equal(await nameBox(c).count(), 0);
-  // And on a signed-in device it only says who is signed in.
+  // And on a signed-in device there is a way back.
   await b2.goto(first);
-  await heading(b2, 'شما با نام علی وارد هستید').waitFor();
-  await b2.getByRole('button', { name: 'رفتن به فهرست' }).click();
-  await heading(b2, 'فهرست خرید').waitFor();
+  await heading(b2, 'این دعوت قبلاً استفاده شده است.').waitFor();
+  await b2.getByRole('button', { name: 'برگشت به خانه‌ی خودم' }).click();
+  await heading(b2, 'امروز').waitFor();
+  await openPage(b2, 'خرید');
 
   // 4: a cancelled link, and a made-up one.
   const second = await invite(a);
@@ -186,7 +179,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   // 5: a name that is taken; the invite stays usable.
   const third = await invite(a);
   await c.goto(third);
-  await nameBox(c).fill('مریم');
+  await fillAccount(c, 'مریم', null);
   await nameBox(c).press('Enter');
   await c.getByText('این نام در خانه هست').waitFor();
   assert.equal(await nameBox(c).inputValue(), 'مریم');
@@ -195,8 +188,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   const message = (await c.getByText('این نام در خانه هست').boundingBox())!;
   assert.ok(message.y >= field.y + field.height, 'the message is under the field');
   assert.ok(message.y - field.y - field.height < 24, 'the message is right at the field');
-  await nameBox(c).fill('سارا');
-  await joinButton(c).click();
+  await joinAs(c, 'سارا');
   await heading(c, 'امروز').waitFor();
   await openPage(c, 'خرید');
 
@@ -221,6 +213,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   const code = (await b2.locator('.code-display > span[aria-hidden]').allTextContents()).join('-');
   const d = await freshBrowser(browser, problems);
   await d.goto(program.url);
+  await openCodeForm(d);
   await codeBox(d).pressSequentially(code.replaceAll('-', '').toLowerCase());
   assert.equal(await codeBox(d).inputValue(), code);
   await enter(d).click();
@@ -234,10 +227,12 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await b2.getByRole('heading', { name: 'دستگاه دیگر وصل شد.' }).waitFor();
   const e = await freshBrowser(browser, problems);
   await e.goto(program.url);
+  await openCodeForm(e);
   await codeBox(e).fill(code);
   await enter(e).click();
   await e.getByText('این کد قبلاً استفاده شده است. کد تازه بگیرید.').waitFor();
   await e.reload();
+  await openCodeForm(e);
   await codeBox(e).waitFor();
 
   // The admin's code for another member names them all the way.
@@ -271,6 +266,7 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await d.getByText(ENDED).waitFor();
   // A device that never was signed in gets no such notice.
   await e.reload();
+  await openCodeForm(e);
   await codeBox(e).waitFor();
   assert.equal(await e.getByText(ENDED).count(), 0);
 
@@ -279,15 +275,15 @@ test('step 3: invitations, members and a second device', { timeout: 240_000 }, a
   await a.getByText('علی به خانه پیوست.').waitFor();
   await a.getByText('مریم، علی را از خانه حذف کرد.').waitFor();
 
-  // 10: out everywhere, and back with the code from the server.
+  // 10: out everywhere, and back with the number and the password.
   await open(a, 'خانه‌ی ما');
   await a.getByRole('button', { name: 'خروج از همه‌ی دستگاه‌ها' }).click();
   assert.equal(await a.evaluate(() => document.activeElement?.textContent), 'می‌مانم');
   await dialog(a).getByRole('button', { name: 'از همه خارج می‌شوم' }).click();
   await a.getByText('از همه‌ی دستگاه‌ها خارج شدید.').waitFor();
   assert.equal(await a.getByText(ENDED).count(), 0);
-  await codeBox(a).fill(program.ownerCode());
-  await enter(a).click();
+  await logIn(a, phone);
+  await a.getByText('خوش برگشتید!').waitFor();
   await open(a, 'خانه‌ی ما');
   await a.locator('.home-member').getByText('مریم').waitFor();
   await a.locator('.home-member').getByText('مدیر').waitFor();
@@ -301,9 +297,7 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   const problems: string[] = [];
   const admin = await freshBrowser(browser, problems, 320);
   await admin.goto(program.link);
-  await admin.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await nameBox(admin).fill('مریم');
-  await nameBox(admin).press('Enter');
+  await signUp(admin);
   await heading(admin, 'امروز').waitFor();
   await openPage(admin, 'خرید');
 
@@ -343,7 +337,11 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
     await joiner.setViewportSize({ width, height: 844 });
     await noSidewaysScroll(joiner, `join at ${width}`);
   }
-  await tabTo(joiner, 'نام شما');
+  await tabTo(joiner, 'شماره‌ی همراه');
+  await joiner.keyboard.type(nextPhone());
+  await joiner.keyboard.press('Enter');
+  await joiner.keyboard.type('ghormeh-sabzi');
+  await joiner.keyboard.press('Enter');
   await joiner.keyboard.type('<b>علی</b>');
   await joiner.keyboard.press('Enter');
   await heading(joiner, 'امروز').waitFor();
@@ -391,6 +389,7 @@ test('step 3, 11: narrow and wide screens, and the keyboard alone', { timeout: 1
   // Pasted whole, with Persian digits and spaces, and sent with Enter.
   const second = await freshBrowser(browser, problems, 320);
   await second.goto(program.url);
+  await openCodeForm(second);
   await codeBox(second).waitFor();
   const persian = code.toLowerCase().replaceAll('-', ' ').replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]!);
   await tabTo(second, 'کد ورود');

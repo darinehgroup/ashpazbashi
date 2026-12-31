@@ -1,9 +1,6 @@
-import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import type {
   AccessKey,
-  Channel,
   FailureReason,
   HistoryEvent,
   Home,
@@ -24,24 +21,32 @@ import { nameKey } from '../core/normalize.ts';
 import type { Lot, LotState } from '../core/pantry.ts';
 import type { Dish, PlanTask } from '../core/plan.ts';
 import type { Recipe } from '../core/recipes.ts';
-import type { NewsSms } from '../core/smsText.ts';
 import { type BoughtState, type ItemState, NEW_ITEM } from '../core/stock.ts';
+import { openSqlite } from './sqlite.ts';
 
-// All SQL of the server lives in this file. All times are integer UTC milliseconds.
+// All SQL about what is inside one home: each home has a database of its own. The accounts, the plans and whatever
+// else is about the whole program is in central.ts. All times are integer UTC milliseconds.
 
-export type CodeKind = 'setup' | 'invite' | 'device' | 'phone';
+export type CodeKind = 'invite' | 'device';
 
 export type CodeRow = {
   id: number;
   /** Whose device a device code signs in. */
   member_id: number | null;
+  created_by: number | null;
   expires_at: number | null;
   consumed_at: number | null;
   revoked_at: number | null;
 };
 
+/** How a session began. */
+export type SignInWay = 'password' | 'own code' | 'admin code';
+const WAYS: SignInWay[] = ['password', 'own code', 'admin code'];
+
 export type SessionRow = {
   member_id: number;
+  by_code: number;
+  created_at: number;
   name: string;
   role: Role;
   removed_at: number | null;
@@ -66,26 +71,20 @@ export type Operation = {
 
 export type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
 
-/** Who gets news on a channel, and the last event they have been told about. */
-export type Recipient = Omit<NotificationSettings, 'notifyPush' | 'notifySms'> & { id: number; cursor: number };
+/** Who gets news, and the last event they have been told about. */
+export type Recipient = Omit<NotificationSettings, 'notifyPush'> & { id: number; cursor: number };
 
 /** news tells what changed in the home, a reminder that a step of a plan is due; a test is sent by hand. */
 export type DeliveryKind = 'news' | 'reminder' | 'test';
 
-type DeliveryRow = {
+export type Delivery = {
   id: number;
   memberId: number;
   kind: DeliveryKind;
   /** The ones that failed. */
   attempts: number;
+  payload: PushMessage;
 };
-
-export type PushDelivery = DeliveryRow & { channel: 'push'; payload: PushMessage };
-export type SmsDelivery = DeliveryRow & { channel: 'sms'; payload: NewsSms };
-export type Delivery = PushDelivery | SmsDelivery;
-
-/** What there is to say on a channel. */
-export type Message = Pick<PushDelivery, 'channel' | 'payload'> | Pick<SmsDelivery, 'channel' | 'payload'>;
 
 /** Where a lot comes from or what ended it: a purchase, an operation, a request or a plan, like 'purchase:12'. */
 export type Cause = `${'purchase' | 'op' | 'request' | 'plan'}:${string | number}`;
@@ -120,11 +119,6 @@ export type ShoppingRow = {
   buyBy: number;
 };
 
-/** Who waits for this code. The salt makes the hashes of two equal codes differ. */
-export type PhoneCodePayload = { phone: string; salt: string };
-
-export type PhoneCodeRow = { id: number; codeHash: string; attempts: number } & PhoneCodePayload;
-
 export type Db = ReturnType<typeof openDb>;
 
 type Row = Record<string, unknown>;
@@ -142,13 +136,8 @@ const SELECT_PURCHASES = `
   SELECT p.id, p.item_id AS itemId, i.name AS itemName, p.buyer_id AS buyerId, p.bought_at AS boughtAt, p.quantity
   FROM purchases p JOIN items i ON i.id = p.item_id`;
 
-const CURSOR: Record<Channel, string> = { push: 'push_cursor', sms: 'sms_cursor' };
-
-/** When a member m gets news on the channel. */
-const CHANNEL_ON: Record<Channel, string> = {
-  push: 'm.notify_push = 1 AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.member_id = m.id)',
-  sms: 'm.notify_sms = 1 AND m.phone IS NOT NULL AND m.phone_verified_at IS NOT NULL',
-};
+/** When a member m gets news. */
+const NEWS_ON = 'm.notify_push = 1 AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.member_id = m.id)';
 
 const SELECT_LOTS = `
   SELECT id, item_id AS itemId, place, amount, unit, expires_on AS expiresOn, guessed FROM lots`;
@@ -457,124 +446,28 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
       ALTER TABLE new_deliveries RENAME TO deliveries;
       CREATE INDEX deliveries_pending ON deliveries(next_attempt_at) WHERE status = 'pending';
     `),
+  // SMS is gone, and with it every number that was kept for it. Phone numbers belong to the accounts of central.ts.
+  (sql) =>
+    sql.exec(`
+      DELETE FROM deliveries WHERE channel = 'sms';
+      DELETE FROM codes WHERE kind IN ('phone', 'setup');
+      ALTER TABLE members DROP COLUMN phone;
+      ALTER TABLE members DROP COLUMN phone_verified_at;
+      ALTER TABLE members DROP COLUMN notify_sms;
+      ALTER TABLE members DROP COLUMN sms_cursor;
+      -- Counted for the whole program in central.ts.
+      DROP TABLE ai_calls;
+      -- How the session began: 0 with the password, 1 with a code of the member, 2 with a code of the admin.
+      ALTER TABLE sessions ADD COLUMN by_code INTEGER NOT NULL DEFAULT 0 CHECK (by_code IN (0, 1, 2));
+    `),
 ];
 
-/** Where the database is inside the data folder. */
-export function dbFile(dataDir: string): string {
-  return join(dataDir, 'sabad.db');
-}
+/** The version of a home's database that this program makes. */
+export const HOME_VERSION = migrations.length;
 
-/**
- * Writes a consistent copy of the database into the target, an empty file, also while a server is using it.
- * It does not migrate: a backup before an update must not change the database under the old server.
- */
-export function copyDb(dataDir: string, target: string) {
-  const sql = new DatabaseSync(dbFile(dataDir), { readOnly: true, timeout: 5000 });
-  try {
-    sql.prepare('VACUUM INTO ?').run(target);
-  } finally {
-    sql.close();
-  }
-}
-
-/** Why a file cannot take the place of the database. */
-export type BackupProblem = 'damaged' | 'foreign' | 'newer';
-
-/** Checks this copy of a backup and makes it ready to take the place of the database. */
-export function prepareBackup(file: string, now: number): BackupProblem | null {
-  const sql = new DatabaseSync(file);
-  try {
-    const rows = sql.prepare('PRAGMA integrity_check').all();
-    if (rows.length !== 1 || rows[0]!.integrity_check !== 'ok') return 'damaged';
-    const { user_version: version } = sql.prepare('PRAGMA user_version').get() as { user_version: number };
-    const hasHome = sql.prepare(`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'home'`).get();
-    if (!hasHome || version < 1) return 'foreign';
-    if (version > migrations.length) return 'newer';
-    // A device may already know the next revs, with other content. The seconds since 1970 are ahead of any
-    // rev that was reached by counting changes, and of the one an earlier restore has set.
-    sql
-      .prepare(`UPDATE settings SET value = max(CAST(value AS INTEGER), ?) WHERE key = 'rev'`)
-      .run(Math.floor(now / 1000));
-    return null;
-  } catch {
-    return 'damaged';
-  } finally {
-    sql.close();
-  }
-}
-
-/** In the lowest byte of an error code; the rest says more precisely what is busy. */
-const SQLITE_BUSY = 5;
-
-/**
- * Moves the changes that are still in the -wal file into the database file itself. Says 'in use' when
- * another process has the database open, also one in another container, whose process id means nothing here.
- */
-export function settleDb(dataDir: string): 'settled' | 'in use' | 'damaged' {
-  const sql = new DatabaseSync(dbFile(dataDir), { timeout: 1000 });
-  try {
-    // Leaving WAL needs the database for ourselves.
-    const mode = sql.prepare('PRAGMA journal_mode = DELETE').get()?.journal_mode;
-    return mode === 'delete' ? 'settled' : 'in use';
-  } catch (error) {
-    const code = (error as { errcode?: number }).errcode ?? 0;
-    return code % 256 === SQLITE_BUSY ? 'in use' : 'damaged';
-  } finally {
-    sql.close();
-  }
-}
-
-export function openDb(dataDir: string) {
-  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  chmodSync(dataDir, 0o700);
-  const file = dbFile(dataDir);
-  // Create the file ourselves, so it is never readable by others; -wal and -shm copy its mode.
-  closeSync(openSync(file, 'a', 0o600));
-  chmodSync(file, 0o600);
-
-  const sql = new DatabaseSync(file);
-
-  /** Runs fn, which must be synchronous, in one write transaction. */
-  function tx<T>(fn: () => T): T {
-    sql.exec('BEGIN IMMEDIATE');
-    try {
-      const result = fn();
-      sql.exec('COMMIT');
-      return result;
-    } catch (error) {
-      if (sql.isTransaction) sql.exec('ROLLBACK');
-      throw error;
-    }
-  }
-
-  function userVersion(): number {
-    return (sql.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-  }
-
-  try {
-    sql.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA journal_mode = WAL;
-      PRAGMA foreign_keys = ON;
-      PRAGMA synchronous = NORMAL;
-    `);
-    // The version is read again inside each transaction: another process may be migrating too.
-    while (userVersion() < migrations.length) {
-      tx(() => {
-        const version = userVersion();
-        const migration = migrations[version];
-        if (!migration) return;
-        migration(sql);
-        sql.exec(`PRAGMA user_version = ${version + 1}`);
-      });
-    }
-    if (userVersion() > migrations.length) {
-      throw new Error('پایگاه داده با نسخه‌ی تازه‌تری از برنامه ساخته شده است؛ برنامه را به‌روز کنید.');
-    }
-  } catch (error) {
-    sql.close();
-    throw error;
-  }
+/** Opens the database of one home, and makes it when there is none. */
+export function openDb(file: string) {
+  const { sql, tx } = openSqlite(file, migrations);
 
   /** What there is of an item at home now, the oldest first. */
   function getLots(itemId: number): LotRow[] {
@@ -584,16 +477,6 @@ export function openDb(dataDir: string) {
   /** An item without lots says nothing about them: most of what a home follows is only 'have' or 'out'. */
   function withLots(item: Item, lots: LotRow[]): Item {
     return lots.length ? { ...item, lots: lots.map(({ itemId: _, ...lot }) => lot) } : item;
-  }
-
-  /** No earlier phone code of the member works any more. The rows stay, because the limits count them, without the number. */
-  function endPhoneCodes(memberId: number, now: number) {
-    sql
-      .prepare(
-        `UPDATE codes SET payload = NULL, revoked_at = CASE WHEN consumed_at IS NULL THEN coalesce(revoked_at, ?) END
-         WHERE kind = 'phone' AND member_id = ?`,
-      )
-      .run(now, memberId);
   }
 
   return {
@@ -616,8 +499,9 @@ export function openDb(dataDir: string) {
       sql.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, value);
     },
 
-    getHome(): Home | undefined {
-      return sql.prepare('SELECT name, timezone FROM home').get() as Home | undefined;
+    /** Its number is known only outside; see describeHome in homes.ts. */
+    getHome(): Omit<Home, 'id'> | undefined {
+      return sql.prepare('SELECT name, timezone FROM home').get() as Omit<Home, 'id'> | undefined;
     },
     createHome(name: string, now: number) {
       sql.prepare('INSERT INTO home (id, name, created_at) VALUES (1, ?, ?)').run(name, now);
@@ -640,6 +524,10 @@ export function openDb(dataDir: string) {
         | Member
         | undefined;
     },
+    /** The next admin, when the one before has left. */
+    makeAdmin(id: number) {
+      sql.prepare(`UPDATE members SET role = 'admin' WHERE id = ?`).run(id);
+    },
     findAdmin(): Member | undefined {
       return sql.prepare(`SELECT id, name, role FROM members WHERE role = 'admin' AND removed_at IS NULL`).get() as
         | Member
@@ -649,14 +537,11 @@ export function openDb(dataDir: string) {
     removeMember(id: number, now: number) {
       sql
         .prepare(
-          `UPDATE members SET removed_at = ?, phone = NULL, phone_verified_at = NULL, notify_push = 0, notify_sms = 0
-           WHERE id = ?`,
+          'UPDATE members SET removed_at = ?, notify_push = 0 WHERE id = ?',
         )
         .run(now, id);
       sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(id);
-      sql.prepare(`DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL AND kind <> 'phone'`).run(id);
-      // These still count for the limit of the whole home, but the number goes.
-      endPhoneCodes(id, now);
+      sql.prepare('DELETE FROM codes WHERE member_id = ? AND consumed_at IS NULL').run(id);
       sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(id);
       sql.prepare('DELETE FROM access_keys WHERE member_id = ?').run(id);
       sql.prepare(`DELETE FROM deliveries WHERE member_id = ? AND status = 'pending'`).run(id);
@@ -667,15 +552,15 @@ export function openDb(dataDir: string) {
       return rows.map((row) => ({ ...row, removed: row.removed === 1 }) as Member & { removed: boolean });
     },
 
-    createSession(tokenHash: string, memberId: number, now: number, expiresAt: number) {
+    createSession(tokenHash: string, memberId: number, way: SignInWay, now: number, expiresAt: number) {
       sql
-        .prepare('INSERT INTO sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-        .run(tokenHash, memberId, now, expiresAt);
+        .prepare('INSERT INTO sessions (token_hash, member_id, by_code, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+        .run(tokenHash, memberId, WAYS.indexOf(way), now, expiresAt);
     },
     getSession(tokenHash: string): SessionRow | undefined {
       return sql
         .prepare(
-          `SELECT s.member_id, s.expires_at, m.name, m.role, m.removed_at
+          `SELECT s.member_id, s.by_code, s.created_at, s.expires_at, m.name, m.role, m.removed_at
            FROM sessions s JOIN members m ON m.id = s.member_id
            WHERE s.token_hash = ?`,
         )
@@ -687,8 +572,12 @@ export function openDb(dataDir: string) {
     deleteSession(tokenHash: string) {
       sql.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
     },
-    deleteSessionsOf(memberId: number) {
-      sql.prepare('DELETE FROM sessions WHERE member_id = ?').run(memberId);
+    deleteSessionsOf(memberId: number, except = '') {
+      sql.prepare('DELETE FROM sessions WHERE member_id = ? AND token_hash <> ?').run(memberId, except);
+    },
+    /** The ones that began with a code of the admin. */
+    deleteLentSessionsOf(memberId: number) {
+      sql.prepare('DELETE FROM sessions WHERE member_id = ? AND by_code = 2').run(memberId);
     },
 
     /** Returns the id. memberId is whose code it is, createdBy who made it. */
@@ -698,22 +587,19 @@ export function openDb(dataDir: string) {
         codeHash: string;
         memberId?: number;
         createdBy?: number;
-        payload?: PhoneCodePayload;
         expiresAt: number | null;
       },
       now: number,
     ): number {
       const { lastInsertRowid } = sql
         .prepare(
-          `INSERT INTO codes (kind, code_hash, member_id, created_by, payload, created_at, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          'INSERT INTO codes (kind, code_hash, member_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
         )
         .run(
           code.kind,
           code.codeHash,
           code.memberId ?? null,
           code.createdBy ?? null,
-          code.payload ? JSON.stringify(code.payload) : null,
           now,
           code.expiresAt,
         );
@@ -723,7 +609,7 @@ export function openDb(dataDir: string) {
     getCode(kind: CodeKind, codeHash: string): CodeRow | undefined {
       return sql
         .prepare(
-          `SELECT c.id, c.member_id, c.expires_at, c.consumed_at, c.revoked_at
+          `SELECT c.id, c.member_id, c.created_by, c.expires_at, c.consumed_at, c.revoked_at
            FROM codes c LEFT JOIN members m ON m.id = c.member_id
            WHERE c.kind = ? AND c.code_hash = ? AND m.removed_at IS NULL`,
         )
@@ -732,8 +618,10 @@ export function openDb(dataDir: string) {
     consumeCode(id: number, now: number) {
       sql.prepare('UPDATE codes SET consumed_at = ? WHERE id = ?').run(now, id);
     },
-    deleteCodes(kind: CodeKind) {
-      sql.prepare('DELETE FROM codes WHERE kind = ?').run(kind);
+    getOpenCodes(now: number): { codeHash: string; expiresAt: number }[] {
+      return sql
+        .prepare('SELECT code_hash AS codeHash, expires_at AS expiresAt FROM codes WHERE consumed_at IS NULL AND expires_at > ?')
+        .all(now) as { codeHash: string; expiresAt: number }[];
     },
     /** The invites that still work. */
     getInvites(now: number): Invite[] {
@@ -763,48 +651,6 @@ export function openDb(dataDir: string) {
         .run(now, memberId);
     },
 
-    /** Every phone code since then, of all members and also the ones that are over, oldest first. */
-    getPhoneCodeTimes(since: number): { memberId: number; at: number }[] {
-      return sql
-        .prepare(
-          `SELECT member_id AS memberId, created_at AS at FROM codes
-           WHERE kind = 'phone' AND created_at > ? ORDER BY created_at, id`,
-        )
-        .all(since) as { memberId: number; at: number }[];
-    },
-    /** The one phone code of the member that still works. */
-    getPhoneCode(memberId: number, now: number): PhoneCodeRow | undefined {
-      const row = sql
-        .prepare(
-          `SELECT id, code_hash AS codeHash, attempts, payload FROM codes
-           WHERE kind = 'phone' AND member_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?
-           ORDER BY id DESC LIMIT 1`,
-        )
-        .get(memberId, now);
-      if (!row) return undefined;
-      const { payload, ...rest } = row;
-      return { ...rest, ...JSON.parse(payload as string) } as PhoneCodeRow;
-    },
-    countWrongAttempt(codeId: number) {
-      sql.prepare('UPDATE codes SET attempts = attempts + 1 WHERE id = ?').run(codeId);
-    },
-    endPhoneCodes,
-
-    /** The number of the member, for themselves only. */
-    getPhone(memberId: number): { phone: string | null; phoneVerified: boolean } {
-      const row = sql.prepare('SELECT phone, phone_verified_at AS verifiedAt FROM members WHERE id = ?').get(memberId)!;
-      return { phone: row.phone as string | null, phoneVerified: row.phone !== null && row.verifiedAt !== null };
-    },
-    /** Only for a number that the member has just verified. */
-    setPhone(memberId: number, phone: string, now: number) {
-      sql.prepare('UPDATE members SET phone = ?, phone_verified_at = ? WHERE id = ?').run(phone, now, memberId);
-    },
-    deletePhone(memberId: number) {
-      sql
-        .prepare('UPDATE members SET phone = NULL, phone_verified_at = NULL, notify_sms = 0 WHERE id = ?')
-        .run(memberId);
-    },
-
     addEvent(event: { memberId: number; type: string; itemId?: number; detail: object }, now: number) {
       sql
         .prepare('INSERT INTO events (member_id, type, item_id, detail, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -820,7 +666,7 @@ export function openDb(dataDir: string) {
            JOIN members m ON m.id = e.member_id
            LEFT JOIN purchases p ON e.type = 'item_bought' AND p.id = e.detail ->> 'purchaseId'
            LEFT JOIN members v ON v.id = p.voided_by
-           WHERE (e.item_id IS NOT NULL OR e.type IN ('member_joined', 'member_removed'))
+           WHERE (e.item_id IS NOT NULL OR e.type IN ('member_joined', 'member_left', 'member_removed'))
              AND e.id < ? AND (e.type = 'item_bought' OR NOT ?)
            ORDER BY e.id DESC LIMIT ?`,
         )
@@ -857,41 +703,32 @@ export function openDb(dataDir: string) {
     getNotificationSettings(memberId: number): NotificationSettings {
       const row = sql
         .prepare(
-          `SELECT notify_push AS notifyPush, notify_sms AS notifySms, quiet_enabled AS quietEnabled,
-             quiet_start AS quietStart, quiet_end AS quietEnd
+          `SELECT notify_push AS notifyPush, quiet_enabled AS quietEnabled, quiet_start AS quietStart, quiet_end AS quietEnd
            FROM members WHERE id = ?`,
         )
         .get(memberId)!;
-      return {
-        ...row,
-        notifyPush: row.notifyPush === 1,
-        notifySms: row.notifySms === 1,
-        quietEnabled: row.quietEnabled === 1,
-      } as NotificationSettings;
+      return { ...row, notifyPush: row.notifyPush === 1, quietEnabled: row.quietEnabled === 1 } as NotificationSettings;
     },
     setNotificationSettings(memberId: number, settings: NotificationSettings) {
-      const { notifyPush, notifySms, quietEnabled, quietStart, quietEnd } = settings;
+      const { notifyPush, quietEnabled, quietStart, quietEnd } = settings;
       sql
-        .prepare(
-          `UPDATE members SET notify_push = ?, notify_sms = ?, quiet_enabled = ?, quiet_start = ?, quiet_end = ?
-           WHERE id = ?`,
-        )
-        .run(Number(notifyPush), Number(notifySms), Number(quietEnabled), quietStart, quietEnd, memberId);
+        .prepare('UPDATE members SET notify_push = ?, quiet_enabled = ?, quiet_start = ?, quiet_end = ? WHERE id = ?')
+        .run(Number(notifyPush), Number(quietEnabled), quietStart, quietEnd, memberId);
     },
-    /** The active members who have the channel on. */
-    getRecipients(channel: Channel): Recipient[] {
+    /** The active members who want news and have a device for it. */
+    getRecipients(): Recipient[] {
       const rows = sql
         .prepare(
           `SELECT m.id, m.quiet_enabled AS quietEnabled, m.quiet_start AS quietStart, m.quiet_end AS quietEnd,
-             m.${CURSOR[channel]} AS cursor
-           FROM members m WHERE m.removed_at IS NULL AND ${CHANNEL_ON[channel]} ORDER BY m.id`,
+             m.push_cursor AS cursor
+           FROM members m WHERE m.removed_at IS NULL AND ${NEWS_ON} ORDER BY m.id`,
         )
         .all();
       return rows.map((row) => ({ ...row, quietEnabled: row.quietEnabled === 1 }) as Recipient);
     },
     /** The member has been told about everything up to this event. */
-    setCursor(memberId: number, channel: Channel, eventId: number) {
-      sql.prepare(`UPDATE members SET ${CURSOR[channel]} = ? WHERE id = ?`).run(eventId, memberId);
+    setCursor(memberId: number, eventId: number) {
+      sql.prepare('UPDATE members SET push_cursor = ? WHERE id = ?').run(eventId, memberId);
     },
 
     /** An address belongs to the member who registered it last. */
@@ -924,43 +761,54 @@ export function openDb(dataDir: string) {
       sql.prepare('DELETE FROM push_subscriptions WHERE member_id = ?').run(memberId);
     },
 
-    /**
-     * News has events. A test is sent by the caller at once; the scheduler leaves it alone.
-     * A capped one is only written down and never sent.
-     */
+    /** News has events. A test is sent by the caller at once; the scheduler leaves it alone. */
     createDelivery(
-      delivery: Message & {
-        memberId: number;
-        kind: DeliveryKind;
-        events?: { from: number; to: number };
-        capped?: boolean;
-      },
+      delivery: Pick<Delivery, 'memberId' | 'kind' | 'payload'> & { events?: { from: number; to: number } },
       now: number,
     ): Delivery {
-      const { memberId, channel, kind, payload, events, capped = false } = delivery;
+      const { memberId, kind, payload, events } = delivery;
       const { lastInsertRowid } = sql
         .prepare(
           `INSERT INTO deliveries
              (member_id, channel, kind, from_event_id, to_event_id, payload, status, next_attempt_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, 'push', ?, ?, ?, ?, 'pending', ?, ?)`,
         )
         .run(
           memberId,
-          channel,
           kind,
           events?.from ?? null,
           events?.to ?? null,
           JSON.stringify(payload),
-          capped ? 'capped' : 'pending',
-          kind !== 'test' && !capped ? now : null,
+          kind === 'test' ? null : now,
           now,
         );
-      return { id: Number(lastInsertRowid), memberId, channel, kind, payload, attempts: 0 } as Delivery;
+      return { id: Number(lastInsertRowid), memberId, kind, payload, attempts: 0 };
+    },
+    /**
+     * When the notifier has to look at this home again, if nothing happens meanwhile: 0 for "soon, there is news
+     * that has not been told yet", null for "never". The two spans say how long before its time a reminder comes.
+     */
+    getNextWork(stepAhead: number, shoppingAhead: number): number | null {
+      const last = sql.prepare('SELECT coalesce(max(id), 0) AS id FROM events').get()!.id as number;
+      const isWaiting = sql.prepare(`SELECT 1 FROM members m WHERE m.removed_at IS NULL AND ${NEWS_ON} AND m.push_cursor < ? LIMIT 1`).get(last);
+      if (isWaiting) return 0;
+      const row = sql
+        .prepare(
+          `SELECT min(at) AS at FROM (
+             SELECT min(next_attempt_at) AS at FROM deliveries WHERE status = 'pending'
+             UNION ALL SELECT min(t.starts_at) - ? FROM plan_tasks t JOIN plans p ON p.id = t.plan_id
+               WHERE p.status = 'open' AND t.remind = 1 AND t.reminded_at IS NULL AND t.done_at IS NULL
+             UNION ALL SELECT min(s.buy_by) - ? FROM plan_shopping s JOIN plans p ON p.id = s.plan_id
+               JOIN items i ON i.id = s.item_id
+               WHERE p.status = 'open' AND s.reminded_at IS NULL AND i.want_id = s.want_id)`,
+        )
+        .get(stepAhead, shoppingAhead);
+      return (row?.at as number | null | undefined) ?? null;
     },
     getDueDeliveries(now: number): Delivery[] {
       const rows = sql
         .prepare(
-          `SELECT id, member_id AS memberId, channel, kind, payload, attempts FROM deliveries
+          `SELECT id, member_id AS memberId, kind, payload, attempts FROM deliveries
            WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY id`,
         )
         .all(now);
@@ -979,34 +827,22 @@ export function openDb(dataDir: string) {
         )
         .run(reason, failed ? 'failed' : 'pending', nextAttemptAt, failed ? now : null, id);
     },
-    deletePendingNews(memberId: number, channel: Channel) {
-      sql
-        .prepare(`DELETE FROM deliveries WHERE member_id = ? AND channel = ? AND kind = 'news' AND status = 'pending'`)
-        .run(memberId, channel);
-    },
-    /** When the SMS of the member were made that count for the daily cap: news and tests, sent or on their way. */
-    getSmsTimes(memberId: number, since: number): number[] {
-      return sql
-        .prepare(
-          `SELECT created_at AS at FROM deliveries
-           WHERE member_id = ? AND channel = 'sms' AND status IN ('pending', 'sent') AND created_at > ?`,
-        )
-        .all(memberId, since)
-        .map(({ at }) => at as number);
+    deletePendingNews(memberId: number) {
+      sql.prepare(`DELETE FROM deliveries WHERE member_id = ? AND kind = 'news' AND status = 'pending'`).run(memberId);
     },
     countTests(memberId: number, since: number): number {
       return sql
         .prepare(`SELECT count(*) AS n FROM deliveries WHERE member_id = ? AND kind = 'test' AND created_at > ?`)
         .get(memberId, since)!.n as number;
     },
-    /** The latest failure on a channel where nothing got through afterwards. */
+    /** The latest failure, unless something got through afterwards. */
     getLastFailure(memberId: number, since: number): Notifications['lastFailure'] {
       const row = sql
         .prepare(
-          `SELECT f.channel, f.failed_at AS at, f.last_error AS reason FROM deliveries f
+          `SELECT f.failed_at AS at, f.last_error AS reason FROM deliveries f
            WHERE f.member_id = ? AND f.status = 'failed' AND f.failed_at >= ? AND NOT EXISTS (
              SELECT 1 FROM deliveries s
-             WHERE s.member_id = f.member_id AND s.channel = f.channel AND s.status = 'sent'
+             WHERE s.member_id = f.member_id AND s.status = 'sent'
                AND (s.sent_at, s.id) > (f.failed_at, f.id)
            )
            ORDER BY f.failed_at DESC, f.id DESC LIMIT 1`,
@@ -1361,14 +1197,6 @@ export function openDb(dataDir: string) {
     },
     deleteAccessKeysOf(memberId: number) {
       sql.prepare('DELETE FROM access_keys WHERE member_id = ?').run(memberId);
-    },
-
-    addAiCall(memberId: number, kind: string, now: number) {
-      sql.prepare('DELETE FROM ai_calls WHERE created_at < ?').run(now - 7 * 24 * 60 * 60 * 1000);
-      sql.prepare('INSERT INTO ai_calls (member_id, kind, created_at) VALUES (?, ?, ?)').run(memberId, kind, now);
-    },
-    getAiCallTimes(since: number): number[] {
-      return sql.prepare('SELECT created_at AS at FROM ai_calls WHERE created_at > ?').all(since).map(({ at }) => at as number);
     },
   };
 }

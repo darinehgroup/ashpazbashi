@@ -43,7 +43,7 @@ async function stop(child: ChildProcess, signal: NodeJS.Signals) {
   assert.deepEqual(await exit, [0, null]);
 }
 
-test('main prints the setup link until there is a home, and stops cleanly', { timeout: 30_000 }, async (t) => {
+test('main prints the link to the panel until it has a password, and stops cleanly', { timeout: 30_000 }, async (t) => {
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const env = { PORT: String(port), DATA_DIR: join(tempDir(t), 'data') };
@@ -53,16 +53,19 @@ test('main prints the setup link until there is a home, and stops cleanly', { ti
   const lines = first.output.stdout.trimEnd().split('\n');
   assert.equal(lines.length, 2);
   assert.equal(lines[0], `آشپزباشی روی ${url} آماده است`);
-  const prefix = `پیوند راه‌اندازی (یک‌بارمصرف): ${url}/#/setup/`;
+  const prefix = `پیوند گذاشتن رمز پنل مدیریت (یک‌بارمصرف): ${url}/panel/#`;
   assert.ok(lines[1]!.startsWith(prefix));
   const code = lines[1]!.slice(prefix.length);
   assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 
-  const response = await fetch(`http://127.0.0.1:${port}/api/setup`, {
-    method: 'POST',
-    headers: { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ code, homeName: 'خانه', memberName: 'مریم' }),
-  });
+  const post = (path: string, body: object) =>
+    fetch(`http://127.0.0.1:${port}${path}`, {
+      method: 'POST',
+      headers: { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post('/api/panel/setup', { code, password: 'a long password' })).status, 200);
+  const response = await post('/api/signup', { phone: '09121111111', password: 'a long password', name: 'مریم', homeName: 'خانه' });
   assert.equal(response.status, 200);
   // An open stream must not hold up the stop.
   const cookie = response.headers.getSetCookie()[0]!.split(';')[0]!;
@@ -85,16 +88,6 @@ test('main stops with a clear message when the configuration is wrong', async (t
   assert.equal(exitCode, 1);
   assert.match(output.stderr, /پیکربندی نادرست است:\n- PORT .+\n- TRUST_PROXY /);
   assert.equal(output.stdout, '');
-});
-
-test('main starts with a warning when SMS is only half set up, and never shows the key', { timeout: 30_000 }, async (t) => {
-  const port = await freePort();
-  const env = { PORT: String(port), DATA_DIR: join(tempDir(t), 'data'), SMSIR_API_KEY: 'secret-key', SMSIR_TEMPLATE_CODE: '100' };
-  const { child, output } = run(t, env);
-  await untilReady(child, `http://127.0.0.1:${port}`);
-  await stop(child, 'SIGTERM');
-  assert.match(output.stderr, /هشدار: پیامک خاموش است.+SMSIR_TEMPLATE_NEWS\n/);
-  assert.ok(!(output.stdout + output.stderr).includes('secret-key'));
 });
 
 test('server.pid names the running server, and a killed one does not count as running', { timeout: 30_000 }, async (t) => {

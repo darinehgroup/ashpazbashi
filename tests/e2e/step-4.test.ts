@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, Page, Route } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
-import { openPage } from '../helpers/pages.ts';
+import { joinAs, openPage, signUp } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const CUT = 'اینترنت قطع است. آخرین فهرست را می‌بینید.';
@@ -31,12 +31,11 @@ async function startProgram(t: TestContext) {
   const env = { PATH: process.env.PATH, PORT: String(port), DATA_DIR: tempDir(t) };
   const url = `http://localhost:${port}`;
   let child: ChildProcess;
-  let stdout = '';
 
   /** Also starts it again, on the same port and data. */
   async function start() {
     child = spawn(process.execPath, ['server/main.ts'], { cwd: ROOT, env });
-    child.stdout!.on('data', (chunk) => (stdout += chunk));
+    child.stdout!.resume();
     child.stderr!.resume();
     for (let i = 0; !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) {
       if (i > 200 || child.exitCode !== null) assert.fail('the server did not start');
@@ -50,7 +49,7 @@ async function startProgram(t: TestContext) {
   }
   t.after(() => void child.kill('SIGKILL'));
   await start();
-  return { url, start, stop, link: stdout.match(/http\S+\/#\/setup\/\S+/)![0] };
+  return { url, start, stop, link: url };
 }
 
 /** A profile of its own: its own cookie, storage and service worker. */
@@ -124,9 +123,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   b.on('domcontentloaded', () => bLoads++);
 
   await a.goto(program.link);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await a.getByLabel('نام شما').fill('مریم');
-  await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await signUp(a);
   await openPage(a, 'خرید');
   await add(a, 'شیر');
   await buy(a, 'شیر').click();
@@ -136,8 +133,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   const invite = (await a.locator('.invite-card .link').textContent())!;
   await a.getByRole('button', { name: 'کپی' }).click();
   await b.goto(invite);
-  await b.getByLabel('نام شما').fill('علی');
-  await b.getByRole('button', { name: 'ورود به خانه' }).click();
+  await joinAs(b, 'علی');
   await heading(b, 'امروز').waitFor();
   await openPage(b, 'خرید');
   await a.goto(`${program.url}/#/home`);
@@ -281,7 +277,7 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await open(a, 'آشپزخانه');
   assert.equal(await stock(a, 'شیر', 'داریم').getAttribute('aria-pressed'), 'true');
   await open(a, 'خرید');
-  assert.deepEqual(await storageKeys(b), ['sabad.signedIn', 'sabad.state.v1']);
+  assert.deepEqual(await storageKeys(b), ['sabad.device', 'sabad.known', 'sabad.signedIn', 'sabad.state.v1']);
 
   // 8: a buy that waited does not take a newer request off the list.
   await shopRow(b, 'پنیر').waitFor();
@@ -358,7 +354,8 @@ test('step 4: live updates, a weak network and installing', { timeout: 240_000 }
   await b.getByRole('dialog').getByRole('button', { name: 'خارج می‌شوم' }).click();
   await b.getByText('از این دستگاه خارج شدید.').waitFor();
   await sleep(500);
-  assert.deepEqual(await storageKeys(b), []);
+  // Only that somebody was here, and the made-up id with which devices are counted.
+  assert.deepEqual(await storageKeys(b), ['sabad.device', 'sabad.known']);
 
   assert.deepEqual(problems, []);
 });
@@ -370,9 +367,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   const { page: a, context } = await freshBrowser(browser, problems, 1440);
 
   await a.goto(program.link);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await a.getByLabel('نام شما').fill('مریم');
-  await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await signUp(a);
   await openPage(a, 'خرید');
   await add(a, 'شیر');
   await buy(a, 'شیر').waitFor();
@@ -455,7 +450,7 @@ test('step 4: a refused action, a removed member, and the guide in the installed
   await a.getByText('۱ کار فرستاده نشد').waitFor();
   await a.getByText('این دستگاه دیگر عضو خانه نیست.').waitFor();
   await a.getByText('افزودن «کره»').waitFor();
-  assert.deepEqual(await storageKeys(a), ['sabad.signedIn']);
+  assert.deepEqual(await storageKeys(a), ['sabad.device', 'sabad.known', 'sabad.signedIn']);
 
   assert.deepEqual(problems, []);
 });
@@ -466,9 +461,7 @@ test('step 4: the button of the browser installs from the guide', { timeout: 120
   const problems: string[] = [];
   const { page: a } = await freshBrowser(browser, problems);
   await a.goto(program.link);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await a.getByLabel('نام شما').fill('مریم');
-  await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await signUp(a);
   await openPage(a, 'خرید');
   await open(a, 'خانه‌ی ما', 'راهنمای نصب');
   const button = a.getByRole('button', { name: 'نصب آشپزباشی' });

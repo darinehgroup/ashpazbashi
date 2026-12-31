@@ -4,7 +4,7 @@ import { type TestContext, test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
 import { cookieOf, DAY, fakeClock, setupHome, startTestServer, type TestServer } from '../helpers/server.ts';
-import { openPage, tabLink } from '../helpers/pages.ts';
+import { fillAccount, joinAs, openCodeForm, nextPhone, openPage, tabLink } from '../helpers/pages.ts';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -36,7 +36,7 @@ async function invite(server: TestServer, cookie: string): Promise<Made> {
 
 async function join(server: TestServer, admin: string, name: string): Promise<string> {
   const { code } = await invite(server, admin);
-  return cookieOf(await server.post('/api/join', { code, name }));
+  return cookieOf(await server.post('/api/signup', { phone: nextPhone(), password: 'ghormeh-sabzi', name, invite: code }));
 }
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor();
@@ -79,16 +79,16 @@ test('joining when the answer gets lost: the session is asked before sending aga
   const { server, admin, open, problems } = await start(t);
   const page = await open();
   await page.goto(`${server.url}/#/join/${(await invite(server, admin)).code}`);
-  await page.getByLabel('نام شما').fill('علی');
+  await fillAccount(page, 'علی', null);
   // The server takes the request and its cookie arrives, but the page sees a broken answer.
   let joins = 0;
-  await page.route('**/api/join', async (route) => {
+  await page.route('**/api/signup', async (route) => {
     joins++;
     const response = await route.fetch();
     await route.fulfill({ response, status: 502, body: 'Bad gateway' });
   });
   await press(page, 'ورود به خانه');
-  await text(page, 'ورود تأیید نشد. اتصال اینترنت را بررسی کنید.');
+  await text(page, 'جوابی نرسید. اتصال اینترنت را بررسی کنید.');
   assert.equal(await page.getByLabel('نام شما').inputValue(), 'علی');
   await press(page, 'تلاش دوباره');
   await text(page, 'به خانه پیوستید.');
@@ -101,7 +101,7 @@ test('an invite that is cancelled while the name is typed takes the place of the
   const made = await invite(server, admin);
   const page = await open();
   await page.goto(`${server.url}/#/join/${made.code}`);
-  await page.getByLabel('نام شما').fill('علی');
+  await fillAccount(page, 'علی', null);
   await server.request(`/api/invites/${made.id}`, { method: 'DELETE', body: {}, cookie: admin });
   await press(page, 'ورود به خانه');
   await title(page, 'مدیر خانه این دعوت را لغو کرده است.');
@@ -112,6 +112,7 @@ test('the sign-in code field: editing, and each thing that can be wrong', async 
   const { server, admin, open, problems } = await start(t, { clock, limits: { attempts: { max: 1, windowMs: 2000 } } });
   const page = await open();
   await page.goto(server.url);
+  await openCodeForm(page);
   const box = page.getByLabel('کد ورود');
 
   await press(page, 'ورود');
@@ -269,7 +270,7 @@ test('an ordinary member who leaves everywhere is told how to come back', async 
   await press(page, 'خروج از همه‌ی دستگاه‌ها');
   await page
     .getByRole('dialog')
-    .getByText('عضویت شما در خانه می‌ماند. برای ورود دوباره، از مدیر خانه کد ورود بگیرید.')
+    .getByText(/عضویت شما در خانه می‌ماند\. برای ورود دوباره شماره و رمزتان لازم است/)
     .waitFor();
   await page.route('**/api/logout-all', (route) => route.abort());
   await press(page, 'از همه خارج می‌شوم');
@@ -285,14 +286,13 @@ test('the welcome message shows once, also after a look at an invite link', asyn
   const { server, admin, open, problems } = await start(t);
   const page = await open();
   await page.goto(`${server.url}/#/join/${(await invite(server, admin)).code}`);
-  await page.getByLabel('نام شما').fill('علی');
-  await press(page, 'ورود به خانه');
+  await joinAs(page, 'علی');
   await text(page, 'به خانه پیوستید.');
 
   await page.evaluate(() => (location.hash = '#/join/AAAA-BBBB-CCCC'));
-  await title(page, 'شما با نام علی وارد هستید');
-  await press(page, 'رفتن به فهرست');
-  await title(page, 'فهرست خرید');
+  await title(page, 'این پیوند دعوت معتبر نیست.');
+  await press(page, 'برگشت به خانه‌ی خودم');
+  await title(page, 'امروز');
   await page.waitForTimeout(300);
   assert.equal(await page.getByText('به خانه پیوستید.').count(), 0);
   assert.deepEqual(problems, []);
@@ -403,7 +403,8 @@ test('a code page whose members cannot be loaded offers to try again', async (t)
   await page.goto(`${server.url}/#/more/members/2`);
   await text(page, 'اعضای خانه دریافت نشدند.');
   await page.unroute('**/api/state');
-  await press(page, 'تلاش دوباره');
+  // Unless the page has noticed by itself that the server is there.
+  await page.getByRole('button', { name: 'تلاش دوباره', exact: true }).click({ timeout: 1500 }).catch(() => {});
   await title(page, 'کد ورود برای علی');
   await page.getByRole('button', { name: 'گرفتن کد ورود برای علی' }).waitFor();
   assert.deepEqual(problems, []);

@@ -3,9 +3,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { errorOf, fakeClock, setupHome, startTestServer, tempDir, type TestServer } from '../helpers/server.ts';
+import { APP_ORIGIN, errorOf, fakeClock, setupHome, startTestServer, tempDir, type TestServer } from '../helpers/server.ts';
 
-const wrongCode = { kind: 'setup', code: 'AAAA-AAAA-AAAA' };
+const wrongCode = { kind: 'invite', code: 'AAAA-AAAA-AAAA' };
 
 function assertSecurityHeaders(response: Response) {
   assert.equal(
@@ -36,7 +36,7 @@ function rawGet(server: TestServer, path: string) {
 test('every /api route is closed by default', async (t) => {
   const server = await startTestServer(t);
   assert.deepEqual(await (await server.request('/api/health')).json(), { ok: true });
-  for (const path of ['/api', '/api/', '/api/unknown', '/api/setup', '/api/logout', '/api/health/x']) {
+  for (const path of ['/api', '/api/', '/api/unknown', '/api/signup', '/api/logout', '/api/health/x']) {
     const response = await server.request(path);
     assert.equal(response.status, 401, path);
     assert.equal((await errorOf(response)).error, 'unauthenticated');
@@ -80,7 +80,7 @@ test('a change without a Host has no origin of ours to match', async (t) => {
 
 test('with PUBLIC_URL only its origin is accepted', async (t) => {
   const server = await startTestServer(t, { publicUrl: 'https://sabad.example.com' });
-  assert.ok(server.setupLink?.startsWith('https://sabad.example.com/#/setup/'));
+  assert.ok(server.panelLink?.startsWith('https://sabad.example.com/panel/#'));
   assert.equal((await server.post('/api/codes/check', wrongCode)).status, 200);
   const other = await server.post('/api/codes/check', wrongCode, { headers: { origin: server.url } });
   assert.equal(other.status, 403);
@@ -98,7 +98,7 @@ test('a body must be JSON, valid and at most 16 KB', async (t) => {
   assert.equal((await send(text, 'application/json; charset=utf-8')).status, 200);
   assert.equal((await send('{', 'application/json')).status, 400);
   assert.equal((await send('{"kind":"phone","code":"x"}', 'application/json')).status, 400);
-  const large = await send(JSON.stringify({ kind: 'setup', code: 'x'.repeat(16 * 1024) }), 'application/json');
+  const large = await send(JSON.stringify({ kind: 'invite', code: 'x'.repeat(16 * 1024) }), 'application/json');
   assert.equal(large.status, 413);
   assert.equal((await errorOf(large)).error, 'body_too_large');
 });
@@ -108,12 +108,12 @@ test('the 11th wrong attempt is refused until the window has passed', async (t) 
   const server = await startTestServer(t, { clock });
   for (let i = 0; i < 5; i++) {
     assert.equal((await server.post('/api/codes/check', wrongCode)).status, 200);
-    const setup = await server.post('/api/setup', { code: 'AAAA-AAAA-AAAA', homeName: 'خانه', memberName: 'مریم' });
-    assert.equal(setup.status, 400);
+    const device = await server.post('/api/auth/device', { code: 'AAAA-AAAA-AAAA' });
+    assert.equal(device.status, 400);
   }
   for (const [path, body] of [
     ['/api/codes/check', wrongCode],
-    ['/api/setup', { code: server.setupCode, homeName: 'خانه', memberName: 'مریم' }],
+    ['/api/auth/device', { code: 'AAAA-AAAA-AAAA' }],
   ] as const) {
     const response = await server.post(path, body);
     assert.equal(response.status, 429);
@@ -193,4 +193,30 @@ test('static files are served with their cache rules', async (t) => {
   for (const path of ['/../package.json', '/%2e%2e/%2e%2e/etc/passwd', '/assets/..%2f..%2f..%2fetc/passwd']) {
     assert.doesNotMatch(await rawGet(server, path), /^HTTP\/1.1 200/, path);
   }
+});
+
+test('our app on a phone may ask from its own pages, without cookies, and nobody else may', async (t) => {
+  const server = await startTestServer(t);
+  const cookie = await setupHome(server);
+  const app = { origin: APP_ORIGIN };
+  const asked = await server.request('/api/state', { method: 'OPTIONS', headers: { ...app, 'content-type': undefined } });
+  assert.equal(asked.status, 204);
+  assert.equal(asked.headers.get('access-control-allow-origin'), APP_ORIGIN);
+  assert.match(asked.headers.get('access-control-allow-headers')!, /authorization/);
+  assert.equal(asked.headers.get('access-control-allow-credentials'), null);
+
+  // The cookie of a browser is worth nothing there; a token is.
+  assert.equal((await server.request('/api/state', { cookie, headers: app })).status, 401);
+  const token = cookie.split('=')[1]!;
+  const state = await server.request('/api/state', { headers: { ...app, authorization: `Bearer ${token}` } });
+  assert.equal(state.status, 200);
+  assert.equal(state.headers.get('access-control-allow-origin'), APP_ORIGIN);
+  assert.equal(state.headers.getSetCookie().length, 0);
+
+  for (const origin of ['https://evil.example', 'http://localhost', 'https://localhost.evil.example']) {
+    const answer = await server.request('/api/health', { headers: { origin } });
+    assert.equal(answer.headers.get('access-control-allow-origin'), null, origin);
+  }
+  // The panel is only for its own page.
+  assert.equal((await server.post('/api/panel/login', { password: 'x' }, { headers: app })).status, 403);
 });

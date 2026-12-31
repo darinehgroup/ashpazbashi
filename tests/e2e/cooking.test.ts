@@ -28,7 +28,8 @@ async function start(t: TestContext, options: BrowserContextOptions = {}): Promi
   page.setDefaultTimeout(8000);
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(String(error)));
-  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  // The server stops before the page does, which then looks for it.
+  page.on('console', (message) => message.type() === 'error' && !/ERR_CONNECTION_REFUSED/.test(message.text()) && problems.push(message.text()));
   t.after(() => assert.deepEqual(problems, []));
   return { kitchen, page, url: kitchen.server.url };
 }

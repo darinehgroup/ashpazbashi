@@ -19,7 +19,7 @@ import {
 } from '../core/recipes.ts';
 import { minutesNeeded } from '../core/schedule.ts';
 import { cleanText, isValidText } from '../core/text.ts';
-import type { AppContext } from './app.ts';
+import type { AppContext } from './homes.ts';
 import { cookbook } from './cookbook/index.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';

@@ -39,7 +39,7 @@ export function useNews() {
 
   const patch = (changes: Partial<NotificationSettings>) => change(() => call<Notifications>(PATH, changes, 'PATCH'));
 
-  /** Only the settings, such as how many SMS went out today; null when they could not be read. */
+  /** Only the settings, such as the last failure; null when they could not be read. */
   async function reread(): Promise<Notifications | null> {
     if (busy.current || leaving.current) return null;
     const asked = version.current;
@@ -160,8 +160,7 @@ export function useNews() {
     reconnect,
     setLeaving,
     reread,
-    change,
-    /** For the quiet hours and the SMS switch. */
+    /** For the quiet hours. */
     save: patch,
   };
 }

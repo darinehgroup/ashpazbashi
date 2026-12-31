@@ -1,41 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SessionInfo } from '../../core/api.ts';
 import { type Failure, onUnauthorized, send } from './api.ts';
+import { reportDevice } from './device.ts';
 import { replaceHash, useHash } from './hooks.ts';
 import { local, type Queued } from './local.ts';
+import { keepToken } from './native.ts';
 import { dropSubscription } from './push.ts';
 import { parseRoute, TAB_PATHS } from './route.ts';
 import { Join } from './screens/Join.tsx';
 import { Loading } from './screens/Loading.tsx';
-import { Setup } from './screens/Setup.tsx';
 import { Shell, type Welcome } from './screens/Shell.tsx';
-import { type Farewell, type HomeState, SignedOut } from './screens/SignedOut.tsx';
+import { type Farewell, SignedOut } from './screens/SignedOut.tsx';
 
 type Session =
   | { kind: 'loading'; failure: Failure | null }
-  | { kind: 'out'; home: HomeState; farewell: Farewell; ended: boolean }
+  | { kind: 'out'; farewell: Farewell; ended: boolean }
   /** usedInvite: the code this device has just joined with, while it is still in the address. */
   | { kind: 'in'; info: SessionInfo; welcome: Welcome | null; usedInvite: string | null };
 
 // Only whether this device was signed in, so that a later start can tell that its access has ended.
 const SIGNED_IN = 'sabad.signedIn';
+/** Whether anybody ever was: then the first screen asks for the password instead of offering a new account. */
+const KNOWN = 'sabad.known';
 
 function remember(signedIn: boolean) {
   try {
-    if (signedIn) localStorage.setItem(SIGNED_IN, '1');
-    else localStorage.removeItem(SIGNED_IN);
+    if (signedIn) {
+      localStorage.setItem(SIGNED_IN, '1');
+      localStorage.setItem(KNOWN, '1');
+    } else localStorage.removeItem(SIGNED_IN);
   } catch {
     // Without storage the notice only shows while the app stays open.
   }
 }
 
-function wasSignedIn(): boolean {
+function has(key: string): boolean {
   try {
-    return localStorage.getItem(SIGNED_IN) !== null;
+    return localStorage.getItem(key) !== null;
   } catch {
     return false;
   }
 }
+
+const wasSignedIn = () => has(SIGNED_IN);
 
 const signedInAs = (info: SessionInfo, welcome: Welcome | null = null, usedInvite: string | null = null): Session => ({
   kind: 'in',
@@ -53,7 +60,10 @@ const described = (queued: Queued) => ({
 });
 
 /** The access ended by itself, or there never was any. */
-const signedOut = (home: HomeState): Session => ({ kind: 'out', home, farewell: null, ended: wasSignedIn() });
+const signedOut = (): Session => ({ kind: 'out', farewell: null, ended: wasSignedIn() });
+
+/** Two homes count their members on their own, so the number alone does not tell who it is. */
+const whoIs = ({ member, home }: SessionInfo) => `${home.id}:${member.id}`;
 
 export function App() {
   const [session, setSession] = useState<Session>({ kind: 'loading', failure: null });
@@ -64,27 +74,28 @@ export function App() {
   // Counts the sign-outs: what one member left unsent is never sent as the next one.
   const epoch = useRef(0);
   const [lost, setLost] = useState<Lost>([]);
-  /** Who is signed in, to notice when the cookie has become another member's. */
-  const member = useRef<number | null>(null);
+  /** Who is signed in and where, to notice when the cookie has become another one. */
+  const member = useRef('');
 
   function change(next: Session) {
     version.current += 1;
     if (kind.current === 'in' && next.kind !== 'in') epoch.current += 1;
     kind.current = next.kind;
     if (next.kind === 'in') {
-      member.current = next.info.member.id;
+      member.current = whoIs(next.info);
       remember(true);
     }
     setSession(next);
   }
 
   /** A 401: what was kept of the member goes, and what was still unsent is named once. */
-  function lose(home: HomeState) {
+  function lose() {
     const unsent = local.readOutbox().queue.map(described);
     if (unsent.length) setLost(unsent);
     local.clear();
+    keepToken(null);
     void dropSubscription();
-    change(signedOut(home));
+    change(signedOut());
   }
 
   /** A way in was used: nothing of whoever was here before stays. */
@@ -102,7 +113,7 @@ export function App() {
     const result = await send<SessionInfo>('/api/session');
     if (asked !== version.current) return;
     if (result.ok) change(signedInAs(result.data));
-    else if (result.failure.status === 401) lose(result.failure.setupNeeded ? 'none' : 'exists');
+    else if (result.failure.status === 401) lose();
     else change(onFailure(result.failure));
   }
 
@@ -112,12 +123,12 @@ export function App() {
     const result = await send<SessionInfo>('/api/session');
     if (asked !== version.current || kind.current !== 'in') return;
     if (result.ok) {
-      if (result.data.member.id !== member.current) {
+      if (whoIs(result.data) !== member.current) {
         local.clear();
         return change(signedInAs(result.data));
       }
       setSession((old) => (old.kind === 'in' ? { ...old, info: result.data } : old));
-    } else if (result.failure.status === 401) lose(result.failure.setupNeeded ? 'none' : 'exists');
+    } else if (result.failure.status === 401) lose();
   }
 
   function start() {
@@ -131,15 +142,9 @@ export function App() {
     void load((failure) => ({ kind: 'loading', failure }));
   }
 
-  function recheckHome() {
-    if (kind.current === 'in') lose('checking');
-    else change(signedOut('checking'));
-    void load(() => signedOut('unknown'));
-  }
-
   useEffect(() => {
     // Only a signed-in device has something to lose; a late 401 after logging out changes nothing.
-    onUnauthorized(() => kind.current === 'in' && recheckHome());
+    onUnauthorized(() => kind.current === 'in' && lose());
     start();
   }, []);
 
@@ -157,6 +162,10 @@ export function App() {
     };
   }, [signedIn]);
 
+  // How many devices there are, and how many of them are used: only the panel of the owner shows it.
+  const who = session.kind === 'in' ? whoIs(session.info) : session.kind;
+  useEffect(() => (who === 'loading' ? undefined : reportDevice()), [who]);
+
   // Without anything saved, a start that found no network is tried again when one is back.
   const failedOffline = session.kind === 'loading' && session.failure?.status === 0;
   useEffect(() => {
@@ -166,23 +175,20 @@ export function App() {
   }, [failedOffline]);
 
   // The address follows the state, after it: changed first, it would show the wrong screen for a moment.
-  // A signed-in device has nothing to do with a setup link, and unknown addresses mean the page of today.
+  // Unknown addresses mean the page of today.
   // Signing out leaves no private page behind in the address.
   const justJoined = session.kind === 'in' && route.name === 'join' && route.code === session.usedInvite;
   useEffect(() => {
-    if (signedIn && (route.name === 'setup' || route.name === 'today' || justJoined)) replaceHash(TAB_PATHS.today);
-    if (session.kind === 'out' && !['today', 'setup', 'join'].includes(route.name)) replaceHash(TAB_PATHS.today);
+    if (signedIn && (route.name === 'today' || justJoined)) replaceHash(TAB_PATHS.today);
+    if (session.kind === 'out' && !['today', 'join'].includes(route.name)) replaceHash(TAB_PATHS.today);
     if (justJoined) setSession((old) => (old.kind === 'in' ? { ...old, usedInvite: null } : old));
   });
-
-  function onHomeLearned(home: HomeState) {
-    setSession((old) => (old.kind === 'out' && old.home !== home ? { ...old, home } : old));
-  }
 
   function leave(farewell: Farewell) {
     remember(false);
     local.clear();
-    change({ kind: 'out', home: 'exists', farewell, ended: false });
+    keepToken(null);
+    change({ kind: 'out', farewell, ended: false });
   }
 
   if (session.kind === 'loading') return <Loading failure={session.failure} onRetry={start} />;
@@ -197,42 +203,28 @@ export function App() {
     );
   }
   if (session.kind === 'in') {
-    const page = route.name === 'setup' || route.name === 'join' ? { name: 'today' as const } : route;
+    const page = route.name === 'join' ? { name: 'today' as const } : route;
     return (
       <Shell
-        key={session.info.member.id}
+        key={whoIs(session.info)}
         route={page}
         info={session.info}
         welcome={session.welcome}
         onWelcomeShown={() => setSession((old) => (old.kind === 'in' ? { ...old, welcome: null } : old))}
         epoch={() => epoch.current}
         onLoggedOut={leave}
-      />
-    );
-  }
-  if (route.name === 'setup') {
-    return (
-      <Setup
-        key={route.code}
-        code={route.code}
-        onSignedIn={(info, created) => {
-          if (created) return enter(info, 'created');
-          local.clear();
-          change(signedInAs(info));
-        }}
-        onHomeLearned={onHomeLearned}
+        onMoved={(info, welcome) => enter(info, welcome)}
       />
     );
   }
   return (
     <SignedOut
-      home={session.home}
       farewell={session.farewell}
       ended={session.ended}
-      onRetry={recheckHome}
+      known={has(KNOWN)}
       lost={lost}
       onCloseLost={() => setLost([])}
-      onSignedIn={(info) => enter(info, 'connected')}
+      onSignedIn={enter}
     />
   );
 }

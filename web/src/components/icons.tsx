@@ -451,6 +451,16 @@ export function SparkIcon() {
   );
 }
 
+export function HomeIcon() {
+  return (
+    <Icon>
+      <path d="M4 11 12 4l8 7" />
+      <path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9" />
+      <path d="M10 20v-5h4v5" />
+    </Icon>
+  );
+}
+
 export function SunIcon() {
   return (
     <Icon>

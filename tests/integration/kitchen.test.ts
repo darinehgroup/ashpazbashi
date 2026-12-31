@@ -320,7 +320,7 @@ test('a member makes keys, sees only their own, and signing out everywhere ends 
   const kitchen = await startKitchen(t);
   const ali = kitchen.addMember('علی');
   const made = await kitchen.post<NewAccessKey>('/api/me/keys', { name: 'Claude' });
-  assert.match(made.key, /^sabad_[\w-]{43}$/);
+  assert.match(made.key, /^sabad_1\.[\w-]{43}$/);
   const list = await kitchen.get<AccessKeys>('/api/me/keys');
   assert.match(list.url, /\/mcp$/);
   assert.deepEqual(list.keys, [{ id: made.id, name: 'Claude', createdAt: kitchen.clock.time, lastUsedAt: null }]);

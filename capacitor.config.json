@@ -1,0 +1,7 @@
+{
+  "appId": "com.darineh.ashpazbashi",
+  "appName": "آشپزباشی",
+  "webDir": "dist/app",
+  "android": { "backgroundColor": "#FFB800" },
+  "plugins": { "SystemBars": { "style": "LIGHT", "initialViewportFitValueHint": "cover" } }
+}

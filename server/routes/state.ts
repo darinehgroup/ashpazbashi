@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { History, State } from '../../core/api.ts';
-import type { AppContext } from '../app.ts';
+import { homeOf } from '../auth.ts';
 import { digits, parseBody } from '../errors.ts';
+import { describeHome } from '../homes.ts';
 import { UNDO_BUY_MS } from '../items.ts';
 
 const RECENT_PURCHASES = 30;
@@ -13,10 +14,9 @@ const historyQuery = z.strictObject({
   filter: z.enum(['all', 'purchases']).default('all'),
 });
 
-export function stateRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db, clock } = ctx;
-
+export function stateRoutes(api: FastifyInstance) {
   api.get('/state', (request, reply): State | undefined => {
+    const { db, clock } = homeOf(request);
     const now = clock.now();
     // Read first: if another process writes meanwhile, the interface only asks once more.
     const rev = db.getRev();
@@ -28,7 +28,7 @@ export function stateRoutes(api: FastifyInstance, ctx: AppContext) {
     return {
       rev,
       serverTime: now,
-      home: db.getHome()!,
+      home: describeHome(homeOf(request)),
       me: request.session!.member,
       members: db.getMembers(),
       items: db.getItems(),
@@ -40,7 +40,7 @@ export function stateRoutes(api: FastifyInstance, ctx: AppContext) {
   api.get('/history', (request): History => {
     const { before, limit, filter } = parseBody(historyQuery, request.query);
     // One more than asked for tells whether there is a next page.
-    const events = db.getHistory({ before, limit: limit + 1, onlyPurchases: filter === 'purchases' });
+    const events = homeOf(request).db.getHistory({ before, limit: limit + 1, onlyPurchases: filter === 'purchases' });
     const hasMore = events.length > limit;
     if (hasMore) events.pop();
     return { events, nextBefore: hasMore ? events.at(-1)!.id : null };

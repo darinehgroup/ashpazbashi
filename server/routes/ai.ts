@@ -10,9 +10,10 @@ import { localDay, localTime } from '../../core/quiet.ts';
 import { RECIPE_LIMITS } from '../../core/recipes.ts';
 import { cleanText } from '../../core/text.ts';
 import { addDays, DAY, isDay, TIME_PATTERN } from '../../core/time.ts';
-import { type Ai, AiError, type AiFailure, type SeenFood } from '../ai/ai.ts';
-import type { AppContext } from '../app.ts';
+import { type Ai, AiError, type AiFailure, type SeenFood, type Usage } from '../ai/ai.ts';
+import { homeOf } from '../auth.ts';
 import { HttpError, parseBody } from '../errors.ts';
+import type { AppContext } from '../homes.ts';
 import { ENTRIES_MAX } from '../pantry.ts';
 import { recipeBody, recipeCards } from '../recipes.ts';
 
@@ -43,50 +44,70 @@ const recipeWishBody = z.strictObject({ text: z.string().trim().min(2).max(6000)
 const FAILURES: Record<AiFailure, [status: number, message: string]> = {
   unreachable: [502, 'هوش مصنوعی جواب نداد؛ کمی بعد دوباره امتحان کنید.'],
   busy: [503, 'هوش مصنوعی الان شلوغ است؛ یکی دو دقیقه‌ی دیگر دوباره امتحان کنید.'],
-  account: [502, 'هوش مصنوعی درخواست را نپذیرفت؛ صاحب سرور باید نشانی سرویس، کلید، اعتبار حساب و نام مدل را نگاه کند.'],
+  account: [502, 'هوش مصنوعی الان در دسترس نیست؛ کمی بعد دوباره امتحان کنید.'],
   refused: [422, 'هوش مصنوعی به این درخواست جواب نداد؛ جور دیگری بنویسید.'],
   unreadable: [502, 'جواب هوش مصنوعی به درد نخورد؛ دوباره امتحان کنید.'],
 };
 
+/** How many more requests the home can make to the AI today. */
+export function aiLeft({ central, clock, homeId, db, billing }: AppContext): number {
+  const now = clock.now();
+  const { timezone } = db.getHome()!;
+  const today = localDay(now, timezone);
+  const used = central.getAiCallTimes(homeId, now - 2 * DAY).filter((at) => localDay(at, timezone) === today).length;
+  return Math.max(0, billing.planOf(central.findHome(homeId)!).aiDaily - used);
+}
+
+/** Whose fault it was that nothing came of it; the home does not pay for that of others with its few requests. */
+const NOT_THEIR_FAULT: ReadonlySet<string> = new Set<AiFailure>(['unreachable', 'busy', 'account']);
+
 /** Everything here only proposes; the member looks at it and stores it with the usual requests. */
-export function aiRoutes(api: FastifyInstance, ctx: AppContext) {
-  const { db, clock, ai, aiCap } = ctx;
-
-  function left(): number {
-    const now = clock.now();
-    const { timezone } = db.getHome()!;
-    const today = localDay(now, timezone);
-    const used = db.getAiCallTimes(now - 2 * DAY).filter((at) => localDay(at, timezone) === today).length;
-    return Math.max(0, aiCap - used);
-  }
-
-  /** Counts the request before it is made: a failed one may cost money too. */
-  async function ask<T>(request: FastifyRequest, kind: string, question: (ai: Ai) => Promise<T>): Promise<T> {
-    if (!ai) throw new HttpError(409, 'ai_not_configured', 'هوش مصنوعی روی این نصب راه‌اندازی نشده است.');
-    if (left() === 0) {
-      throw new HttpError(429, 'ai_cap', 'سهم امروز خانه از هوش مصنوعی تمام شده است؛ فردا دوباره امتحان کنید.');
+export function aiRoutes(api: FastifyInstance) {
+  /** Counts the request before it is made, so that no two at the same time take the last one. */
+  async function ask<T>(request: FastifyRequest, kind: 'scan' | 'wish' | 'recipe', question: (ai: Ai, usage: Usage) => Promise<T>): Promise<T> {
+    const home = homeOf(request);
+    const { central, clock, homeId } = home;
+    const ai = home.ai.get();
+    if (!ai) throw new HttpError(409, 'ai_not_configured', 'هوش مصنوعی هنوز راه‌اندازی نشده است.');
+    if (aiLeft(home) === 0) {
+      const { id, aiDaily } = home.billing.planOf(central.findHome(homeId)!);
+      const more = id === 'pro' ? 'فردا دوباره امتحان کنید.' : 'فردا دوباره امتحان کنید، یا پلن بالاتر بگیرید.';
+      throw new HttpError(429, 'ai_cap', `سهم امروز خانه از هوش مصنوعی (${aiDaily.toLocaleString('fa-IR')} درخواست) تمام شده است؛ ${more}`);
     }
-    db.addAiCall(request.session!.member.id, kind, clock.now());
+    if (home.ai.isUsedUp()) throw new HttpError(503, 'ai_busy', 'هوش مصنوعی امروز خیلی شلوغ است؛ فردا دوباره امتحان کنید.');
+    const { model, visionModel } = home.ai.getSettings();
+    const accountId = central.findAccountOf(homeId, request.session!.member.id)?.id ?? null;
+    const startedAt = clock.now();
+    const id = central.startAiCall({ homeId, accountId, kind, model: kind === 'scan' ? visionModel : model }, startedAt);
+    const usage: Usage = { tokensIn: 0, tokensOut: 0 };
+    const end = (failure: string | null) =>
+      central.endAiCall(id, { failure, ...usage, ms: clock.now() - startedAt }, failure === null || !NOT_THEIR_FAULT.has(failure));
     try {
-      return await question(ai);
+      const answer = await question(ai, usage);
+      end(null);
+      return answer;
     } catch (error) {
+      end(error instanceof AiError ? error.reason : 'broken');
       if (!(error instanceof AiError)) throw error;
       request.log.warn({ kind, reason: error.reason, detail: error.message }, 'the AI did not help');
       const [status, message] = FAILURES[error.reason];
-      // The usual reason with a model that otherwise works.
-      const hint = kind === 'scan' && error.reason === 'account' ? ' شاید هم این مدل عکس نمی‌بیند.' : '';
-      throw new HttpError(status, `ai_${error.reason}`, message + hint);
+      throw new HttpError(status, `ai_${error.reason}`, message);
     }
   }
 
-  api.get('/ai', (): AiStatus => ({ configured: ai !== undefined, host: ai?.host ?? null, left: ai ? left() : 0 }));
+  api.get('/ai', (request): AiStatus => {
+    const home = homeOf(request);
+    const configured = home.ai.get() !== undefined;
+    return { configured, left: configured ? aiLeft(home) : 0 };
+  });
 
   api.post('/pantry/scan', { bodyLimit: SCAN_LIMIT }, async (request): Promise<ScanResult> => {
     const { images } = parseBody(scanBody, request.body);
+    const { db, clock } = homeOf(request);
     const today = localDay(clock.now(), db.getHome()!.timezone);
     const items = db.getItems();
     const known = items.map(({ name }) => name);
-    const seen = await ask(request, 'scan', (it) => it.readPantry({ images, known, today }));
+    const seen = await ask(request, 'scan', (it, usage) => it.readPantry({ images, known, today }, usage));
     const listed = items.filter(({ wanted }) => wanted);
     return {
       entries: seen.slice(0, ENTRIES_MAX).flatMap((food) => {
@@ -98,11 +119,13 @@ export function aiRoutes(api: FastifyInstance, ctx: AppContext) {
 
   api.post('/plans/ask', async (request): Promise<PlanWish> => {
     const { text } = parseBody(wishBody, request.body);
-    const cards = recipeCards(ctx);
+    const home = homeOf(request);
+    const { db, clock } = home;
+    const cards = recipeCards(home);
     const { timezone } = db.getHome()!;
     const now = clock.now();
     const weekday = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'long' }).format(now);
-    const found = await ask(request, 'wish', (it) =>
+    const found = await ask(request, 'wish', (it, usage) =>
       it.readWish({
         text,
         now: `${localDay(now, timezone)} ${localTime(now, timezone)} (${weekday})`,
@@ -114,7 +137,7 @@ export function aiRoutes(api: FastifyInstance, ctx: AppContext) {
           missing,
           rescues,
         })),
-      }),
+      }, usage),
     );
     const dishes = found.dishes.flatMap(({ recipeId, servings }) => {
       const card = cards.find(({ id }) => id === recipeId);
@@ -133,7 +156,7 @@ export function aiRoutes(api: FastifyInstance, ctx: AppContext) {
 
   api.post('/recipes/write', async (request): Promise<RecipeDraft> => {
     const { text } = parseBody(recipeWishBody, request.body);
-    const written = await ask(request, 'recipe', (it) => it.writeRecipe({ text }));
+    const written = await ask(request, 'recipe', (it, usage) => it.writeRecipe({ text }, usage));
     const result = recipeBody.safeParse(written);
     if (result.success) return { recipe: result.data };
     request.log.warn({ problems: result.error.issues.map(({ path }) => path.join('.')) }, 'the AI wrote no usable recipe');

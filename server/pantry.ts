@@ -7,7 +7,7 @@ import { displayName, isValidItemName, nameKey } from '../core/normalize.ts';
 import { guessExpiry, type LotState, LOTS_MAX, usualPlace } from '../core/pantry.ts';
 import { localDay } from '../core/quiet.ts';
 import { isDay } from '../core/time.ts';
-import type { AppContext } from './app.ts';
+import type { AppContext } from './homes.ts';
 import type { Cause, LotRow } from './db.ts';
 import { HttpError } from './errors.ts';
 import { performOp } from './items.ts';

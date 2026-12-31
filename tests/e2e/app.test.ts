@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
 import { installClock, launchBrowser } from '../helpers/browser.ts';
-import { DAY, errorOf, fakeClock, setupHome, startTestServer, type TestServer, tempDir } from '../helpers/server.ts';
-import { openPage, OUR_HOME, profile } from '../helpers/pages.ts';
+import { DAY, fakeClock, MARYAM, PASSWORD, setupHome, startTestServer, type TestServer, tempDir } from '../helpers/server.ts';
+import { fillAccount, logIn, openPage, OUR_HOME, profile, signUp } from '../helpers/pages.ts';
 
 /** A page with its own cookies. Problems it reports are checked when the test ends. */
 async function freshPage(t: TestContext, browser: Browser, options: BrowserContextOptions = {}) {
@@ -32,20 +32,22 @@ function watch(page: Page, server: TestServer) {
 async function start(t: TestContext, options: Parameters<typeof startTestServer>[1] = {}) {
   const server = await startTestServer(t, options);
   const browser = await launchBrowser(t);
-  return { server, browser, link: `${server.url}/#/setup/${server.setupCode}` };
+  return { server, browser, link: server.url };
 }
+
+const NEW_HERE = 'ساخت حساب';
+const KNOWN_HERE = 'ورود به آشپزباشی';
 
 const homeName = (page: Page) => page.getByLabel('نام خانه');
 const memberName = (page: Page) => page.getByLabel('نام شما');
-const create = (page: Page) => page.getByRole('button', { name: 'ساختن خانه' });
+const create = (page: Page) => page.getByRole('button', { name: 'ساختن حساب و خانه' });
 const retry = (page: Page) => page.getByRole('button', { name: 'تلاش دوباره' });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const logoutRow = (page: Page) => page.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' });
 const confirmLogout = (page: Page) => page.getByRole('button', { name: 'خارج می‌شوم' });
 
 async function fillAndCreate(page: Page, home = 'خانه‌ی ما', member = 'مریم') {
-  await homeName(page).fill(home);
-  await memberName(page).fill(member);
+  await fillAccount(page, member, home);
   await create(page).click();
 }
 
@@ -60,27 +62,20 @@ const focused = (page: Page) =>
     return element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent;
   });
 
-test('from the setup link to the shell, and out again', async (t) => {
-  const { server, browser, link } = await start(t);
+test('from the first screen to the shell, out again, and back', async (t) => {
+  const { server, browser } = await start(t);
   const page = await freshPage(t, browser);
   const problems = watch(page, server);
 
   await page.goto(server.url);
-  await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
-  await page.getByText('پیوند راه‌اندازی را از لاگ سرور باز کنید.').waitFor();
-  assert.equal(await page.getByRole('button').count(), 0);
-
-  await page.goto(link);
-  await heading(page, 'به آشپزباشی خوش آمدید').waitFor();
-  assert.equal(await page.title(), 'راه‌اندازی خانه | آشپزباشی');
+  await heading(page, NEW_HERE).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'fa');
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
-  await homeName(page).waitFor();
   assert.equal(await homeName(page).getAttribute('autocomplete'), 'off');
-  assert.ok(page.url().includes(server.setupCode), 'the code stays in the address until the end');
+  assert.equal(await page.getByLabel('رمز', { exact: true }).getAttribute('autocomplete'), 'new-password');
   assert.equal(await page.evaluate(() => document.fonts.check('16px "Vazirmatn Variable"', 'سبد')), true);
 
-  await fillAndCreate(page);
+  const phone = await signUp(page);
   await heading(page, 'امروز').waitFor();
   await page.getByText('خانه ساخته شد. شما مدیر خانه هستید.').waitFor();
   assert.equal(page.url(), `${server.url}/#/`);
@@ -103,58 +98,48 @@ test('from the setup link to the shell, and out again', async (t) => {
   await page.reload();
   await page.getByText('هنوز قلمی در خانه ثبت نشده است').waitFor();
 
-  // The used link in a fresh browser, and a made-up one: both say that the home exists.
-  for (const address of [link, `${server.url}/#/setup/AAAA-AAAA-AAAA`]) {
-    const other = await freshPage(t, browser);
-    await other.goto(address);
-    await heading(other, 'این خانه قبلاً ساخته شده است').waitFor();
-    await other.getByText('برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-    assert.equal(await other.locator('input, button').count(), 0);
-  }
-  // A signed-in device goes straight to the page of today.
-  await page.goto(link);
-  await heading(page, 'امروز').waitFor();
-  assert.equal(page.url(), `${server.url}/#/`);
-
   await openPage(page, OUR_HOME);
   await logoutRow(page).click();
   await page.getByRole('dialog', { name: 'خروج از حساب' }).getByText('از آشپزباشی در این دستگاه خارج می‌شوید؟').waitFor();
   await confirmLogout(page).click();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  // Somebody was here, so the way back comes first.
+  await heading(page, KNOWN_HERE).waitFor();
   await page.getByText('از این دستگاه خارج شدید.').waitFor();
   await page.goBack();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  assert.equal(await page.getByRole('navigation').count(), 0);
+  await heading(page, KNOWN_HERE).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'بخش‌های آشپزباشی' }).count(), 0);
   await page.reload();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  assert.deepEqual(problems, []);
-});
+  await heading(page, KNOWN_HERE).waitFor();
+  assert.equal(await page.getByLabel('رمز', { exact: true }).getAttribute('autocomplete'), 'current-password');
 
-test('a setup link that is not valid shows no form', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser);
-  await page.goto(`${server.url}/#/setup/AAAA-AAAA-AAAA`);
-  await heading(page, 'این پیوند دیگر معتبر نیست').waitFor();
-  await page.getByText('سرور را دوباره راه‌اندازی کنید').waitFor();
-  assert.equal(await page.locator('input, button').count(), 0);
-  // Changing only the hash, without a reload, checks the new code.
-  await page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-  await homeName(page).waitFor();
+  await page.getByLabel('شماره‌ی همراه').fill(phone);
+  await page.getByLabel('رمز', { exact: true }).fill('not the password');
+  // It can be looked at while it is typed.
+  await page.getByRole('button', { name: /^نشان بده/ }).click();
+  assert.equal(await page.getByLabel('رمز', { exact: true }).getAttribute('type'), 'text');
+  await page.getByRole('button', { name: 'ورود', exact: true }).click();
+  await page.getByText('شماره یا رمز درست نیست.').waitFor();
+  assert.equal(await focused(page), 'رمز');
+  await logIn(page, phone);
+  await page.getByText('خوش برگشتید!').waitFor();
+  // The browser reports every answer of 400 and more; the wrong password is one.
+  assert.deepEqual(problems.filter((problem) => !/status of 400/.test(problem)), []);
 });
 
 test('the fields are checked before anything is sent', async (t) => {
-  const { server, browser, link } = await start(t);
+  const { browser, link } = await start(t);
   const page = await freshPage(t, browser);
   let posts = 0;
-  page.on('request', (request) => request.url().endsWith('/api/setup') && posts++);
+  page.on('request', (request) => request.url().endsWith('/api/signup') && posts++);
   await page.goto(link);
   await homeName(page).waitFor();
   assert.equal(await page.locator('.field-error').count(), 0);
 
   await create(page).click();
-  await page.getByText('نام خانه را بنویسید.').waitFor();
-  await page.getByText('نام خود را بنویسید.').waitFor();
-  assert.equal(await focused(page), 'نام خانه');
+  for (const message of ['شماره‌ی همراه را بنویسید.', 'رمز باید دست‌کم ۸ نویسه باشد.', 'نام خود را بنویسید.', 'نام خانه را بنویسید.']) {
+    await page.getByText(message).waitFor();
+  }
+  assert.equal(await focused(page), 'شماره‌ی همراه');
   assert.equal(await homeName(page).getAttribute('aria-invalid'), 'true');
   const describedBy = await homeName(page).getAttribute('aria-describedby');
   assert.equal(await page.locator(`[id="${describedBy}"]`).textContent(), 'نام خانه را بنویسید.');
@@ -167,12 +152,14 @@ test('the fields are checked before anything is sent', async (t) => {
   await page.getByText('نام شما باید ۳۰ نویسه یا کمتر باشد.').waitFor();
   await homeName(page).fill('خانه');
   assert.equal(await homeName(page).getAttribute('aria-invalid'), null);
+  await page.getByLabel('شماره‌ی همراه').fill('021 2222');
+  await page.getByLabel('رمز', { exact: true }).fill('long enough');
   await memberName(page).fill('   ');
   await create(page).click();
+  await page.getByText('شماره‌ی همراه درست نیست').waitFor();
   await page.getByText('نام خود را بنویسید.').waitFor();
-  assert.equal(await focused(page), 'نام شما');
+  assert.equal(await focused(page), 'شماره‌ی همراه');
   assert.equal(posts, 0);
-  assert.equal((await errorOf(await server.request('/api/session'))).setupNeeded, true);
 });
 
 test('a slow request is sent only once', async (t) => {
@@ -181,7 +168,7 @@ test('a slow request is sent only once', async (t) => {
   let posts = 0;
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/setup', async (route) => {
+  await page.route('**/api/signup', async (route) => {
     posts++;
     await held;
     await route.continue();
@@ -201,110 +188,65 @@ test('a slow request is sent only once', async (t) => {
 test('a lost connection keeps the values and allows another try', async (t) => {
   const { browser, link } = await start(t);
   const page = await freshPage(t, browser);
-  await page.route('**/api/codes/check', (route) => route.abort());
   await page.goto(link);
-  await page.getByRole('alert').getByText('پیوند بررسی نشد. اتصال اینترنت را بررسی کنید.').waitFor();
-  await page.unroute('**/api/codes/check');
-  await retry(page).click();
-
-  await page.route('**/api/setup', (route) => route.abort());
+  await page.route('**/api/signup', (route) => route.abort());
   await fillAndCreate(page);
-  await page.getByRole('alert').getByText('ساختن خانه تأیید نشد. اتصال اینترنت را بررسی کنید.').waitFor();
+  await page.getByRole('alert').getByText('جوابی نرسید. اتصال اینترنت را بررسی کنید.').waitFor();
   assert.equal(await homeName(page).inputValue(), 'خانه‌ی ما');
   assert.equal(await memberName(page).inputValue(), 'مریم');
-  await page.unroute('**/api/setup');
+  await page.unroute('**/api/signup');
   await retry(page).click();
   await heading(page, 'امروز').waitFor();
 });
 
 test('a lost answer is looked up before the home is made again', async (t) => {
-  const { browser, link } = await start(t);
-  const page = await freshPage(t, browser);
-  let posts = 0;
-  // The server does its work, but the answer never reaches the page.
-  await page.route('**/api/setup', async (route) => {
-    posts++;
-    await route.fetch();
-    await route.abort();
-  });
-  await page.goto(link);
-  await fillAndCreate(page);
-  await page.getByRole('alert').waitFor();
-  await retry(page).click();
-  await heading(page, 'امروز').waitFor();
-  assert.equal(posts, 1);
-});
-
-// The tab has seen "not set up yet" before it learns otherwise; going back must not show that again.
-for (const when of ['before the link is opened', 'while the form is open', 'while the form is open and then offline']) {
-  test(`a home made elsewhere ${when}`, async (t) => {
-    const { server, browser } = await start(t);
+  for (const hasCookie of [true, false]) {
+    const { browser, link } = await start(t);
     const page = await freshPage(t, browser);
-    await page.goto(server.url);
-    await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
-    const openLink = () => page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-
-    if (when === 'before the link is opened') {
-      await setupHome(server);
-      await openLink();
-    } else {
-      await openLink();
-      await homeName(page).waitFor();
-      await setupHome(server);
-      // The answer to the form is then the only thing that tells.
-      if (when.endsWith('offline')) await page.route('**/api/session', (route) => route.abort());
-      await fillAndCreate(page, 'خانه‌ی دیگر', 'علی');
-    }
-    await heading(page, 'این خانه قبلاً ساخته شده است').waitFor();
-    await page.goBack();
-    await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  });
-}
-
-test('what the tab learned earlier does not override a valid link', async (t) => {
-  const { server, browser } = await start(t);
-  const page = await freshPage(t, browser);
-  // The tab has seen a home; since then the data of the server was cleared.
-  await page.route('**/api/session', (route) =>
-    route.fulfill({ status: 401, json: { error: 'unauthenticated', message: 'وارد نشده‌اید.', setupNeeded: false } }),
-  );
-  await page.goto(server.url);
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
-  await page.unroute('**/api/session');
-  await page.evaluate((code) => (location.hash = `#/setup/${code}`), server.setupCode);
-  await homeName(page).waitFor();
+    let posts = 0;
+    // The server does its work, but the answer never reaches the page; in the app there is no cookie to tell either.
+    await page.route('**/api/signup', async (route) => {
+      posts++;
+      if (posts > 1) return route.continue();
+      await route.fetch();
+      if (!hasCookie) await page.context().clearCookies();
+      await route.abort();
+    });
+    await page.goto(link);
+    await fillAndCreate(page);
+    await page.getByRole('alert').waitFor();
+    await retry(page).click();
+    await heading(page, 'امروز').waitFor();
+    assert.equal(posts, hasCookie ? 1 : 2);
+  }
 });
 
-test('too many tries block the button until the server allows again', async (t) => {
+test('a number that has an account already is told, and too many tries block the button', async (t) => {
   const clock = fakeClock();
   const { server, browser, link } = await start(t, { clock, limits: { attempts: { max: 2, windowMs: 60_000 } } });
+  await setupHome(server);
   const page = await freshPage(t, browser);
   await installClock(page);
   await page.goto(link);
-  await homeName(page).waitFor();
-
-  for (let i = 0; i < 2; i++) await server.post('/api/codes/check', { kind: 'setup', code: 'AAAA' });
-  await fillAndCreate(page);
+  await signUp(page, 'علی', 'خانه', MARYAM);
+  await page.getByText('با این شماره قبلاً حساب ساخته شده است؛ وارد شوید.').waitFor();
+  await page.getByRole('button', { name: 'حساب دارم؛ ورود' }).click();
+  await heading(page, KNOWN_HERE).waitFor();
+  const password = page.getByLabel('رمز', { exact: true });
+  await page.getByLabel('شماره‌ی همراه').fill(MARYAM);
+  for (let i = 0; i < 2; i++) {
+    await password.fill(`wrong password ${i}`);
+    await page.getByRole('button', { name: 'ورود', exact: true }).click();
+    await page.getByText('شماره یا رمز درست نیست.').waitFor();
+  }
+  await password.fill(PASSWORD);
+  const enter = page.getByRole('button', { name: 'ورود', exact: true });
+  await enter.click();
   await page.getByRole('alert').getByText('تعداد تلاش‌ها زیاد است').waitFor();
-  assert.equal(await retry(page).getAttribute('aria-disabled'), 'true');
-  assert.equal(await homeName(page).inputValue(), 'خانه‌ی ما');
-
-  // The same on a freshly opened link, where there is no form yet.
-  const other = await freshPage(t, browser);
-  await installClock(other);
-  await other.goto(link);
-  await heading(other, 'تعداد تلاش‌ها زیاد است').waitFor();
-  await other.getByText('چند دقیقه‌ی دیگر دوباره امتحان کنید.').waitFor();
-  assert.equal(await retry(other).getAttribute('aria-disabled'), 'true');
-
+  assert.equal(await enter.getAttribute('aria-disabled'), 'true');
   clock.time += 61_000;
-  await other.clock.runFor(61_000);
-  assert.equal(await retry(other).getAttribute('aria-disabled'), null);
-  await retry(other).click();
-  await homeName(other).waitFor();
-
   await page.clock.runFor(61_000);
-  await retry(page).click();
+  await enter.click();
   await heading(page, 'امروز').waitFor();
 });
 
@@ -333,13 +275,13 @@ test('the first screen while and after the server does not answer', async (t) =>
   await page.unroute('**/api/session');
   // Back on a network the app asks again by itself.
   await page.context().setOffline(false);
-  await heading(page, 'این خانه هنوز راه‌اندازی نشده است.').waitFor();
+  await heading(page, NEW_HERE).waitFor();
 });
 
 /** Opens the page of a new home. */
 async function signedInPage(t: TestContext, browser: Browser, server: TestServer, options: BrowserContextOptions = {}) {
   const page = await freshPage(t, browser, options);
-  await page.goto(`${server.url}/#/setup/${server.setupCode}`);
+  await page.goto(server.url);
   await fillAndCreate(page);
   await heading(page, 'امروز').waitFor();
   await openPage(page, OUR_HOME);
@@ -366,20 +308,16 @@ test('a session that has ended leads to the signed-out screen', async (t) => {
   // Noticed on coming back to the app.
   clock.time += 91 * DAY;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  await heading(page, KNOWN_HERE).waitFor();
 });
 
-test('any 401 leads to the signed-out screen, even when the home cannot be checked', async (t) => {
+test('any 401 leads to the signed-out screen', async (t) => {
   const { server, browser } = await start(t);
   const page = await signedInPage(t, browser, server);
   await page.context().clearCookies();
-  await page.route('**/api/session', (route) => route.abort());
   await logoutRow(page).click();
   await confirmLogout(page).click();
-  await heading(page, 'وضعیت خانه مشخص نشد. دوباره امتحان کنید.').waitFor();
-  await page.unroute('**/api/session');
-  await retry(page).click();
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  await heading(page, KNOWN_HERE).waitFor();
 });
 
 test('a warning stays while the internet is off', async (t) => {
@@ -398,7 +336,6 @@ test('after a restart the home stays and no new link appears', async (t) => {
   const cookie = await setupHome(first);
   await first.close();
   const second = await startTestServer(t, { dataDir });
-  assert.equal(second.setupLink, undefined);
   assert.equal((await second.request('/api/session', { cookie })).status, 200);
 });
 
@@ -416,12 +353,15 @@ test('the whole way with the keyboard only', async (t) => {
 
   await page.goto(link);
   await homeName(page).waitFor();
-  await tabTo('نام خانه');
-  await page.keyboard.type('خانه‌ی ما');
-  await page.keyboard.press('Enter'); // the next field, not an error
-  assert.equal(await focused(page), 'نام شما');
+  await tabTo('شماره‌ی همراه');
+  // Enter leads to the next field, not to an error.
+  for (const [typed, next] of [[MARYAM, 'رمز'], [PASSWORD, 'نام شما'], ['مریم', 'نام خانه']] as const) {
+    await page.keyboard.type(typed);
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(page), next);
+  }
   assert.equal(await page.locator('.field-error').count(), 0);
-  await page.keyboard.type('مریم');
+  await page.keyboard.type('خانه‌ی ما');
   await page.keyboard.press('Enter');
   await heading(page, 'امروز').waitFor();
 
@@ -452,7 +392,7 @@ test('the whole way with the keyboard only', async (t) => {
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await heading(page, 'برای ورود، از مدیر خانه پیوند دعوت بگیرید.').waitFor();
+  await heading(page, KNOWN_HERE).waitFor();
   assert.deepEqual(problems, []);
 });
 

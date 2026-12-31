@@ -10,7 +10,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright-core';
 import type { PushMessage, SubscriptionRequest } from '../../core/api.ts';
 import { launchBrowser } from '../helpers/browser.ts';
 import { addMember, newSubscription, openSql, startTestServer, type TestServer } from '../helpers/server.ts';
-import { openPage } from '../helpers/pages.ts';
+import { joinAs, openPage, signUp } from '../helpers/pages.ts';
 
 const WINDOW_MS = 2500;
 const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [500, 1000], outageDelaysMs: [] };
@@ -94,7 +94,6 @@ async function until(what: string, isTrue: () => boolean | Promise<boolean>, pat
 
 test('step 5: the news page and the notifications', { timeout: 300_000 }, async (t) => {
   const server = await startTestServer(t, { timing: TIMING });
-  const sql = openSql(t, server);
   const subscriptions = (name: string) =>
     sql
       .prepare('SELECT count(*) AS n FROM push_subscriptions p JOIN members m ON m.id = p.member_id WHERE m.name = ?')
@@ -110,10 +109,11 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   const { page: a, context: aContext } = await newDevice(t, browser, server, problems);
   const { page: b, context: bContext } = await newDevice(t, await launchBrowser(t), server, problems);
 
-  await a.goto(`${server.url}/#/setup/${server.setupCode}`);
-  await a.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await a.getByLabel('نام شما').fill('مریم');
-  await a.getByRole('button', { name: 'ساختن خانه' }).click();
+  await a.goto(server.url);
+  await signUp(a);
+  await heading(a, 'امروز').waitFor();
+  // The database of the home is there from now on.
+  const sql = openSql(t, server);
   await heading(a, 'امروز').waitFor();
   await openPage(a, 'خرید');
   await openPage(a, 'خانه‌ی ما');
@@ -123,8 +123,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await a.getByRole('button', { name: 'کپی' }).click();
   // The link is made with the configured port, which a test server does not have.
   await b.goto(`${server.url}/${new URL(invite).hash}`);
-  await b.getByLabel('نام شما').fill('علی');
-  await b.getByRole('button', { name: 'ورود به خانه' }).click();
+  await joinAs(b, 'علی');
   await heading(b, 'امروز').waitFor();
   await openPage(b, 'خرید');
   await a.goto(`${server.url}/#/`);
@@ -184,7 +183,6 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   assert.equal(await focused(a), 'خبر آزمایشی فرستاده شد. رسید؟');
   assert.equal(sent().filter((one) => one.kind === 'test').length, 1);
   await a.getByRole('button', { name: 'نه، نرسید' }).click();
-  await a.getByText('می‌توانید خبرهای خانه را با پیامک هم بگیرید.').waitFor();
   assert.equal(await focused(a), 'این‌ها را ببینید');
   assert.equal(await a.locator('.news-not li').count(), 3);
   await a.getByRole('button', { name: 'دوباره امتحان می‌کنم' }).click();
@@ -392,7 +390,7 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await a.getByRole('link', { name: 'بازگشت به خانه‌ی ما' }).click();
   await a.getByRole('button', { name: 'خروج از آشپزباشی در این دستگاه' }).click();
   await a.getByRole('button', { name: 'خارج می‌شوم' }).click();
-  await until('signed out', async () => (await a.getByRole('navigation').count()) === 0);
+  await until('signed out', async () => (await a.getByRole('navigation', { name: 'بخش‌های آشپزباشی' }).count()) === 0);
   assert.equal(subscriptions('مریم'), 0);
   await until('unsubscribed', async () => (await a.evaluate(() => localStorage.getItem('test.subscribed'))) === null);
 

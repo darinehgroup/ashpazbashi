@@ -9,7 +9,7 @@ import { type TestContext, test } from 'node:test';
 import type { Locator, Page } from 'playwright-core';
 import { launchBrowser } from '../helpers/browser.ts';
 import { tempDir } from '../helpers/server.ts';
-import { openPage } from '../helpers/pages.ts';
+import { openPage, signUp } from '../helpers/pages.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const INJECTION = '<img src=x onerror=alert(1)>';
@@ -30,15 +30,14 @@ async function startProgram(t: TestContext) {
     env: { PATH: process.env.PATH, PORT: String(port), DATA_DIR: tempDir(t) },
   });
   t.after(() => void child.kill('SIGKILL'));
-  let stdout = '';
-  child.stdout!.on('data', (chunk) => (stdout += chunk));
+  child.stdout!.resume();
   child.stderr!.resume();
   const url = `http://localhost:${port}`;
   for (let i = 0; !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) {
     if (i > 200 || child.exitCode !== null) assert.fail('the server did not start');
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  return { url, link: stdout.match(/http\S+\/#\/setup\/\S+/)![0] };
+  return { url, link: url };
 }
 
 const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
@@ -144,9 +143,7 @@ test('step 2: the shopping list, the state of the home and the history', { timeo
   page.on('request', (request) => !request.url().startsWith(program.url) && problems.push(`foreign: ${request.url()}`));
 
   await page.goto(program.link);
-  await page.getByLabel('نام خانه').fill('خانه‌ی ما');
-  await page.getByLabel('نام شما').fill('مریم');
-  await page.getByRole('button', { name: 'ساختن خانه' }).click();
+  await signUp(page);
   await openPage(page, 'خرید');
 
   /** The card of an item in the kitchen while it has this state. */

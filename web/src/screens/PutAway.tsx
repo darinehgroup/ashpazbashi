@@ -18,7 +18,7 @@ import { count, fa } from '../format.ts';
 import { useCut, useLeaveGuard } from '../hooks.ts';
 import { lotLabel } from '../lots.ts';
 import { type Photo, PHOTOS_MAX, readPhoto } from '../photos.ts';
-import { TAB_PATHS } from '../route.ts';
+import { SUBSCRIPTION_PATH, TAB_PATHS } from '../route.ts';
 import { uuid } from '../store.ts';
 import { useAi } from '../useAi.ts';
 
@@ -180,8 +180,7 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
         <h2 id="scan-title">از یخچال یا خریدها عکس بگیر</h2>
         {ai.configured === false && (
           <p className="hint">
-            تشخیص از روی عکس روی این نصب روشن نیست. صاحب سرور می‌تواند با وصل کردن یک هوش مصنوعی روشنش کند؛ تا آن وقت قلم‌ها را
-            با نام اضافه کنید.
+            تشخیص از روی عکس الان روشن نیست؛ قلم‌ها را با نام اضافه کنید.
           </p>
         )}
         {ai.configured && (
@@ -228,9 +227,9 @@ export function PutAway({ today, listed, actions, onStored }: Props) {
             </p>
             {ai.error && <Notice tone="problem">{ai.error}</Notice>}
             <p className="hint">
-              عکس‌ها کوچک می‌شوند و برای هوش مصنوعی‌ای که صاحب سرور انتخاب کرده است (<bdi dir="ltr">{ai.host}</bdi>) فرستاده
-              می‌شوند. سرور خانه عکس‌ها را نگه نمی‌دارد.
-              {ai.left < 10 && ` سهم امروز خانه: ${fa(ai.left)} درخواست دیگر.`}
+              عکس‌ها کوچک می‌شوند و فقط برای تشخیص به یک سرویس هوش مصنوعی فرستاده می‌شوند؛ ما آن‌ها را نگه نمی‌داریم.
+              {ai.left < 10 && ` سهم امروز خانه: ${fa(ai.left)} درخواست دیگر. `}
+              {ai.left === 0 && <a href={SUBSCRIPTION_PATH}>سهم بیشتر</a>}
             </p>
           </>
         )}

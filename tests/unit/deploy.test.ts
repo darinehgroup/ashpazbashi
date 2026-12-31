@@ -35,7 +35,7 @@ test('.env.example sets only PUBLIC_URL and has no secret', () => {
   assert.deepEqual(loadConfig(parseEnv(envExample)).warnings, []);
   // The variables that are commented out: what is personal has no value there either.
   const others = new Map([...envExample.matchAll(/^# ([A-Z_]+)=(.*)$/gm)].map((match) => [match[1]!, match[2]!]));
-  for (const name of ['SMSIR_API_KEY', 'SMSIR_TEMPLATE_CODE', 'SMSIR_TEMPLATE_NEWS']) assert.equal(others.get(name), '', name);
+  assert.equal(others.get('AI_API_KEY'), '');
   // Every variable of the program is explained, and no other.
   const known = [...read('server/config.ts').matchAll(/^  ([A-Z_]+): /gm)].map((match) => match[1]!);
   assert.ok(known.length > 5);
@@ -101,10 +101,10 @@ test('README.md names only scripts, files and variables that exist', () => {
   const readme = read('README.md');
   const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
   const used = [...readme.matchAll(/npm run (?:--silent )?([a-z][\w:-]*)/g)].map((match) => match[1]!);
-  for (const script of ['build', 'owner-code', 'backup', 'restore', 'test:e2e']) assert.ok(used.includes(script), script);
+  for (const script of ['build', 'panel-link', 'build:app', 'backup', 'restore', 'test:e2e']) assert.ok(used.includes(script), script);
   for (const script of used) assert.ok(scripts[script], script);
   for (const [file] of readme.matchAll(/\b(?:deploy|server|core|web|tests)\/[\w./-]+\w/g)) assert.ok(exists(file), file);
-  for (const [name] of readme.matchAll(/\b(?:SMS|SMSIR|VAPID|AI)_[A-Z_]+\b|\b(?:PUBLIC_URL|DATA_DIR|TRUST_PROXY)\b/g)) {
+  for (const [name] of readme.matchAll(/\b(?:VAPID|AI)_[A-Z_]+\b|\b(?:PUBLIC_URL|API_URL|DATA_DIR|TRUST_PROXY)\b/g)) {
     assert.ok(envExample.includes(`${name}=`), name);
   }
   assert.equal(readme.match(/^## /gm)?.length, 14);

@@ -1,11 +1,13 @@
 import type { ServerResponse } from 'node:http';
-import type { Changed } from '../core/api.ts';
-import type { Session } from './auth.ts';
+import type { Changed, Member } from '../core/api.ts';
 import type { Clock } from './clock.ts';
 import type { Db } from './db.ts';
 
 const MAX_PER_MEMBER = 5;
 const BEAT_MS = 25 * 1000;
+
+/** Who listens. */
+type Session = { tokenHash: string; member: Member };
 
 type Stream = {
   session: Session;
@@ -71,8 +73,10 @@ export function createStreams(db: Db, clock: Clock) {
       const rev = db.getRev();
       for (const stream of [...streams]) tell(stream, rev);
     },
+    count: () => streams.size,
     closeSession: (tokenHash: string) => closeWhere((session) => session.tokenHash === tokenHash),
-    closeMember: (memberId: number) => closeWhere((session) => session.member.id === memberId),
+    closeMember: (memberId: number, except?: string) =>
+      closeWhere((session) => session.member.id === memberId && session.tokenHash !== except),
     closeAll: () => closeWhere(() => true),
   };
 }

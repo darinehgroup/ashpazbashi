@@ -714,7 +714,7 @@
 }
 
 .gate-body .stack,
-.setup-form,
+.account-form,
 .join-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
