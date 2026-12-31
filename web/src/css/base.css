@@ -11,7 +11,7 @@ html {
   /* The place on the screen is kept by components/KeepPlace.tsx, the same in every browser. */
   overflow-anchor: none;
   /* What gets the focus scrolls clear of the header and of the bar below. */
-  scroll-padding-top: calc(var(--bar-height) + 5.5rem);
+  scroll-padding-top: calc(var(--safe-top) + var(--bar-height) + 5.5rem);
   scroll-padding-bottom: calc(var(--nav-room) + var(--space-4));
 }
 

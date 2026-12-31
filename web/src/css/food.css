@@ -679,12 +679,12 @@
 .stove {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - var(--bar-height));
+  min-height: calc(100dvh - var(--safe-top) - var(--bar-height));
 }
 
 .stove-head {
   position: sticky;
-  top: var(--bar-height);
+  top: calc(var(--safe-top) + var(--bar-height));
   z-index: 30;
   display: grid;
   gap: var(--space-2);

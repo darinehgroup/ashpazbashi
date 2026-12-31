@@ -1,5 +1,7 @@
 package com.darineh.ashpazbashi
 
+import android.os.Handler
+import android.os.Looper
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -25,14 +27,10 @@ import ir.cafebazaar.poolakey.request.PurchaseRequest
  */
 @CapacitorPlugin(name = "Bazaar")
 class BazaarPlugin : Plugin() {
-    private val payment by lazy {
-        Payment(context.applicationContext, PaymentConfiguration(localSecurityCheck = SecurityCheck.Disable))
-    }
-
     @PluginMethod
     fun prices(call: PluginCall) {
         val ids = call.getArray("productIds")?.toList<String>() ?: return call.reject("productIds", "failed")
-        connected(call) { answer ->
+        connected(call, QUICK_MS) { payment, answer ->
             payment.getSubscriptionSkuDetails(ids) {
                 getSkuDetailsSucceed { found ->
                     val prices = JSArray()
@@ -47,7 +45,8 @@ class BazaarPlugin : Plugin() {
     @PluginMethod
     fun subscribe(call: PluginCall) {
         val id = call.getString("productId") ?: return call.reject("productId", "failed")
-        connected(call) { answer ->
+        // As long as the person needs in Bazaar.
+        connected(call) { payment, answer ->
             payment.subscribeProduct(activity.activityResultRegistry, PurchaseRequest(id)) {
                 purchaseSucceed { answer.succeed(describe(it)) }
                 purchaseCanceled { answer.refuse("cancelled") }
@@ -59,7 +58,7 @@ class BazaarPlugin : Plugin() {
 
     @PluginMethod
     fun owned(call: PluginCall) {
-        connected(call) { answer ->
+        connected(call, QUICK_MS) { payment, answer ->
             payment.getSubscribedProducts {
                 querySucceed { found ->
                     val purchases = JSArray()
@@ -74,17 +73,28 @@ class BazaarPlugin : Plugin() {
     private fun describe(purchase: PurchaseInfo): JSObject =
         JSObject().put("productId", purchase.productId).put("purchaseToken", purchase.purchaseToken)
 
-    /** Each call connects and disconnects: a purchase is rare, and no service stays bound behind the app. */
-    private fun connected(call: PluginCall, work: (Answer) -> Unit) {
+    /**
+     * Each call connects and disconnects: a purchase is rare, and no service stays bound behind the app. With a new
+     * Payment each time: disconnecting ends its thread, and a second call on it would never be answered.
+     */
+    private fun connected(call: PluginCall, limitMs: Long? = null, work: (Payment, Answer) -> Unit) {
         activity.runOnUiThread {
+            val payment =
+                Payment(context.applicationContext, PaymentConfiguration(localSecurityCheck = SecurityCheck.Disable))
             val answer = Answer(call)
+            // Bazaar may be there and still say nothing, such as without a network.
+            if (limitMs != null) Handler(Looper.getMainLooper()).postDelayed({ answer.refuse("failed") }, limitMs)
             answer.connection =
                 payment.connect {
-                    connectionSucceed { work(answer) }
+                    connectionSucceed { work(payment, answer) }
                     connectionFailed { answer.fail(it) }
                     disconnected { answer.fail(DisconnectException()) }
                 }
         }
+    }
+
+    private companion object {
+        const val QUICK_MS = 20_000L
     }
 
     /** Bazaar may call back twice, such as a failure after a cancellation; the first one counts. */

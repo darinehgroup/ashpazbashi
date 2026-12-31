@@ -166,6 +166,25 @@ test('the app from the store: an account, live changes, and a plan from Cafe Baz
   await add(ali, 'نان');
   await button(app, 'خریدم، نان').waitFor({ timeout: 5000 });
 
+  // The clock and the battery of the phone lie over the page; no title may be under them.
+  const cdp = await app.context().newCDPSession(app);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 44 } });
+  for (const hash of ['#/', '#/shop', '#/more/plan', '#/cook/recipe/kateh', '#/cook/recipe/kateh/start']) {
+    await app.evaluate((next) => (location.hash = next), hash);
+    await app.waitForTimeout(400);
+    for (const scrolled of [0, 300]) {
+      await app.evaluate((y) => window.scrollTo(0, y), scrolled);
+      const top = await app.evaluate(() => {
+        const heads = document.querySelectorAll('.topbar, .today-bar, .stove-head, .recipe-nav');
+        return Math.min(...[...heads].flatMap((head) => [...head.querySelectorAll('h1, a, button, svg')]).map((part) => part.getBoundingClientRect()).filter((box) => box.height > 1 && box.bottom > 0).map((box) => box.top));
+      });
+      assert.ok(top >= 44 || top === Infinity || (hash === '#/cook/recipe/kateh' && scrolled > 0), `${hash} at ${scrolled}: ${top}`);
+    }
+  }
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  await app.evaluate(() => (location.hash = '#/shop'));
+  await heading(app, 'فهرست خرید').waitFor();
+
   // A start later the token is still there.
   await app.reload();
   await heading(app, 'فهرست خرید').waitFor();

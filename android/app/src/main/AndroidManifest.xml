@@ -38,4 +38,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- For the timers of the kitchen. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

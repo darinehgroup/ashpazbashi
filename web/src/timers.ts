@@ -67,7 +67,8 @@ function plan() {
 function ring() {
   try {
     navigator.vibrate?.([300, 150, 300, 150, 300]);
-    if (!audio) return;
+    // A timer outlives the page that started it. The app may sound by itself then; a browser may stay silent.
+    audio ??= new AudioContext();
     void audio.resume();
     for (const [index, pitch] of [880, 1100, 880, 1100, 1320].entries()) {
       const at = audio.currentTime + index * 0.28;

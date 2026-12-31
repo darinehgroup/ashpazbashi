@@ -6,7 +6,7 @@
 
 .skip-link {
   position: fixed;
-  top: 8px;
+  top: calc(var(--safe-top) + 8px);
   inset-inline-start: 8px;
   z-index: 100;
   padding: 10px 18px;
@@ -183,7 +183,7 @@
 .today-bar,
 .topbar {
   position: sticky;
-  top: var(--bar-height);
+  top: calc(var(--safe-top) + var(--bar-height));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -311,11 +311,26 @@
   font-size: var(--text-xl);
 }
 
+/* Behind the clock and the battery of the phone: whatever scrolls ends below it, on every page. */
+.shell {
+  padding-top: var(--safe-top);
+}
+
+.shell::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  z-index: 36;
+  inset-inline: 0;
+  height: var(--safe-top);
+  background: var(--color-saffron);
+}
+
 /* ---------- Without a connection ---------- */
 
 .net {
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   z-index: 35;
   display: flex;
   align-items: flex-start;
