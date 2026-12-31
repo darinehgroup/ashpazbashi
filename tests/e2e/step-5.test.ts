@@ -12,7 +12,7 @@ import { launchBrowser } from '../helpers/browser.ts';
 import { addMember, newSubscription, openSql, startTestServer, type TestServer } from '../helpers/server.ts';
 
 const WINDOW_MS = 2500;
-const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [500, 1000] };
+const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [500, 1000], outageDelaysMs: [] };
 
 /** Counts the questions for permission, and keeps one subscription per profile in its storage. */
 function stubPush(subscription: SubscriptionRequest) {

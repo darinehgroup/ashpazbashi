@@ -12,7 +12,7 @@ import { launchBrowser } from '../helpers/browser.ts';
 import { newSubscription, openSql, startTestServer } from '../helpers/server.ts';
 
 const WINDOW_MS = 3000;
-const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [1000, 2000] };
+const TIMING = { pushWindowMs: WINDOW_MS, tickMs: 200, retryDelaysMs: [1000, 2000], outageDelaysMs: [] };
 /** Long enough for a window that began a moment ago to end, and for its news to be written. */
 const AFTER_WINDOW_MS = WINDOW_MS + 1500;
 
