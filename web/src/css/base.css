@@ -130,8 +130,10 @@ a {
   outline-color: var(--color-on-saffron);
 }
 
-[tabindex='-1']:focus:not(:focus-visible),
-main:focus {
+/* Titles and the content area get focus from the program only, to be read out. */
+h1[tabindex='-1']:focus,
+main[tabindex='-1']:focus,
+[tabindex='-1']:focus:not(:focus-visible) {
   outline: none;
 }
 

@@ -275,9 +275,10 @@ test('step 5: the news page and the notifications', { timeout: 300_000 }, async 
   await quietSwitch(a).click();
   await a.getByRole('combobox', { name: 'پایان ساعت سکوت' }).selectOption(from!);
   await a.getByText('ساعت شروع و پایان یکی است. یکی را عوض کنید.').waitFor();
+  const quiet = () => sql.prepare(`SELECT quiet_enabled AS enabled, quiet_end AS end FROM members WHERE name = 'مریم'`).get()!;
+  await until('the switch is saved', () => quiet().enabled === 1);
   await sleep(1000);
-  const quiet = sql.prepare(`SELECT quiet_enabled AS enabled, quiet_end AS end FROM members WHERE name = 'مریم'`).get()!;
-  assert.deepEqual({ ...quiet }, { enabled: 1, end: to }, 'the switch is saved, the equal times are not');
+  assert.deepEqual({ ...quiet() }, { enabled: 1, end: to }, 'the switch is saved, the equal times are not');
   // A save that fails puts the old time back, and can be tried again.
   await a.route('**/api/me/notifications', (route) =>
     route.request().method() === 'PATCH' ? route.abort() : route.continue(),
