@@ -54,6 +54,12 @@ Something has run out? Press «تمام شد» (Finished) on that item in «آش
 AI makes three things shorter. Working out what is missing and when to start is still done by the app itself.
 
 <p align="center">
+  <a href="docs/ai-demo.mp4"><img src="docs/ai-demo.webp" width="300" alt="Screen recording: entering the key, recognising food in a photo, writing a recipe and planning a dinner for five from one description"></a>
+</p>
+
+Recorded with `gpt-6-luna`: the key goes in, a photo fills the kitchen, the AI writes a recipe for a drink, and one description becomes a dinner for five, with a meat dish, a vegetarian one, a dessert and that drink. Only the waits for the AI are shortened. [Watch the full film](docs/ai-demo.mp4) (79 seconds, normal speed).
+
+<p align="center">
   <img src="docs/screenshots/ai-settings.png" width="180" alt="Entering the key in the settings">
   <img src="docs/screenshots/ai-photo.png" width="180" alt="Items recognised in a photo">
   <img src="docs/screenshots/ai-wish.png" width="180" alt="Planning a meal with one sentence">
